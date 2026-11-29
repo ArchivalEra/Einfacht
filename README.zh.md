@@ -48,7 +48,7 @@ python3 reflect-local/hook.py --chain             # 链进你已有的 git 钩�
 ```
 
 `--init` 会写出骨架文档（`STATE.md`、`PRINCIPLES.md`、`AGENTS.md`、`README.md`）、
-`retractions.json` 与 `questions/`。登记表默认值直接匹配这套单 README 骨架；
+`questions/`。登记表默认值直接匹配这套单 README 骨架；
 需要自定义旋钮的仓库可在仓根放一份可选的 `knobs.json`（钩子、CLI 与 CI 读同一份）：
 
 ```json

@@ -105,7 +105,7 @@ python3 reflect-local/hook.py --chain             # wire git hooks
 ```
 
 `--init` creates `STATE.md` / `PRINCIPLES.md` / `AGENTS.md` / `README.md` /
-`retractions.json` / `questions/` (one example question), and:
+`questions/` (one example question), and:
 
 - **`STATE.md` comes pre-seeded with `<!-- AUTO:FACTS -->` / `<!-- AUTO:GATES -->`
   markers** -- without them `--render-doc` fails with
@@ -138,7 +138,7 @@ Every invocation (CLI, git hooks, CI) resolves knobs in the same order:
 | `zreflect/knobs.py` `REGISTRY` | the default for everything | declarations: name, kind, default, meaning -- never a per-repo value |
 
 Policy data is a **fourth** thing and is neither: `ab.json`, `doctor.json`,
-`invariants.json`, `locks.json`, `pins.json`, `retractions.json`, `secrets.json`,
+`invariants.json`, `locks.json`, `pins.json`, `secrets.json`,
 `world.json`, `questions/`. Those are per-repo files that gates read; they hold
 policy, not mechanism.
 

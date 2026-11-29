@@ -52,7 +52,7 @@ python3 reflect-local/hook.py --chain             # chain into your git hooks
 ```
 
 `--init` writes the skeleton documents (`STATE.md`, `PRINCIPLES.md`, `AGENTS.md`,
-`README.md`), `retractions.json`, and `questions/`. Registry defaults match that
+`README.md`), and `questions/`. Registry defaults match that
 single-README skeleton out of the box; repos that customize knobs can place an
 optional `knobs.json` in the repo root (read identically by hooks, CLI, and CI):
 

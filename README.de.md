@@ -53,7 +53,7 @@ python3 reflect-local/hook.py --chain             # in vorhandene Git-Hooks eink
 ```
 
 `--init` schreibt die Skelett-Dokumente (`STATE.md`, `PRINCIPLES.md`, `AGENTS.md`,
-`README.md`), `retractions.json` und `questions/`. Die Register-Standardwerte
+`README.md`) und `questions/`. Die Register-Standardwerte
 passen direkt zu diesem Einzel-README-Skelett; Repos mit eigenen Knöpfen können
 eine optionale `knobs.json` in die Repo-Wurzel legen (von Hooks, CLI und CI
 identisch gelesen):
