@@ -8,7 +8,7 @@
    {
     "id": "R-001",
     "text": "ZCODE_REFLECT_TYPO",
-    "evidence": "python3 zreflect/check_retractions.py",
+    "evidence": "python3 zreflect/check_retractions.py --selftest",
     "fixed_in": "retractions.json（R-001 示例条目）"
    },
    {
