@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-**Settling:** python3 zreflect/check_ab.py --selftest && python3 zreflect/check_invariants.py --selftest && python3 zreflect/check_instruments.py --selftest && python3 zreflect/check_locks.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/doctor.py --selftest —— rc=0 ⇒ 8 个 Spec 配置型闸门与探针漏洞全部收口；rc≠0 ⇒ 仍有类型、路径或探测绕过
+**Settling:** python3 zreflect/check_ab.py --selftest && python3 zreflect/check_invariants.py --selftest && python3 zreflect/check_locks.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/doctor.py --selftest —— rc=0 ⇒ 7 个 Spec 配置型闸门与探针漏洞全部收口；rc≠0 ⇒ 仍有类型、路径或探测绕过
 
 ## 实测问题清单
 

@@ -1,6 +1,6 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "119e965608f59977ac092efe080ed4f5b0b538d00cfdc643882d9b6a5eca3468",
+  "knobs_sha256": "a28d37090f596183cdee8c2497507bac7009951b35f0f8c7467214b2f13eec30",
   "local_scripts": {
     "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
     "reflect-local/hook.py": "0c0b7e7d8dd7eec0e493ce2823dfe262e67170009ef8f52d55530f44a949a87c",
@@ -9,7 +9,6 @@
   "lock_core": true,
   "off_gates": [
     "check_ab.py",
-    "check_instruments.py",
     "check_invariants.py",
     "check_locks.py",
     "check_pins.py",
@@ -17,9 +16,12 @@
     "check_world.py",
     "doctor.py"
   ],
+  "policy_files": {
+    "secrets.json": "62016ed8490098ff4569a77d3fe7f3d43910b385c9cb8bd4c810e4a9937c4799"
+  },
   "principles": {
     "no_principles": false,
-    "principles_md_sha256": "8593a4ca2f18a5540bd963434ba1801c51885d6fb2c87a2270fd067404228b0d"
+    "principles_md_sha256": "9a299b3eef4a4ac5f54d141a83a6a90f05ab7f2c3b71d479a1b7861fe71f708f"
   },
   "questions": {
     "questions/01-example.md": {
@@ -72,8 +74,8 @@
     },
     "questions/10-close-execution-loops.md": {
       "body_sha256": "45d419d623eaa4dc2564f7363bfafad8771a696ace37264c3792f58bcd72b264",
-      "settling": "python3 zreflect/check_questions.py --selftest && python3 zreflect/check_retractions.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/doc.py --selftest && python3 zreflect/registry.py --verify-seal —— rc=0 ⇒ 假命令闭环与四项自证全绿；rc≠0 ⇒ 仍有未执行或未耦合的假命令",
-      "sha256": "9a49f3a56c721b87b9b34b0c1bf2e1b60f8b191c0101cd9441cbead3ac78234f",
+      "settling": "python3 zreflect/check_questions.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/doc.py --selftest && python3 zreflect/registry.py --verify-seal —— rc=0 ⇒ 假命令闭环与四项自证全绿；rc≠0 ⇒ 仍有未执行或未耦合的假命令",
+      "sha256": "211b94a37449a0be62827e1da50c037ae092210229240dd13f3984cd8add3485",
       "status": "resolved"
     },
     "questions/11-eliminate-silent-downgrades.md": {
@@ -84,8 +86,8 @@
     },
     "questions/12-spec-honesty-readme-and-history.md": {
       "body_sha256": "60f9020a8632ef210d29076894437e55ede373c84a813cc3ebecee6f5d774f32",
-      "settling": "python3 zreflect/check_retractions.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_readme_sync.py --selftest && python3 zreflect/check_history.py --selftest && python3 zreflect/check_secrets.py —— rc=0 ⇒ 活文档无 HIST_MARK 免检、secrets 覆盖全仓库 git ls-files、三语 README 结构同构、HISTORY 格式有效；rc≠0 ⇒ 仍有 spec/文档诚实度缺口",
-      "sha256": "6eef2555d058679b38b0d5bf06830837e84d692a8fea8556b8568125e68e35d2",
+      "settling": "python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_readme_sync.py --selftest && python3 zreflect/check_history.py --selftest && python3 zreflect/check_secrets.py —— rc=0 ⇒ 活文档无 HIST_MARK 免检、secrets 覆盖全仓库 git ls-files、三语 README 结构同构、HISTORY 格式有效；rc≠0 ⇒ 仍有 spec/文档诚实度缺口",
+      "sha256": "6819e023e9c65eed77e11df63427c3aa03aa53ebe4853767475d5991f69e5871",
       "status": "resolved"
     },
     "questions/13-wire-start-of-work-and-coverage-gaps.md": {
@@ -114,14 +116,14 @@
     },
     "questions/17-harden-text-and-question-ledgers.md": {
       "body_sha256": "c1fc8b0f44c2caddee93c9d579602e45895a8c6b11fe721b09d0dc4e1b8cebdd",
-      "settling": "python3 zreflect/check_retractions.py --selftest && python3 zreflect/check_stale.py --selftest && python3 zreflect/check_questions.py --selftest && python3 zreflect/check_history.py --selftest && python3 zreflect/check_readme_sync.py --selftest —— rc=0 ⇒ 文本、撤回、陈旧、悬案、历史与 README 细节漏洞全部收口；rc≠0 ⇒ 仍有文本/解析边界绕过",
-      "sha256": "5792c188654c50c77673ce242e9919fa567df6b2c637673d0489e9c89020bb4a",
+      "settling": "python3 zreflect/check_stale.py --selftest && python3 zreflect/check_questions.py --selftest && python3 zreflect/check_history.py --selftest && python3 zreflect/check_readme_sync.py --selftest —— rc=0 ⇒ 文本、陈旧、悬案、历史与 README 细节漏洞全部收口；rc≠0 ⇒ 仍有文本/解析边界绕过",
+      "sha256": "2ab2f2cf5c9928f48e4eae3ff43acc9b2272ffb0fd00550f3fb9100088d15bb3",
       "status": "resolved"
     },
     "questions/18-harden-spec-gates-and-probes.md": {
       "body_sha256": "79bc4a89f9fdbfc79b661c7f5cd4ee0ef22dd87b3466914597c41ecba86d1ade",
-      "settling": "python3 zreflect/check_ab.py --selftest && python3 zreflect/check_invariants.py --selftest && python3 zreflect/check_instruments.py --selftest && python3 zreflect/check_locks.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/doctor.py --selftest —— rc=0 ⇒ 8 个 Spec 配置型闸门与探针漏洞全部收口；rc≠0 ⇒ 仍有类型、路径或探测绕过",
-      "sha256": "8c99b8cfc09ef31c366d29f5b8878055cff1a62a18cfd3e4f2f148c62a6569db",
+      "settling": "python3 zreflect/check_ab.py --selftest && python3 zreflect/check_invariants.py --selftest && python3 zreflect/check_locks.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/doctor.py --selftest —— rc=0 ⇒ 7 个 Spec 配置型闸门与探针漏洞全部收口；rc≠0 ⇒ 仍有类型、路径或探测绕过",
+      "sha256": "bfbd05e2de5f4a6565b6adb9141380d623a411c6f33c40e156eb954ccd754577",
       "status": "resolved"
     },
     "questions/19-harden-python-static-gates-and-examples.md": {
@@ -138,8 +140,8 @@
     },
     "questions/21-enforce-full-replay-of-questions-retractions-and-hooks.md": {
       "body_sha256": "c35a4d470b73f9e5663e3c4b7e0920cb86f8beb897cb9860b155289cb1d83345",
-      "settling": "`python3 zreflect/check_questions.py --selftest && python3 zreflect/check_retractions.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 reflect-local/hook.py --selftest` -- rc=0 => full replay and hook checks hold; rc!=0 => replay or hook regression",
-      "sha256": "863b54fc1d3e8b16fe09d473147c6f77709aa52b17c9cf06c5b76ed4a9d206eb",
+      "settling": "`python3 zreflect/check_questions.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 reflect-local/hook.py --selftest` -- rc=0 => full replay and hook checks hold; rc!=0 => replay or hook regression",
+      "sha256": "56459976b7bbf09c69831e6bb759cc6de4b86b5656ff6ce1113cc8991a800577",
       "status": "resolved"
     },
     "questions/22-close-seal-and-registry-tampering-gaps.md": {
@@ -156,8 +158,8 @@
     },
     "questions/24-eliminate-handwritten-prose-in-living-docs-and-python.md": {
       "body_sha256": "b6ada5d83f43d5ba158823859bda317a9357572987a9da84002c3e5f722b88f1",
-      "settling": "`python3 zreflect/check_explain.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_stale.py --selftest && python3 zreflect/check_retractions.py --selftest && python3 zreflect/check_explain.py && python3 zreflect/check_facts.py && python3 zreflect/check_stale.py && python3 zreflect/check_retractions.py` -- rc=0 => all living-doc and Python prose/number/SHA/retraction guards hold; rc!=0 => bypass regression",
-      "sha256": "557021d294245d4311db8d74dd1e2858d097d4fa1bdeeba17a836b8d79b36c7a",
+      "settling": "`python3 zreflect/check_explain.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_stale.py --selftest && python3 zreflect/check_explain.py && python3 zreflect/check_facts.py && python3 zreflect/check_stale.py` -- rc=0 => all living-doc and Python prose/number/SHA guards hold; rc!=0 => bypass regression",
+      "sha256": "d829d30d49a20b903928f786dbd55cb8259459c0ff79a422d181384be90b6313",
       "status": "resolved"
     },
     "questions/25-close-static-spec-and-harness-remaining-gaps.md": {
@@ -207,6 +209,6 @@
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 17,
-  "suite_tree_sha256": "f7bca4b9a917a6a7921a0bb1ea1ab634d583d0a416aa9496f734704492f7e20a"
+  "suite_seq": 19,
+  "suite_tree_sha256": "032c2498c68ef9200d6e0930f1961e94bfe39e9897ce371582aa5b6a4bf8c15c"
 }

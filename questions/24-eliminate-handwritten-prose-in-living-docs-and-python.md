@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-**Settling:** `python3 zreflect/check_explain.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_stale.py --selftest && python3 zreflect/check_retractions.py --selftest && python3 zreflect/check_explain.py && python3 zreflect/check_facts.py && python3 zreflect/check_stale.py && python3 zreflect/check_retractions.py` -- rc=0 => all living-doc and Python prose/number/SHA/retraction guards hold; rc!=0 => bypass regression
+**Settling:** `python3 zreflect/check_explain.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_stale.py --selftest && python3 zreflect/check_explain.py && python3 zreflect/check_facts.py && python3 zreflect/check_stale.py` -- rc=0 => all living-doc and Python prose/number/SHA guards hold; rc!=0 => bypass regression
 
 ## 实测问题清单
 

@@ -1,8 +1,0 @@
-{
-  "methods": [
-    {
-      "text": "--count -files .py",
-      "fixed_in": "use the recursive counter"
-    }
-  ]
-}

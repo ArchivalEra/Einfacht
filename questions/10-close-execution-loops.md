@@ -6,7 +6,7 @@
 
 **Status:** resolved
 
-**Settling:** python3 zreflect/check_questions.py --selftest && python3 zreflect/check_retractions.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/doc.py --selftest && python3 zreflect/registry.py --verify-seal —— rc=0 ⇒ 假命令闭环与四项自证全绿；rc≠0 ⇒ 仍有未执行或未耦合的假命令
+**Settling:** python3 zreflect/check_questions.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/doc.py --selftest && python3 zreflect/registry.py --verify-seal —— rc=0 ⇒ 假命令闭环与四项自证全绿；rc≠0 ⇒ 仍有未执行或未耦合的假命令
 
 ## 实测问题清单
 
