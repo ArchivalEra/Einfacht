@@ -116,6 +116,13 @@ Gate ablehnt, dessen eigener Beweis nicht fehlschlagen kann.
 
 `zreflect/trust.py` enthält standardmäßig einen `PINNED_APPROVER_PUB` für diesen Host. Externe Nutzer oder weitere Geräte müssen ihn auf ihr eigenes Ed25519-Schlüsselpaar umstellen: den öffentlichen Schlüssel als PEM unter `/etc/einfacht-approver/signing_pub.pem` ablegen (nur lesbar für normale Agenten), `EINFACHT_APPROVER_PUB` (PEM oder Pfad) setzen oder `PINNED_APPROVER_PUB` ersetzen und `python3 zreflect/registry.py --reseal=ALL --force` ausführen. In jedem Ziel-Repo `python3 zreflect/trust.py --init` für `ANCHORS.json` nutzen; Gates prüfen lokal nur lesend, `python3 zreflect/trust.py --submit`, `--pull` (Belege nach `.git/einfacht-receipt.json` holen) und `--release` (`SUITE.sig`) sprechen `EINFACHT_APPROVER_URL` an, und `python3 zreflect/trust.py --sync` schreibt freigegebene Änderungen lokal in `ANCHORS.json`.
 
+### Agent- & Repo-Schnelleinstieg
+
+- **Einrichtung**: `zreflect/`, `reflect-local/` und `ruff.toml` kopieren, dann `python3 zreflect/facts.py --init && python3 zreflect/facts.py && python3 zreflect/facts.py --render-doc && python3 zreflect/trust.py --init && python3 reflect-local/hook.py --chain` ausführen.
+- **Upgrade**: `python3 zreflect/trust.py --upgrade <Einfacht-Pfad>` (prüft `SUITE.sig`, tauscht `zreflect/` + `ruff.toml`, behält `reflect-local/`).
+- **Eigene Gates & Messungen**: projektspezifische `check_*.py` (`GATE = meta(..., scopes=...)`) und `measure_*.py` in `reflect-local/` ablegen — kein Upstream-PR nötig.
+- **Freigabe-Schleife**: `python3 zreflect/trust.py --submit` (`rc=1` solange `pending` ist normal) → Freigabe → `python3 zreflect/trust.py --pull` → `python3 zreflect/trust.py --sync`.
+
 ## Warum Prosa eingesperrt ist
 
 Prosa verrottet: ein Satz, der als wahr geschrieben wurde, sieht weiter wahr aus,

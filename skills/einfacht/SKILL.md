@@ -15,7 +15,8 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
 ## 1. Suite vs. Consumer Boundary
 
 - **Sealed core (`zreflect/` + `ruff.toml`)**: Verified by `zreflect/SEAL.json`. Consumers **never** edit files inside `zreflect/`, never place custom scripts in `zreflect/`, and never run `registry.py --reseal` or `trust.py --release` (both are upstream `ArchivalEra/Einfacht` maintainer-only; `--release` hardcodes `repo="ArchivalEra/Einfacht"`).
-- **Consumer extensions (`reflect-local/` or `REFLECT_LOCAL_DIR`)**: Put `measure_*.py` (`from facts import fact; def measure(): ...`), custom `check_*.py` (`GATE = meta(...)`), `principles.json`, and `hook.py` here. Guarded by `ANCHORS.json` (`local_scripts`) when `lock_core=true`.
+- **Consumer extensions (`reflect-local/` or `REFLECT_LOCAL_DIR`)**: Put `measure_*.py` (`from facts import fact; def measure(): ...`), custom `check_*.py` (`GATE = meta(..., scopes=...)`), `principles.json`, and `hook.py` here. Custom gates do **not** need upstreaming and are guarded only by the consumer repo's `ANCHORS.json` (`local_scripts` -> `seal.core`), never `SUITE.sig`.
+- **Impact selection (`impact.py`)**: `zreflect/`, `reflect-local/`, `.github/`, `ANCHORS.json`, `knobs.json`, `SEAL.json`, and `git` errors fail-closed to all gates; normal project files only run gates matching their declared `knobs` or `scopes` (e.g. `"*"`, `"*.py"`).
 - **Root carriers & config**: `knobs.json` · `ANCHORS.json` · `FACTS.json` · `STATE.md` · `PRINCIPLES.md` · `HISTORY.md` (or folder under `REFLECT_HISTORY_MODE=fold`) · `AGENTS.md` · `questions/*.md` · `retractions.json` · `secrets.json`.
 
 ## 2. Install & Upgrade Suite (`SUITE.sig`, Zero Manual Requests)
@@ -48,7 +49,7 @@ python3 zreflect/registry.py --run commit
 - **`rc=1` on `--submit` is normal**: `--submit` prints `approval.request_submitted` (`req-...`, URL) and exits `1` whenever requests stay `pending` (only zero changes or auto-delegated `delegate_30m` hits exit `0`). Do not fall back to manual `POST /requests`. Re-running `--submit` supersedes pending requests cleanly; denied targets have a 2-minute cooldown (`approval.request_rejected_duplicate`).
 - **Preflight traps before `--submit` can file**:
   - `seal.file_tampered` / `seal.unlisted_file`: `--submit` validates `zreflect/SEAL.json` on disk first and aborts if anything in `zreflect/` changed or is unlisted. Restore `zreflect/` (`--upgrade` or git checkout) and move custom code to `reflect-local/`.
-  - `approval.anchors_broken`: never hand-edit or `git rm ANCHORS.json` (`HEAD:ANCHORS.json` enforces unchanged `repo`, `approver_pub`, `lock_core`, `questions_dir`, and monotonic `suite_seq` / `revoked_ids`). Only `--init`, `--migrate`, `--upgrade`, and `--sync` modify `ANCHORS.json`.
+  - `approval.anchors_broken`: never hand-edit or `git rm ANCHORS.json` (`HEAD:ANCHORS.json` enforces unchanged `repo`, `approver_pub`, `lock_core`, and monotonic `suite_seq` / `revoked_ids`; `questions_dir` may change only alongside an approved `knobs.json` `gate.off` receipt). Only `--init`, `--migrate`, `--upgrade`, and `--sync` modify `ANCHORS.json`.
 - **Automatic target-to-action mapping in `--submit`**:
   - `knobs.json`, or added `REFLECT_OFF_GATES` basenames (`check_*.py`, `doctor.py`) -> `gate.off`
   - `REFLECT_NO_PRINCIPLES` -> `principles.disable`
@@ -64,4 +65,5 @@ python3 zreflect/registry.py --run commit
 - **Knobs (`os.environ > knobs.json > REGISTRY`)**: `knobs.json` rejects `""` except `"REFLECT_READMES": ""` (off). Use `"REFLECT_READMES": "README.md"` for single-README; `"REFLECT_NO_PRINCIPLES": "1"` to disable principles (with approval).
 - **Questions (`questions/NN-slug.md`)**: `**Status:**` in `{ready-for-agent, ready-for-human, resolved}` (never delete to close); `**Settling:**` must start with a runnable command/path (never prose; or `none`/`does not exist` while unbuilt).
 - **Retractions (`retractions.json`)**: `{"schema": 1, "retractions": [{"id", "text", "evidence", "fixed_in"}]}` (runnable `evidence`, no `why`).
+- **Rights (`right.json`, `check_right.py`)**: `schema: 1` (JSON/TOML `equals`/`spdx` + `copies`); `schema: 2` adds cross-file `equals_from`, array / JSON Pointer `field` paths (for keys with `.`), and `format: "text"` / `notices` (`contains` / `contains_from`) for attribution & copyright checks.
 - **Verification**: `registry.py --run commit` · `registry.py --run start-of-work` · `harness.py` · `examples.py --all` · `trust.py --migrate` (schema v1 -> v2). Report suite bugs upstream (`ArchivalEra/Einfacht`), never patch core locally.
