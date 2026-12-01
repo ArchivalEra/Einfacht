@@ -178,7 +178,7 @@ def _empty_case(empty_code):
         fh.write("# HISTORY\n")
         p = fh.name
     try:
-        return [c.code for c in problems({}, path=p)] == [empty_code]
+        return [c.code for c in problems({}, path=p, mode="file")] == [empty_code]
     finally:
         os.unlink(p)
 

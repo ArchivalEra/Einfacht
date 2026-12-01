@@ -577,7 +577,7 @@
   "stale.too_old": "`%(key)s` 已 %(days)d 天没测（阈值 %(threshold)d 天）—— 重测并显式 `--accept-changes`",
   "trust.suite_downgrade": "拒绝套件降级：已锚定 suite_seq=%(old_seq)d > 新传入 suite_seq=%(new_seq)d",
   "trust.suite_released": "已写入 %(path)s（suite_seq=%(seq)d，tree=%(tree)s）",
-  "trust.unknown_command": "用法：trust.py [--verify-seal|--submit|--pull|--release|--migrate|--upgrade <src>|--init|--sync|--selftest]",
+  "trust.unknown_command": "用法：trust.py [--verify-seal|--submit|--release|--migrate|--upgrade <src>|--init|--sync|--selftest]",
   "world.active_missing": "缺 active（必填：哪条线算当前是人的决定，但决定必须写下来 —— 不写 = 每个人都猜）",
   "world.active_unknown": "active=`%(active)s` 不在清单里（已知线：%(lines)s）",
   "world.branch_mismatch": "当前分支 `%(branch)s` 是清单里的线，但 active 声明的是 `%(active)s` —— 换线没跑换线脚本（或 active 忘了改）：闸门此刻验证的世界属于另一条线",

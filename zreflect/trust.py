@@ -1024,7 +1024,7 @@ def cmd_migrate(argv=()):
     seal_d, _ = load_seal(seal_path(os.path.join(base, "zreflect")))
     migrated, probs = trust_core.migrate_anchors(
         raw,
-        local_scripts=local_scripts_map(base),
+        local_scripts=None if "local_scripts" in raw else local_scripts_map(base),
         suite_seq=(seal_d or {}).get("suite_seq"),
         suite_tree_sha=(seal_d or {}).get("tree_sha256"),
     )
@@ -1198,7 +1198,7 @@ def _prepare_upgrade(src, dst):
     if not dst_anc:
         return seal_d, None, None
     migrated, mprobs = trust_core.migrate_anchors(
-        dst_anc, local_scripts=local_scripts_map(dst),
+        dst_anc, local_scripts=None if "local_scripts" in dst_anc else local_scripts_map(dst),
         suite_seq=seal_d.get("suite_seq"), suite_tree_sha=seal_d.get("tree_sha256"))
     if mprobs or not migrated:
         return None, None, mprobs[0] if mprobs else M("approval.anchors_broken")
@@ -1256,7 +1256,78 @@ def cmd_upgrade(argv):
     return _run_upgrade(os.path.abspath(argv[1]), os.path.abspath(gate.GATE_REPO))
 
 
-def _sync_settled(root):
+def _is_receipt_landed(body, head_anc, head_seal_sha):
+    action = body.get("action")
+    target = body.get("target") or body.get("target_path") or ""
+    tsha = body.get("target_sha256")
+    if action == _GATE_OFF:
+        return (head_anc.get("knobs_sha256") == tsha) if target == _KNOBS_JSON else (target in (head_anc.get("off_gates") or ()))
+    if action == _SEAL_CORE:
+        if target == _SEAL_REL:
+            return head_seal_sha is not None and head_seal_sha == tsha
+        return ((head_anc.get("local_scripts") or {}).get(target) == tsha
+                or (head_anc.get("policy_files") or {}).get(target) == tsha)
+    if action == "principles.edit":
+        return (head_anc.get("principles") or {}).get("principles_md_sha256") == tsha
+    if action == "principles.disable":
+        return bool((head_anc.get("principles") or {}).get("no_principles"))
+    if action in ("question.create", "question.modify"):
+        return ((head_anc.get("questions") or {}).get(target) or {}).get("sha256") == tsha
+    if action == "question.delete":
+        return target not in (head_anc.get("questions") or {})
+    return False
+
+
+def _filter_gc_receipts(items, *, rname, cur_now, head_anc, head_settled, head_seal_sha):
+    best_rel: dict[str, tuple[int, dict]] = {}
+    kept: list[dict] = []
+    for rec in items:
+        b = trust_core.receipt_body(rec)
+        act, rec_repo = b.get("action"), b.get("repo")
+        if act == _SUITE_RELEASE:
+            seq = trust_core.safe_int(b.get("suite_seq"), 0) or 0
+            prev = best_rel.get(str(rec_repo or ""))
+            if prev is None or seq >= prev[0]:
+                best_rel[str(rec_repo or "")] = (seq, rec)
+            continue
+        exp = trust_core.parse_iso(b.get("expires_at"))
+        if exp is None or exp <= cur_now:
+            continue
+        if head_settled and rec_repo == rname and _is_receipt_landed(b, head_anc, head_seal_sha):
+            continue
+        kept.append(rec)
+    kept.extend(rec for _seq, rec in best_rel.values())
+    return kept
+
+
+def gc_receipts(root=None, *, now=None):
+    """Prune expired, superseded `suite.release`, and already-landed receipts from the local bundle."""
+    base = root or gate.GATE_REPO
+    out_path = os.environ.get(RECEIPT_ENV) or _default_receipt_path(base)
+    items = _read_bundle_items(out_path) if os.path.isfile(out_path) else []
+    if not items:
+        return 0
+    cur_now = now or trust_core.datetime.now(trust_core.timezone.utc)
+    anc, (head_anc, _) = load_anchors(base), _baseline_anchors(base)
+    rname = (anc or {}).get("repo") or (head_anc or {}).get("repo") or repo_id(base)
+    head_settled = bool(head_anc and anc and anc == head_anc)
+    kept = _filter_gc_receipts(
+        items, rname=rname, cur_now=cur_now, head_anc=head_anc,
+        head_settled=head_settled, head_seal_sha=_head_seal_file_sha(base) if head_settled else None,
+    )
+    removed = len(items) - len(kept)
+    if removed > 0:
+        _write_json_atomic(out_path, {"receipts": kept})
+    return removed
+
+
+def _sync_settled(root, *, fetcher=None):
+    try:
+        count, rname, out_path = pull_receipts(root, fetcher=fetcher)
+    except (OSError, ValueError) as exc:
+        return fatal(str(exc))
+    print(M("approval.pulled", count=count, repo=rname, path=out_path))
+    gc_receipts(root)
     anchors = load_anchors(root)
     if not anchors:
         return 2
@@ -1429,12 +1500,40 @@ def _selftest_no_http_on_verify():
         finally:
             globals()["_post_auto_sync"] = orig
     with tempfile.TemporaryDirectory() as rt2:
-        os.makedirs(os.path.join(rt2, ".git"))
+        genv = _clean_git_env()
+        subprocess.run(["git", "init", "-q", rt2], check=True, env=genv)
+        subprocess.run(["git", "-C", rt2, "config", "user.email", "t@e.com"], check=True, env=genv)
+        subprocess.run(["git", "-C", rt2, "config", "user.name", "t"], check=True, env=genv)
+        os.makedirs(os.path.join(rt2, "zreflect"))
+        with open(os.path.join(rt2, "zreflect", "a.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        reseal(["zreflect/a.py"], force_all=True, root=rt2, zdir=os.path.join(rt2, "zreflect"))
+        with open(os.path.join(rt2, _KNOBS_JSON), "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
         cnt, rname, out_p = pull_receipts(
             root=rt2,
-            fetcher=lambda _u, _r: [{"payload": {"repo": "r", "action": _GATE_OFF, "target_path": "x"}, "sig": "s"}],
+            fetcher=lambda _u, _r: [{"payload": {"repo": "r/x", "action": _GATE_OFF, "target_path": "x", "expires_at": 1}, "sig": "s"}],
         )
         if cnt != 1 or not rname or not os.path.isfile(out_p):
+            return False
+        def _fail_fetch(_u, _r):
+            raise OSError("offline")
+        if _sync_settled(rt2, fetcher=_fail_fetch) != 2:
+            return False
+        write_anchors(rt2, {"schema": 2, "repo": "r/x", "approver_pub": "PUB", "lock_core": False,
+                            "revoked_ids": [], "suite_seq": 1,
+                            "knobs_sha256": _sha256_norm_file(os.path.join(rt2, _KNOBS_JSON)),
+                            "questions_dir": "questions", "local_scripts": {}, "off_gates": [],
+                            "principles": {}, "questions": {}})
+        old_repo = gate.GATE_REPO
+        try:
+            gate.GATE_REPO = rt2
+            if _sync_settled(rt2, fetcher=lambda _u, _r: []) != 0:
+                return False
+        finally:
+            gate.GATE_REPO = old_repo
+        # Expired receipt from pull_receipts must have been GC'd during _sync_settled
+        if (load_receipt(path=out_p) or {}).get("receipts"):
             return False
     return True
 
@@ -1770,15 +1869,6 @@ def pull_receipts(root=None, *, fetcher=None):
     return len(recs), rname, out_path
 
 
-def _cmd_pull(_argv):
-    try:
-        count, rname, out_path = pull_receipts(gate.GATE_REPO)
-    except (OSError, ValueError) as exc:
-        return fatal(str(exc))
-    print(M("approval.pulled", count=count, repo=rname, path=out_path))
-    return 0
-
-
 def _cmd_submit(_argv):
     base = gate.GATE_REPO
     _zd, data, disk_probs = _load_verified_seal(base)
@@ -1861,7 +1951,6 @@ def _main_cli(argv):
         "--verify-seal": _cmd_verify_seal,
         "--init": _cmd_init,
         "--sync": lambda _a: _sync_settled(gate.GATE_REPO),
-        "--pull": _cmd_pull,
         "--submit": _cmd_submit,
         "--release": _cmd_release,
         "--migrate": cmd_migrate,

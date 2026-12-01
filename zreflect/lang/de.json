@@ -577,7 +577,7 @@
   "stale.too_old": "`%(key)s` wurde %(days)d Tage nicht gemessen (Schwelle %(threshold)d Tage) — neu messen und `--accept-changes` ausdrücklich übergeben",
   "trust.suite_downgrade": "Suite-Downgrade abgelehnt: verankerte suite_seq=%(old_seq)d > eingehende suite_seq=%(new_seq)d",
   "trust.suite_released": "%(path)s geschrieben (suite_seq=%(seq)d, tree=%(tree)s)",
-  "trust.unknown_command": "Aufruf: trust.py [--verify-seal|--submit|--pull|--release|--migrate|--upgrade <src>|--init|--sync|--selftest]",
+  "trust.unknown_command": "Aufruf: trust.py [--verify-seal|--submit|--release|--migrate|--upgrade <src>|--init|--sync|--selftest]",
   "world.active_missing": "active fehlt (Pflicht: welche Linie als aktuell gilt, ist eine menschliche Entscheidung, aber die Entscheidung muss aufgeschrieben sein — nicht aufschreiben = alle raten)",
   "world.active_unknown": "active=`%(active)s` ist nicht in der Liste (bekannte Linien: %(lines)s)",
   "world.branch_mismatch": "aktueller Branch `%(branch)s` ist eine Linie in der Liste, aber active deklariert `%(active)s` — das Umschalt-Skript lief nicht (oder active wurde nicht aktualisiert): die Welt, die dieses Tor gerade prüft, gehört zu einer anderen Linie",

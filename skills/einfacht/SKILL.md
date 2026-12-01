@@ -1,7 +1,7 @@
 ---
 name: einfacht
 description: >
-  Trust v2 contract, out-of-band approvals (`trust.py --submit/--pull/--sync`),
+  Trust v2 contract, out-of-band approvals (`trust.py --submit/--sync`),
   painless suite upgrades (`--upgrade` via `SUITE.sig`), extensions, knobs, and
   ledgers for Einfacht repos. Use whenever working with `zreflect/`, `ANCHORS.json`,
   `SEAL.json`, `FACTS.json`, `knobs.json`, or `approval.*`/`seal.*` gate errors.
@@ -34,15 +34,14 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
   Verifies `<suite>/zreflect/SEAL.json` + `<suite>/zreflect/SUITE.sig` (`suite.release`, non-expiring), blocks `suite_seq` downgrades, swaps `zreflect/` + `ruff.toml`, preserves `reflect-local/`, cleans stale legacy `pre-push` wrappers and `doc_py_sha256`, refreshes `FACTS.json` (with `--allow-drop` for retired fact keys) / `STATE.md` / `PRINCIPLES.md` / `hook.py --chain`, and updates `ANCHORS.json`.
   - If `--upgrade` fails with `approval.receipt_required` (`suite.release`) or `trust.suite_downgrade`, the source checkout lacks a valid `SUITE.sig` (not released upstream) or has an older `suite_seq` than `ANCHORS.json`.
 
-## 3. Filing & Landing Approval Requests (`--submit` / `--pull` / `--sync`)
+## 3. Filing & Landing Approval Requests (`--submit` / `--sync`)
 
-Gates and git hooks verify **purely read-only** (`auto_sync=False`) and never contact the approver. Re-running gates on `approval.*` or `seal.*` errors never files a request. Use the explicit 4-step loop:
+Gates and git hooks verify **purely read-only** (`auto_sync=False`) and never contact the approver. Re-running gates on `approval.*` or `seal.*` errors never files a request. Use the explicit 3-step loop:
 
 ```bash
 python3 zreflect/trust.py --submit    # 1. POST missing requests; rc=1 while pending is expected
 # 2. Approver approves out-of-band (Web UI or authorized approver thread for this repo)
-python3 zreflect/trust.py --pull      # 3. GET /receipts?repo=<id> -> .git/einfacht-receipt.json
-python3 zreflect/trust.py --sync      # 4. Verify receipts locally & advance ANCHORS.json
+python3 zreflect/trust.py --sync      # 3. GET /receipts?repo=<id> -> .git/einfacht-receipt.json, verify locally & advance ANCHORS.json
 python3 zreflect/registry.py --run commit
 ```
 

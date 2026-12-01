@@ -112,14 +112,14 @@ proof cannot fail.
 
 ## Out-of-band approval & key rotation
 
-`zreflect/trust.py` ships with a default `PINNED_APPROVER_PUB` for this host. External adopters or other devices must rotate it to their own Ed25519 keypair: place the public key PEM at `/etc/einfacht-approver/signing_pub.pem` (read-only by non-root agents), export `EINFACHT_APPROVER_PUB` (PEM or file path), or replace `PINNED_APPROVER_PUB` and re-run `python3 zreflect/registry.py --reseal=ALL --force`. In each downstream repo, run `python3 zreflect/trust.py --init` to bind `ANCHORS.json`; gates verify read-only locally, `python3 zreflect/trust.py --submit` / `--pull` / `--release` interact with `EINFACHT_APPROVER_URL`, and `python3 zreflect/trust.py --sync` updates `ANCHORS.json` locally once receipts pass.
+`zreflect/trust.py` ships with a default `PINNED_APPROVER_PUB` for this host. External adopters or other devices must rotate it to their own Ed25519 keypair: place the public key PEM at `/etc/einfacht-approver/signing_pub.pem` (read-only by non-root agents), export `EINFACHT_APPROVER_PUB` (PEM or file path), or replace `PINNED_APPROVER_PUB` and re-run `python3 zreflect/registry.py --reseal=ALL --force`. In each downstream repo, run `python3 zreflect/trust.py --init` to bind `ANCHORS.json`; gates verify read-only locally, `python3 zreflect/trust.py --submit` / `--release` interact with `EINFACHT_APPROVER_URL`, and `python3 zreflect/trust.py --sync` pulls receipts into `.git/einfacht-receipt.json`, verifies them locally, and updates `ANCHORS.json`.
 
 ### Agent & Consumer Quick Onboarding
 
 - **Bootstrap**: copy `zreflect/`, `reflect-local/`, and `ruff.toml`, then run `python3 zreflect/facts.py --init && python3 zreflect/facts.py && python3 zreflect/facts.py --render-doc && python3 zreflect/trust.py --init && python3 reflect-local/hook.py --chain`.
 - **Upgrade**: run `python3 zreflect/trust.py --upgrade <path-to-Einfacht>` (verifies `SUITE.sig`, swaps `zreflect/` + `ruff.toml`, preserves `reflect-local/`).
 - **Custom gates & measures**: place project-specific `check_*.py` (`GATE = meta(..., scopes=...)`) and `measure_*.py` in `reflect-local/` — no upstreaming needed.
-- **Approval loop**: `python3 zreflect/trust.py --submit` (`rc=1` while pending is normal) → approver signs → `python3 zreflect/trust.py --pull` → `python3 zreflect/trust.py --sync`.
+- **Approval loop**: `python3 zreflect/trust.py --submit` (`rc=1` while pending is normal) → approver signs → `python3 zreflect/trust.py --sync`.
 
 ## Why prose is confined
 

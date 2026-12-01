@@ -577,7 +577,7 @@
   "stale.too_old": "`%(key)s` has not been measured for %(days)d days (threshold %(threshold)d days) — re-measure and pass `--accept-changes` explicitly",
   "trust.suite_downgrade": "suite downgrade rejected: anchored suite_seq=%(old_seq)d > incoming suite_seq=%(new_seq)d",
   "trust.suite_released": "wrote %(path)s (suite_seq=%(seq)d, tree=%(tree)s)",
-  "trust.unknown_command": "usage: trust.py [--verify-seal|--submit|--pull|--release|--migrate|--upgrade <src>|--init|--sync|--selftest]",
+  "trust.unknown_command": "usage: trust.py [--verify-seal|--submit|--release|--migrate|--upgrade <src>|--init|--sync|--selftest]",
   "world.active_missing": "missing active (required: which line counts as current is a human decision, but the decision must be written down — not writing it = everyone guesses)",
   "world.active_unknown": "active=`%(active)s` is not in the list (known lines: %(lines)s)",
   "world.branch_mismatch": "current branch `%(branch)s` is a line in the list, but active declares `%(active)s` — the switch script did not run (or active was not updated): the world this gate is validating right now belongs to another line",

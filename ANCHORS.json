@@ -1,6 +1,6 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "a28d37090f596183cdee8c2497507bac7009951b35f0f8c7467214b2f13eec30",
+  "knobs_sha256": "75fac3e56e35eba8e9a82c77fdbd2dd44194ab3bc0acb8afb05f1de8a18b1f3d",
   "local_scripts": {
     "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
     "reflect-local/hook.py": "0c0b7e7d8dd7eec0e493ce2823dfe262e67170009ef8f52d55530f44a949a87c",
@@ -12,7 +12,6 @@
     "check_invariants.py",
     "check_locks.py",
     "check_pins.py",
-    "check_right.py",
     "check_world.py",
     "doctor.py"
   ],
@@ -203,12 +202,18 @@
       "settling": "python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => suite.release verification ignores expiry while enforcing revocation/scope/seq/sig and legacy compat upgrade passes; rc!=0 => Q40 regression",
       "sha256": "94557445304543b0367a70f572ff85cdfa4a8dcd2c425ee503f848244513396d",
       "status": "resolved"
+    },
+    "questions/41-upgrade-retired-items-hint.md": {
+      "body_sha256": "ac1dad8a5b631051a89d5dcd568a70f885c5d3f6e177afb4d7e7bb8f7216805e",
+      "settling": "python3 -m ruff check zreflect/trust.py -- rc=0 => retired-items check in cmd_upgrade passes static lint; rc!=0 => Q41 regression",
+      "sha256": "98bc7abdeab9c8047335290bfd4476f8d4fd0e30f88571c6c0d3dc98ef4caf50",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 19,
-  "suite_tree_sha256": "032c2498c68ef9200d6e0930f1961e94bfe39e9897ce371582aa5b6a4bf8c15c"
+  "suite_seq": 22,
+  "suite_tree_sha256": "18c9bfb43063d35226463ca6810b3b0cba955a0bfa40d4b56d2c0acd9fb8798e"
 }
