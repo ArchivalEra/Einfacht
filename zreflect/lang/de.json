@@ -231,6 +231,7 @@
   "history.on_scan_surface": "das Historien-Dokument %(path)s liegt auf einer Scanfläche (REFLECT_DOCS / REFLECT_READMES / REFLECT_QUESTIONS / REFLECT_FACTS) -- seine 'so war es damals'-Zeilen würden als Lebendzustand beurteilt",
   "history.title": "Historien-Dokument",
   "history.wrong_kind": "Historien-Ziel %(path)s hat den falschen Dateityp (erwartet %(expected)s fuer aktives REFLECT_HISTORY_MODE)",
+  "history.md_forbidden_in_folder_mode": "HISTORY.md ist unter %(path)s im Ordnermodus (REFLECT_HISTORY_MODE=folder) verboten; Eintraege in den Historien-Ordner verschieben und HISTORY.md entfernen",
   "hookgate.commit_readmes_not_together": "dieser Commit hat ein README geändert, ohne alle deklarierten READMEs gemeinsam zu stagen (CI prüft dasselbe). Liste konfigurierbar: REFLECT_READMES.",
   "hookgate.missing_root": "Repo-Wurzel fehlt (das zweite Argument muss ein absoluter Pfad sein)",
   "hookgate.not_a_suite_repo": "'%(repo)s' hat kein zreflect/ — dort wurde die Suite nicht installiert, oder GATE_REPO zeigt falsch",

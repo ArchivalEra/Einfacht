@@ -231,6 +231,7 @@
   "history.on_scan_surface": "历史文档 %(path)s 落在扫描面上（REFLECT_DOCS / REFLECT_READMES / REFLECT_QUESTIONS / REFLECT_FACTS）—— 它「当时如此」的行会被当成活状态来判",
   "history.title": "历史文档",
   "history.wrong_kind": "历史目标 %(path)s 类型与当前 REFLECT_HISTORY_MODE 不符（期望 %(expected)s）",
+  "history.md_forbidden_in_folder_mode": "文件夹模式（REFLECT_HISTORY_MODE=folder）下禁止存在 %(path)s；请将记录迁入历史目录并删除 HISTORY.md",
   "hookgate.commit_readmes_not_together": "这次提交改了 README 却没把所有已声明的 README 同批暂存（CI 跑同一条判据）。名单可配：REFLECT_READMES。",
   "hookgate.missing_root": "缺少仓库根（第二个参数必须是绝对路径）",
   "hookgate.not_a_suite_repo": "'%(repo)s' 里没有 zreflect/ —— 不是套件落地的仓库，或 GATE_REPO 指错了",

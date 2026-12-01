@@ -138,12 +138,22 @@ def _folder_problems(target):
     return out
 
 
+def _folder_stray_md_problem(target, root=None):
+    base_root = root or (gate.GATE_REPO if target == location() else os.path.dirname(os.path.abspath(target)))
+    stray = os.path.join(base_root, knobs.REGISTRY["REFLECT_HISTORY"][1])
+    if os.path.normcase(os.path.abspath(stray)) != os.path.normcase(os.path.abspath(target)) and os.path.exists(stray):
+        return [M("history.md_forbidden_in_folder_mode", path=stray)]
+    return []
+
+
 def problems(known=None, path=None, mode=None):
     """The exemption's own criterion: history must exist, match format, and stay unscanned."""
     known = surfaces() if known is None else known
     target = location() if path is None else path
     resolved_mode = knobs.history_mode() if mode is None else mode
     out = _folder_problems(target) if resolved_mode == "folder" else _file_problems(target)
+    if resolved_mode == "folder":
+        out += _folder_stray_md_problem(target)
     if not is_exempt(target, known):
         out.append(M("history.on_scan_surface", path=target))
     return out
@@ -211,6 +221,17 @@ def _fold_mode_case(empty_code, wrong_kind_code):
         return [p.code for p in problems({}, path=hdir, mode="folder")] == [empty_code]
 
 
+def _fold_stray_md_case():
+    import tempfile  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as td:
+        hdir = os.path.join(td, "HISTORY")
+        os.makedirs(hdir)
+        open(os.path.join(hdir, "01-init.md"), "w", encoding="utf-8").write("# Init\n\n> why\n")
+        stray_md = os.path.join(td, "HISTORY.md")
+        open(stray_md, "w", encoding="utf-8").write("# Stray\n\ntext\n")
+        return [p.code for p in problems({}, path=hdir, mode="folder")] == ["history.md_forbidden_in_folder_mode"]
+
+
 def _cases():
     surfaces_a = {"REFLECT_DOCS": ["STATE.md", "PRINCIPLES.md"],
                   "REFLECT_QUESTIONS": ["questions"]}
@@ -233,6 +254,7 @@ def _cases():
         ("\u2605 history.empty_or_malformed", lambda: _empty_case(empty_code)),
         ("\u2605 history.fold_mode_folder_exemption_and_format",
          lambda: _fold_mode_case(empty_code, wrong_kind)),
+        ("\u2605 history.fold_mode_forbids_history_md", _fold_stray_md_case),
         ("history.this_repo_is_exempt",
          lambda: problems() == []),
     ]

@@ -225,6 +225,7 @@
   "harness.zero_lang_rc": "  [FAIL] %(file)s rc=%(rc)s (failing with no pack loaded is itself a problem)",
   "history.bad_mode": "invalid REFLECT_HISTORY_MODE=%(mode)r (expected file, fold, or folder)",
   "history.empty_or_malformed": "history document %(path)s is empty or lacks a # heading and prose entry",
+  "history.md_forbidden_in_folder_mode": "HISTORY.md is forbidden at %(path)s when REFLECT_HISTORY_MODE=folder; move entries into the history folder and remove HISTORY.md",
   "history.missing": "no history document at %(path)s -- prose has no legal home then; point REFLECT_HISTORY at the file or folder, or set it to an empty value to state that this repo keeps no history at all (removing the knob does NOT work: it falls back to the default name and stays red)",
   "history.off": "no history document is configured (REFLECT_HISTORY blank) => prose has no legal home in this repo; state it and stand down",
   "history.ok": "history document %(path)s is declared and stays off every scan surface",
