@@ -10,8 +10,8 @@
 3. **`Einfacht-approve-individual/approver/crypto.py`**：
    - `load_or_create_keypair` 与 `sign_receipt` 支持加载/签发多种 PEM 私钥及可选 `pq_signing_key.pem`（混合模式下同时输出 `sig` 与 `pq_sig`）。
 
-**Blocked by:** [42-audit-remediation-code-items.md](42-audit-remediation-code-items.md)（待 `#173`–`#175` 审批并结算后继续）
+**Blocked by:** None
 
-**Status:** ready-for-human
+**Status:** resolved
 
 **Settling:** python3 -m ruff check . && python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => PQC hybrid signing & multi-algorithm verification pass lint and selftests; rc!=0 => Q43 incomplete or regression

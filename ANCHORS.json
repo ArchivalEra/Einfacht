@@ -216,16 +216,16 @@
       "status": "resolved"
     },
     "questions/43-pqc-hybrid-crypto-agility.md": {
-      "body_sha256": "c49810690ab6772257932e4c849a2a2c1c23c80ae5bd39bf145d6c27f3d7eb92",
+      "body_sha256": "3351a55087fae6f630b44117da7cd6aebeb0fb01d39a97322b238d125d36d2b9",
       "settling": "python3 -m ruff check . && python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => PQC hybrid signing & multi-algorithm verification pass lint and selftests; rc!=0 => Q43 incomplete or regression",
-      "sha256": "134254d27102f81c667f65e629a8cca86206414b115f85e776280aa3635074dc",
-      "status": "ready-for-human"
+      "sha256": "e25edacf19cfc5f17358fbc2151d41ffce0e6cf93e15c81e6ce5545244e63c04",
+      "status": "ready-for-agent"
     },
     "questions/44-forbid-history-md-in-folder-mode.md": {
       "body_sha256": "34420c5d53adccaaab1af7afdfa7cefc9d25d99fb2c98a2acf6dbac207a3ef1b",
       "settling": "python3 -m ruff check . && python3 zreflect/check_history.py --selftest && python3 zreflect/check_i18n.py --selftest -- rc=0 => folder mode forbids HISTORY.md and passes lint/i18n/history selftests; rc!=0 => Q44 incomplete or regression",
-      "sha256": "2ea661c62b999d3d1888dd74ccffe41636ca269d8986486215aae04757f859c4",
-      "status": "ready-for-agent"
+      "sha256": "3f91963260b4fcceaf13b1e676ad5de0eb25392613618d4765927d316872acaa",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",
@@ -233,5 +233,5 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 24,
-  "suite_tree_sha256": "7a5272cc34b6e15bcffa903386cf75180e642e510f042741d953f6ddaeedb8d1"
+  "suite_tree_sha256": "4e7fd22958deb09a0b95b050513e7a7ed0b93811af8c076f78b1745ac1bc0cdf"
 }

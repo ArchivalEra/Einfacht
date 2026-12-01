@@ -50,11 +50,14 @@ def receipt_body(receipt):
     return receipt["payload"] if isinstance(receipt.get("payload"), dict) else receipt
 
 
+_SIG_FIELDS = frozenset({"sig", "pq_sig"})
+
+
 def canonical_payload(receipt):
     """Return canonical bytes of the signed payload inside `receipt`."""
     if isinstance(receipt.get("payload"), dict):
         return canonical_json(receipt["payload"])
-    return canonical_json({k: v for k, v in receipt.items() if k != "sig"})
+    return canonical_json({k: v for k, v in receipt.items() if k not in _SIG_FIELDS})
 
 
 def compute_tree_sha(files_map):
@@ -205,10 +208,10 @@ def _verify_envelope_meta(rec, *, repo_name, action, target, pub_b64, revoked_id
     return body, []
 
 
-def _verify_sig(rec, *, pub_b64, target, verify_sig_fn):
+def _verify_one_sig(payload_bytes, sig_b64, pub_key, *, target, verify_sig_fn):
     if verify_sig_fn is None:
         return [M("approval.crypto_unavailable", target=target)]
-    ok, err = verify_sig_fn(canonical_payload(rec), str(rec.get("sig") or ""), pub_b64)
+    ok, err = verify_sig_fn(payload_bytes, str(sig_b64 or ""), pub_key)
     if ok:
         return []
     if err == "crypto_unavailable":
@@ -216,9 +219,17 @@ def _verify_sig(rec, *, pub_b64, target, verify_sig_fn):
     return [M("approval.signature_invalid", target=target)]
 
 
+def _verify_sig(rec, *, pub_b64, target, verify_sig_fn, pq_pub=None):
+    payload = canonical_payload(rec)
+    probs = _verify_one_sig(payload, rec.get("sig"), pub_b64, target=target, verify_sig_fn=verify_sig_fn)
+    if probs or not pq_pub:
+        return probs
+    return _verify_one_sig(payload, rec.get("pq_sig"), pq_pub, target=target, verify_sig_fn=verify_sig_fn)
+
+
 def verify_receipt(receipt, *, repo_name, action, target, prev_sha256, target_sha256,
-                   pub_b64, revoked_ids=(), now=None, verify_sig_fn=None):
-    """Verify an Ed25519 approval receipt purely via `verify_sig_fn(payload, sig_b64, pub_b64)`."""
+                   pub_b64, pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
+    """Verify an approval receipt purely via `verify_sig_fn(payload, sig_b64, pub_b64)` (plus optional `pq_pub`)."""
     picked = select_receipt(receipt, action=action, target=target, target_sha256=target_sha256)
     body, probs = _verify_envelope_meta(
         picked, repo_name=repo_name, action=action, target=target,
@@ -227,10 +238,10 @@ def verify_receipt(receipt, *, repo_name, action, target, prev_sha256, target_sh
         return probs
     if body.get("prev_sha256") != prev_sha256 or body.get("target_sha256") != target_sha256:
         return [M("approval.hash_mismatch", target=target)]
-    return _verify_sig(picked, pub_b64=pub_b64, target=target, verify_sig_fn=verify_sig_fn)
+    return _verify_sig(picked, pub_b64=pub_b64, pq_pub=pq_pub, target=target, verify_sig_fn=verify_sig_fn)
 
 
-def verify_suite_sig(seal_data, suite_sig, *, pub_b64, upstream_repo=TRUSTED_UPSTREAM_REPO,
+def verify_suite_sig(seal_data, suite_sig, *, pub_b64, pq_pub=None, upstream_repo=TRUSTED_UPSTREAM_REPO,
                      revoked_ids=(), now=None, verify_sig_fn=None):
     """Verify `suite.release` signature binding pinned `(upstream_repo, suite_seq, tree_sha256)` (non-expiring)."""
     target = _SEAL_TARGET
@@ -248,7 +259,7 @@ def verify_suite_sig(seal_data, suite_sig, *, pub_b64, upstream_repo=TRUSTED_UPS
     seq_ok = body.get("suite_seq") is not None and rec_seq is not None and seal_seq is not None and rec_seq == seal_seq
     if body.get("target_sha256") != seal_data.get("tree_sha256") or not seq_ok:
         return [M("approval.hash_mismatch", target=target)]
-    return _verify_sig(suite_sig, pub_b64=pub_b64, target=target, verify_sig_fn=verify_sig_fn)
+    return _verify_sig(suite_sig, pub_b64=pub_b64, pq_pub=pq_pub, target=target, verify_sig_fn=verify_sig_fn)
 
 
 def _validate_migrate_header(raw, suite_seq):
@@ -301,6 +312,8 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
         "principles": clean_principles(raw.get("principles")),
         "questions": {k: dict(v) for k, v in sorted((raw.get("questions") or {}).items())},
     }
+    if raw.get("pq_pub"):
+        out["pq_pub"] = raw["pq_pub"]
     return out, []
 
 
@@ -326,7 +339,7 @@ def eval_seal_files(expected_files, actual_hashes, expected_tree_sha=None):
 
 
 def eval_local_scripts(expected_map, actual_map, *, lock_core, receipt, repo_name,
-                       pub_b64, revoked_ids=(), now=None, verify_sig_fn=None):
+                       pub_b64, pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
     """Verify `reflect-local/*.py` (including `hook.py`, `measure_*.py`, custom `check_*.py`)."""
     if not lock_core:
         return []
@@ -338,7 +351,7 @@ def eval_local_scripts(expected_map, actual_map, *, lock_core, receipt, repo_nam
             out += verify_receipt(
                 receipt, repo_name=repo_name, action="seal.core", target=rel,
                 prev_sha256=exp.get(rel, "NONE"), target_sha256=act.get(rel, "DELETED"),
-                pub_b64=pub_b64, revoked_ids=revoked_ids, now=now, verify_sig_fn=verify_sig_fn,
+                pub_b64=pub_b64, pq_pub=pq_pub, revoked_ids=revoked_ids, now=now, verify_sig_fn=verify_sig_fn,
             )
     return out
 
@@ -358,7 +371,7 @@ def _suite_principles_synced(c_pr, suite_principles_md_sha):
 
 
 def _eval_principles_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoked, verify_sig_fn,
-                            suite_principles_md_sha=None):
+                            pq_pub=None, suite_principles_md_sha=None):
     h_pr = head_anc.get("principles") or {}
     c_pr = cur_anc.get("principles") or {}
     if not h_pr:
@@ -367,7 +380,7 @@ def _eval_principles_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revok
     if c_pr.get("no_principles") and not h_pr.get("no_principles"):
         probs += verify_receipt(
             receipt, repo_name=repo_name, action="principles.disable", target="REFLECT_NO_PRINCIPLES",
-            prev_sha256="false", target_sha256="true", pub_b64=pub, revoked_ids=revoked,
+            prev_sha256="false", target_sha256="true", pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked,
             verify_sig_fn=verify_sig_fn)
     if _suite_principles_synced(c_pr, suite_principles_md_sha):
         return probs
@@ -376,7 +389,7 @@ def _eval_principles_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revok
             receipt, repo_name=repo_name, action="principles.edit", target="PRINCIPLES.md",
             prev_sha256=h_pr.get("principles_md_sha256") or "",
             target_sha256=c_pr.get("principles_md_sha256") or "DELETED",
-            pub_b64=pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+            pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
     return probs
 
 
@@ -398,7 +411,7 @@ def _is_parser_reanchor_exempt(prev, cur, disk_snap, head_q, suite_upgraded):
 
 
 def _eval_existing_question_entry(rel, prev, cur, *, receipt, repo_name, pub, revoked,
-                                  verify_sig_fn, disk_snap=None, head_q=None, suite_upgraded=False):
+                                  verify_sig_fn, pq_pub=None, disk_snap=None, head_q=None, suite_upgraded=False):
     if cur.get("sha256") == prev.get("sha256"):
         if cur == prev or _is_parser_reanchor_exempt(prev, cur, disk_snap, head_q, suite_upgraded):
             return []
@@ -409,11 +422,11 @@ def _eval_existing_question_entry(rel, prev, cur, *, receipt, repo_name, pub, re
     return verify_receipt(
         receipt, repo_name=repo_name, action="question.modify", target=rel,
         prev_sha256=prev.get("sha256", ""), target_sha256=cur.get("sha256", ""),
-        pub_b64=pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+        pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
 
 
 def eval_question_entry(rel, prev, cur, *, receipt, repo_name, pub, revoked, verify_sig_fn,
-                        disk_snap=None, head_q=None, suite_upgraded=False):
+                        pq_pub=None, disk_snap=None, head_q=None, suite_upgraded=False):
     """Authorize a change between two question snapshots."""
     if (prev is not None and not isinstance(prev, dict)) or (cur is not None and not isinstance(cur, dict)):
         return [M("approval.anchors_broken")]
@@ -421,22 +434,22 @@ def eval_question_entry(rel, prev, cur, *, receipt, repo_name, pub, revoked, ver
         return verify_receipt(
             receipt, repo_name=repo_name, action="question.delete", target=rel,
             prev_sha256=prev.get("sha256", ""), target_sha256="DELETED",
-            pub_b64=pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+            pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
     if prev is None and cur is not None:
         return verify_receipt(
             receipt, repo_name=repo_name, action="question.create", target=rel,
             prev_sha256="NONE", target_sha256=cur.get("sha256", ""),
-            pub_b64=pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+            pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
     if prev is not None and cur is not None:
         return _eval_existing_question_entry(
             rel, prev, cur, receipt=receipt, repo_name=repo_name,
-            pub=pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
+            pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
             disk_snap=disk_snap, head_q=head_q, suite_upgraded=suite_upgraded)
     return []
 
 
 def eval_policy_files(expected_map, actual_map, *, receipt, repo_name, pub_b64,
-                      revoked_ids=(), now=None, verify_sig_fn=None):
+                      pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
     """Verify active policy JSONs (`secrets.json`, `invariants.json`, `right.json`, etc.) against `ANCHORS.json`."""
     out = []
     exp = expected_map or {}
@@ -448,12 +461,12 @@ def eval_policy_files(expected_map, actual_map, *, receipt, repo_name, pub_b64,
             out += verify_receipt(
                 receipt, repo_name=repo_name, action="seal.core", target=rel,
                 prev_sha256=prev_sha, target_sha256=cur_sha,
-                pub_b64=pub_b64, revoked_ids=revoked_ids, now=now, verify_sig_fn=verify_sig_fn)
+                pub_b64=pub_b64, pq_pub=pq_pub, revoked_ids=revoked_ids, now=now, verify_sig_fn=verify_sig_fn)
     return out
 
 
 def _eval_questions_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoked, verify_sig_fn,
-                           disk_questions=None):
+                           pq_pub=None, disk_questions=None):
     h_q = head_anc.get("questions") or {}
     c_q = cur_anc.get("questions") or {}
     if not isinstance(h_q, dict) or not isinstance(c_q, dict):
@@ -463,7 +476,7 @@ def _eval_questions_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoke
     for rel in sorted(set(h_q) | set(c_q)):
         probs += eval_question_entry(
             rel, h_q.get(rel), c_q.get(rel), receipt=receipt, repo_name=repo_name,
-            pub=pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
+            pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
             disk_snap=(disk_questions or {}).get(rel), suite_upgraded=suite_upgraded)
     return probs
 
@@ -483,12 +496,13 @@ def _anchors_header_probs(head_anchors, cur_anchors):
         return [M("approval.anchors_broken")]
     same_repo = (cur_anchors.get("repo") or "") == (head_anchors.get("repo") or "")
     same_pub = cur_anchors.get("approver_pub") == head_anchors.get("approver_pub")
+    same_pq_pub = (cur_anchors.get("pq_pub") or None) == (head_anchors.get("pq_pub") or None)
     lock_ok = not (head_anchors.get("lock_core") and not cur_anchors.get("lock_core"))
     rev_ok = not (set(head_anchors.get("revoked_ids") or ()) - set(cur_anchors.get("revoked_ids") or ()))
     qdir_changed = (cur_anchors.get("questions_dir") or "questions") != (head_anchors.get("questions_dir") or "questions")
     knobs_changed = cur_anchors.get("knobs_sha256", "NONE") != head_anchors.get("knobs_sha256", "NONE")
     qdir_ok = (not qdir_changed) or knobs_changed
-    if not (same_repo and same_pub and lock_ok and rev_ok and qdir_ok):
+    if not (same_repo and same_pub and same_pq_pub and lock_ok and rev_ok and qdir_ok):
         return [M("approval.anchors_broken")]
     return _anchors_seq_probs(head_anchors, cur_anchors)
 
@@ -502,30 +516,31 @@ def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, ver
     if header_probs:
         return header_probs
     pub = head_anchors.get("approver_pub")
+    pq_pub = head_anchors.get("pq_pub")
     revoked = head_anchors.get("revoked_ids") or []
     out = []
     for g in sorted(set(cur_anchors.get("off_gates") or ()) - set(head_anchors.get("off_gates") or ())):
         out += verify_receipt(receipt, repo_name=repo_name, action=_GATE_OFF, target=g,
                               prev_sha256="on", target_sha256="off",
-                              pub_b64=pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+                              pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
     if cur_anchors.get("knobs_sha256", "NONE") != head_anchors.get("knobs_sha256", "NONE"):
         out += verify_receipt(receipt, repo_name=repo_name, action=_GATE_OFF, target=_KNOBS_JSON,
                               prev_sha256=head_anchors.get("knobs_sha256", "NONE"),
                               target_sha256=cur_anchors.get("knobs_sha256", "NONE"),
-                              pub_b64=pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+                              pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
     hl, cl = _local_map(head_anchors), _local_map(cur_anchors)
     if hl is not None:
         out += eval_local_scripts(hl, cl or {}, lock_core=True, receipt=receipt, repo_name=repo_name,
-                                  pub_b64=pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+                                  pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
     out += _eval_principles_anchor(head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
-                                   pub=pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
+                                   pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
                                    suite_principles_md_sha=suite_principles_md_sha)
     if "policy_files" in head_anchors or "policy_files" in cur_anchors:
         out += eval_policy_files(head_anchors.get("policy_files") or {}, cur_anchors.get("policy_files") or {},
-                                 receipt=receipt, repo_name=repo_name, pub_b64=pub,
+                                 receipt=receipt, repo_name=repo_name, pub_b64=pub, pq_pub=pq_pub,
                                  revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
     out += _eval_questions_anchor(head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
-                                  pub=pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
+                                  pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
                                   disk_questions=disk_questions)
     return out
 
@@ -661,8 +676,64 @@ def _selftest_anchors_integrity():
             or [p.code for p in eval_anchors_integrity(base, dict(same_sha_tamper, suite_seq=2), receipt=rec, repo_name=_T_ORG, disk_questions=reanchored["questions"])] != [_T_BROKEN]):
         return False
     shrunk_rev = dict(base, revoked_ids=[])
+    pq_base = dict(base, pq_pub="PQ_PUB")
+    pq_tamper = dict(pq_base, pq_pub="OTHER_PQ")
+    pq_drop = dict(base)
     return (_selftest_qdir_change(base, rec, req_code)
-            and [p.code for p in eval_anchors_integrity(base, shrunk_rev, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN])
+            and [p.code for p in eval_anchors_integrity(base, shrunk_rev, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+            and [p.code for p in eval_anchors_integrity(pq_base, pq_tamper, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+            and [p.code for p in eval_anchors_integrity(pq_base, pq_drop, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN])
+
+
+def _hybrid_dual_verify(seen_pubs):
+    def _fn(_p, sig, pub):
+        seen_pubs.append(pub)
+        if (pub == "PUB" and sig == "s1") or (pub == "PQ_PUB" and sig == "pqs1"):
+            return True, None
+        return False, "signature_invalid"
+    return _fn
+
+
+def _selftest_hybrid_suite_sig(dual_fn, no_pqc):
+    seal_d = {"upstream_repo": TRUSTED_UPSTREAM_REPO, "suite_seq": 3, "tree_sha256": "t1"}
+    s_pay = {"id": "rec-s", "repo": TRUSTED_UPSTREAM_REPO, "action": _SUITE_RELEASE,
+             "target_path": _SEAL_TARGET, "suite_seq": 3, "target_sha256": "t1"}
+    ok_h = verify_suite_sig(seal_d, {"payload": s_pay, "sig": "s1", "pq_sig": "pqs1"},
+                            pub_b64="PUB", pq_pub="PQ_PUB", verify_sig_fn=dual_fn) == []
+    miss_pq = [p.code for p in verify_suite_sig(seal_d, {"payload": s_pay, "sig": "s1"},
+                                                pub_b64="PUB", pq_pub="PQ_PUB", verify_sig_fn=dual_fn)] == ["approval.signature_invalid"]
+    bad_pq = [p.code for p in verify_suite_sig(seal_d, {"payload": s_pay, "sig": "s1", "pq_sig": "wrong"},
+                                               pub_b64="PUB", pq_pub="PQ_PUB", verify_sig_fn=dual_fn)] == ["approval.signature_invalid"]
+    no_back = [p.code for p in verify_suite_sig(seal_d, {"payload": s_pay, "sig": "s1"},
+                                                pub_b64="PUB", pq_pub="PQ_PUB", verify_sig_fn=no_pqc)] == ["approval.crypto_unavailable"]
+    m_pq, p_pq = migrate_anchors({"schema": 1, "repo": _T_ORG, "approver_pub": "PUB", "pq_pub": "PQ_PUB"})
+    return ok_h and miss_pq and bad_pq and no_back and (not p_pq) and bool(m_pq and m_pq.get("pq_pub") == "PQ_PUB")
+
+
+def _selftest_hybrid_pq():
+    r_pay = {"id": "rec-pq", "repo": _T_ORG, "action": _GATE_OFF,
+             "target_path": _KNOBS_JSON, "prev_sha256": "a", "target_sha256": "b",
+             "expires_at": "2099-01-01T00:00:00+00:00"}
+    flat_single = {**r_pay, "sig": "s1"}
+    flat_hybrid = {**r_pay, "sig": "s1", "pq_sig": "pqs1"}
+    if canonical_payload(flat_single) != canonical_payload(flat_hybrid):
+        return False
+    seen_pubs: list[str] = []
+    dual_fn = _hybrid_dual_verify(seen_pubs)
+    r_kw = {"repo_name": _T_ORG, "action": _GATE_OFF, "target": _KNOBS_JSON,
+            "prev_sha256": "a", "target_sha256": "b", "pub_b64": "PUB", "verify_sig_fn": dual_fn}
+    if verify_receipt(flat_hybrid, **r_kw) != [] or seen_pubs != ["PUB"]:
+        return False
+    seen_pubs.clear()
+    if verify_receipt(flat_hybrid, pq_pub="PQ_PUB", **r_kw) != [] or seen_pubs != ["PUB", "PQ_PUB"]:
+        return False
+    miss_pq = [p.code for p in verify_receipt(flat_single, pq_pub="PQ_PUB", **r_kw)] == ["approval.signature_invalid"]
+    bad_pq = [p.code for p in verify_receipt({**r_pay, "sig": "s1", "pq_sig": "wrong"}, pq_pub="PQ_PUB", **r_kw)] == ["approval.signature_invalid"]
+    bad_sig = [p.code for p in verify_receipt({**r_pay, "sig": "bad", "pq_sig": "pqs1"}, pq_pub="PQ_PUB", **r_kw)] == ["approval.signature_invalid"]
+    env_inj = [p.code for p in verify_receipt({"payload": {**r_pay, "pq_sig": "pqs1"}, "sig": "s1"}, pq_pub="PQ_PUB", **r_kw)] == ["approval.signature_invalid"]
+    no_pqc = lambda _p, _s, pub: (True, None) if pub == "PUB" else (False, "crypto_unavailable")  # noqa: E731
+    unavail = [p.code for p in verify_receipt(flat_single, pq_pub="PQ_PUB", **{**r_kw, "verify_sig_fn": no_pqc})] == ["approval.crypto_unavailable"]
+    return miss_pq and bad_pq and bad_sig and env_inj and unavail and _selftest_hybrid_suite_sig(dual_fn, no_pqc)
 
 
 def _cases():
@@ -674,6 +745,7 @@ def _cases():
         ("★ trust_core.migrate_4_laws", _selftest_migration),
         ("★ trust_core.seal_and_suite_sig", _selftest_seal_and_receipt),
         ("★ trust_core.anchors_head_integrity", _selftest_anchors_integrity),
+        ("★ trust_core.hybrid_pq_dual_sig", _selftest_hybrid_pq),
         ("★ trust_core.legal_settlement",
          lambda: is_legal_settlement("resolved", _T_CMD, f"Body\n**Status:** resolved\n**Settling:** {_T_CMD}\n",
                                      {"body_sha256": b_sha, "settling": _T_CMD})

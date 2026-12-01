@@ -21,7 +21,7 @@ import trust_core  # noqa: E402
 from gate import fatal, main_selftest_or, module_meta  # noqa: E402
 from i18n import M  # noqa: E402
 
-MODULE = module_meta("trust", "Trust v2 adapters: suite seal, local anchors, Ed25519 receipts, migrate & upgrade")
+MODULE = module_meta("trust", "Trust v2 adapters: suite seal, local anchors, multi-alg/PQ receipts, migrate & upgrade")
 
 SEAL_NAME = "SEAL.json"
 SUITE_SIG_NAME = "SUITE.sig"
@@ -29,8 +29,10 @@ ANCHORS_FILE = trust_core.ANCHORS_FILE
 RECEIPT_ENV = "EINFACHT_APPROVAL_RECEIPT"
 APPROVER_URL_ENV = "EINFACHT_APPROVER_URL"
 APPROVER_PUB_ENV = "EINFACHT_APPROVER_PUB"
+APPROVER_PQ_PUB_ENV = "EINFACHT_APPROVER_PQ_PUB"
 DEFAULT_APPROVER_URL = "http://127.0.0.1:18443"
 SYSTEM_PUB_PATH = "/etc/einfacht-approver/signing_pub.pem"
+SYSTEM_PQ_PUB_PATH = "/etc/einfacht-approver/pq_signing_pub.pem"
 _RUFF_TOML = "ruff.toml"
 _RECEIPT_FILE = "einfacht-receipt.json"
 _HEAD_PREFIX = "HEAD:"
@@ -55,7 +57,7 @@ PINNED_APPROVER_PUB = (
 
 
 # ---------------------------------------------------------------------------
-# Port 1: Crypto (Ed25519)
+# Port 1: Crypto (Ed25519, Ed448, ECDSA SHA-256, ML-DSA 44/65/87)
 # ---------------------------------------------------------------------------
 
 def _read_pub_text(path):
@@ -65,46 +67,96 @@ def _read_pub_text(path):
         if _PEM_HDR in txt:
             return txt + "\n"
         return txt or None
-    except OSError:
+    except (OSError, UnicodeError):
         return None
 
 
-def pinned_approver_pub():
-    """Return `EINFACHT_APPROVER_PUB`, system-installed approver public key PEM, or pinned key."""
-    env_pub = (os.environ.get(APPROVER_PUB_ENV) or "").strip()
+def _resolve_pub_source(env_name, system_path):
+    env_pub = (os.environ.get(env_name) or "").strip()
     if env_pub:
         if os.path.isfile(env_pub):
             loaded = _read_pub_text(env_pub)
             if loaded:
                 return loaded
         return env_pub + ("\n" if _PEM_HDR in env_pub else "")
-    if os.path.isfile(SYSTEM_PUB_PATH):
-        loaded = _read_pub_text(SYSTEM_PUB_PATH)
+    if os.path.isfile(system_path):
+        loaded = _read_pub_text(system_path)
         if loaded and _PEM_HDR in loaded:
             return loaded
-    return PINNED_APPROVER_PUB
+    return None
+
+
+def pinned_approver_pub():
+    """Return `EINFACHT_APPROVER_PUB`, system-installed approver public key PEM, or pinned key."""
+    return _resolve_pub_source(APPROVER_PUB_ENV, SYSTEM_PUB_PATH) or PINNED_APPROVER_PUB
+
+
+def pinned_pq_pub():
+    """Return optional `EINFACHT_APPROVER_PQ_PUB` or system-installed PQ public key PEM (else `None`)."""
+    return _resolve_pub_source(APPROVER_PQ_PUB_ENV, SYSTEM_PQ_PUB_PATH)
+
+
+def _mldsa_mod():
+    try:
+        from cryptography.hazmat.primitives.asymmetric import mldsa  # noqa: PLC0415
+        return mldsa
+    except ImportError:
+        return None
+
+
+def _load_pub_key(pub_key, serialization, ed25519_mod, mldsa_mod):
+    if _PEM_HDR in str(pub_key):
+        pub = serialization.load_pem_public_key(str(pub_key).encode("ascii"))
+        if mldsa_mod is None and type(pub).__name__.startswith("MLDSA"):
+            return None, "crypto_unavailable"
+        return pub, None
+    return ed25519_mod.Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_key)), None
+
+
+def _verify_loaded_pub(pub, sig_bytes, payload_bytes, ec_mod, hashes_mod, ed25519_mod, ed448_mod, mldsa_mod):
+    if isinstance(pub, (ed25519_mod.Ed25519PublicKey, ed448_mod.Ed448PublicKey)):
+        pub.verify(sig_bytes, payload_bytes)
+        return True, None
+    if isinstance(pub, ec_mod.EllipticCurvePublicKey):
+        pub.verify(sig_bytes, payload_bytes, ec_mod.ECDSA(hashes_mod.SHA256()))
+        return True, None
+    if mldsa_mod is not None and isinstance(
+        pub, (mldsa_mod.MLDSA44PublicKey, mldsa_mod.MLDSA65PublicKey, mldsa_mod.MLDSA87PublicKey)
+    ):
+        pub.verify(sig_bytes, payload_bytes)
+        return True, None
+    return False, "signature_invalid"
+
+
+def verify_signature(payload_bytes, sig_b64, pub_key):
+    """Verify Ed25519 / Ed448 / ECDSA-SHA256 / ML-DSA-44/65/87 signature over `payload_bytes`."""
+    try:
+        from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm  # noqa: PLC0415
+        from cryptography.hazmat.primitives import hashes, serialization  # noqa: PLC0415
+        from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519  # noqa: PLC0415
+    except ImportError:
+        return False, "crypto_unavailable"
+    mldsa_mod = _mldsa_mod()
+    try:
+        pub, load_err = _load_pub_key(pub_key, serialization, ed25519, mldsa_mod)
+    except UnsupportedAlgorithm:
+        return False, "crypto_unavailable"
+    except (ValueError, TypeError):
+        return False, "signature_invalid"
+    if load_err or pub is None:
+        return False, load_err or "crypto_unavailable"
+    try:
+        sig_bytes = base64.b64decode(sig_b64)
+        return _verify_loaded_pub(pub, sig_bytes, payload_bytes, ec, hashes, ed25519, ed448, mldsa_mod)
+    except UnsupportedAlgorithm:
+        return False, "crypto_unavailable"
+    except (InvalidSignature, ValueError, TypeError):
+        return False, "signature_invalid"
 
 
 def ed25519_verify(payload_bytes, sig_b64, pub_key):
-    """Verify Ed25519 signature over `payload_bytes`."""
-    try:
-        from cryptography.exceptions import InvalidSignature  # noqa: PLC0415
-        from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey  # noqa: PLC0415
-    except ImportError:
-        return False, "crypto_unavailable"
-    try:
-        if _PEM_HDR in str(pub_key):
-            loaded = serialization.load_pem_public_key(str(pub_key).encode("ascii"))
-            if not isinstance(loaded, Ed25519PublicKey):
-                return False, "signature_invalid"
-            pub = loaded
-        else:
-            pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_key))
-        pub.verify(base64.b64decode(sig_b64), payload_bytes)
-        return True, None
-    except (InvalidSignature, ValueError, TypeError):
-        return False, "signature_invalid"
+    """Backward-compatible alias for `verify_signature`."""
+    return verify_signature(payload_bytes, sig_b64, pub_key)
 
 
 # ---------------------------------------------------------------------------
@@ -608,8 +660,9 @@ def _verify_suite_receipt(rt, anchors, anc_tree, tree_sha, receipt, *, auto_sync
     rec = receipt if receipt is not None else load_receipt(root=rt)
     kw = {"repo_name": anchors.get("repo") or repo_id(rt), "action": _SEAL_CORE,
           "target": _SEAL_REL, "prev_sha256": anc_tree, "target_sha256": tree_sha,
-          "pub_b64": anchors.get("approver_pub"), "revoked_ids": anchors.get("revoked_ids") or [],
-          "verify_sig_fn": ed25519_verify}
+          "pub_b64": anchors.get("approver_pub"), "pq_pub": anchors.get("pq_pub"),
+          "revoked_ids": anchors.get("revoked_ids") or [],
+          "verify_sig_fn": verify_signature}
     probs = trust_core.verify_receipt(rec, **kw)
     if auto_sync and receipt is None and probs and _auto_sync_for_probs(rt, anchors, probs):
         probs = trust_core.verify_receipt(load_receipt(root=rt), **kw)
@@ -640,8 +693,8 @@ def _try_suite_sig_lock(zd, data, anchors, seal_seq, anc_seq):
     if sig is None:
         return False, []
     sig_probs = trust_core.verify_suite_sig(
-        data, sig, pub_b64=anchors.get("approver_pub"),
-        revoked_ids=anchors.get("revoked_ids") or (), verify_sig_fn=ed25519_verify)
+        data, sig, pub_b64=anchors.get("approver_pub"), pq_pub=anchors.get("pq_pub"),
+        revoked_ids=anchors.get("revoked_ids") or (), verify_sig_fn=verify_signature)
     if not sig_probs:
         return True, []
     if seal_seq > anc_seq:
@@ -745,8 +798,9 @@ def _verified_suite_principles_md(base, anchors):
     if err or not data or not sig:
         return None
     pub = (anchors or {}).get("approver_pub")
+    pq_pub = (anchors or {}).get("pq_pub")
     revoked = (anchors or {}).get("revoked_ids") or ()
-    if trust_core.verify_suite_sig(data, sig, pub_b64=pub, revoked_ids=revoked, verify_sig_fn=ed25519_verify):
+    if trust_core.verify_suite_sig(data, sig, pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_signature):
         return None
     doc_sha = _sha256_norm_file(os.path.join(zd, _DOC_NAME))
     files_map = data.get("files") or {}
@@ -810,7 +864,7 @@ def _check_integrity(anchors, root, rec):
         disk_q = _disk_question_snapshots(root, keys) if keys else {}
     return trust_core.eval_anchors_integrity(
         head, anchors, receipt=rec,
-        repo_name=anchors.get("repo") or repo_id(root), verify_sig_fn=ed25519_verify,
+        repo_name=anchors.get("repo") or repo_id(root), verify_sig_fn=verify_signature,
         suite_principles_md_sha=s_md, disk_questions=disk_q)
 
 
@@ -839,44 +893,46 @@ def check_knobs_anchor(root=None, receipt=None, now=None, *, auto_sync=False):
     """Verify `knobs.json` and `reflect-local/*.py` (including `hook.py`) against `ANCHORS.json`."""
     def _eval(base, anchors, rec, ctx):
         rname, pub, revoked = ctx
+        pq_pub = anchors.get("pq_pub")
         out = []
         expected_local = anchors.get("local_scripts") if "local_scripts" in anchors else anchors.get("custom_scripts")
         if expected_local is not None:
             out += trust_core.eval_local_scripts(
                 expected_local, local_scripts_map(base), lock_core=bool(anchors.get("lock_core", False)),
-                receipt=rec, repo_name=rname, pub_b64=pub, revoked_ids=revoked, now=now,
-                verify_sig_fn=ed25519_verify)
+                receipt=rec, repo_name=rname, pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, now=now,
+                verify_sig_fn=verify_signature)
         if "knobs_sha256" in anchors or os.path.isfile(os.path.join(base, _KNOBS_JSON)):
             cur_sha = _sha256_norm_file(os.path.join(base, _KNOBS_JSON)) or "NONE"
             prev_sha = anchors.get("knobs_sha256", "NONE")
             if cur_sha != prev_sha:
                 out += trust_core.verify_receipt(
                     rec, repo_name=rname, action=_GATE_OFF, target=_KNOBS_JSON,
-                    prev_sha256=prev_sha, target_sha256=cur_sha, pub_b64=pub,
-                    revoked_ids=revoked, now=now, verify_sig_fn=ed25519_verify)
+                    prev_sha256=prev_sha, target_sha256=cur_sha, pub_b64=pub, pq_pub=pq_pub,
+                    revoked_ids=revoked, now=now, verify_sig_fn=verify_signature)
         if "policy_files" in anchors or policy_files_map(base):
             out += trust_core.eval_policy_files(
                 anchors.get("policy_files") or {}, policy_files_map(base),
-                receipt=rec, repo_name=rname, pub_b64=pub, revoked_ids=revoked,
-                now=now, verify_sig_fn=ed25519_verify)
+                receipt=rec, repo_name=rname, pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked,
+                now=now, verify_sig_fn=verify_signature)
         return out
 
     return _run_anchor_gate(root, receipt, auto_sync, _eval)
 
 
-def _principles_diff_probs(rname, md_sha, pr, rec, pub, revoked, suite_sync):
+def _principles_diff_probs(rname, md_sha, pr, rec, pub, revoked, suite_sync, pq_pub=None):
     if suite_sync or md_sha == pr.get("principles_md_sha256"):
         return []
     return trust_core.verify_receipt(
         rec, repo_name=rname, action="principles.edit", target=_PRINCIPLES_MD,
         prev_sha256=pr.get("principles_md_sha256", ""), target_sha256=md_sha or "DELETED",
-        pub_b64=pub, revoked_ids=revoked, verify_sig_fn=ed25519_verify)
+        pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_signature)
 
 
 def check_principles_repo(root=None, receipt=None, *, auto_sync=False):
     """Verify `PRINCIPLES.md` and `REFLECT_NO_PRINCIPLES` against `ANCHORS.json` (`doc.py` covered by `SEAL.json`)."""
     def _eval(base, anchors, rec, ctx):
         rname, pub, revoked = ctx
+        pq_pub = anchors.get("pq_pub")
         md_sha = _sha256_norm_file(os.path.join(base, _PRINCIPLES_MD))
         no_pr = knobs.flag("REFLECT_NO_PRINCIPLES") is True
         s_md = _verified_suite_principles_md(base, anchors)
@@ -886,9 +942,9 @@ def check_principles_repo(root=None, receipt=None, *, auto_sync=False):
         if no_pr and not pr.get("no_principles", False):
             probs += trust_core.verify_receipt(
                 rec, repo_name=rname, action="principles.disable", target="REFLECT_NO_PRINCIPLES",
-                prev_sha256="false", target_sha256="true", pub_b64=pub, revoked_ids=revoked,
-                verify_sig_fn=ed25519_verify)
-        return probs + _principles_diff_probs(rname, md_sha, pr, rec, pub, revoked, suite_sync)
+                prev_sha256="false", target_sha256="true", pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked,
+                verify_sig_fn=verify_signature)
+        return probs + _principles_diff_probs(rname, md_sha, pr, rec, pub, revoked, suite_sync, pq_pub=pq_pub)
 
     return _run_anchor_gate(root, receipt, auto_sync, _eval)
 
@@ -897,13 +953,14 @@ def check_off_gates_anchor(off_list, root=None, receipt=None, now=None, *, auto_
     """Verify newly disabled gates against `ANCHORS.json`."""
     def _eval(_base, anchors, rec, ctx):
         rname, pub, revoked = ctx
+        pq_pub = anchors.get("pq_pub")
         allowed = set(anchors.get("off_gates") or ())
         res = []
         for name in sorted(os.path.basename(f) for f in off_list if os.path.basename(f) not in allowed):
             res += trust_core.verify_receipt(
                 rec, repo_name=rname, action=_GATE_OFF, target=name,
-                prev_sha256="on", target_sha256="off", pub_b64=pub, revoked_ids=revoked,
-                now=now, verify_sig_fn=ed25519_verify)
+                prev_sha256="on", target_sha256="off", pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked,
+                now=now, verify_sig_fn=verify_signature)
         return res
 
     return _run_anchor_gate(root, receipt, auto_sync, _eval)
@@ -915,17 +972,18 @@ def _question_snapshot(text):
         text, check_questions.field(text, "Status"), check_questions.field(text, "Settling"))
 
 
-def _eval_one_question(rel, cur, prev, r, *, rname, pub, revoked, head_q=None, suite_upgraded=False):
+def _eval_one_question(rel, cur, prev, r, *, rname, pub, revoked, pq_pub=None, head_q=None, suite_upgraded=False):
     snapshot = _question_snapshot(cur) if cur is not None else None
     return trust_core.eval_question_entry(
-        rel, prev, snapshot, receipt=r, repo_name=rname, pub=pub, revoked=revoked,
-        verify_sig_fn=ed25519_verify, head_q=head_q, suite_upgraded=suite_upgraded)
+        rel, prev, snapshot, receipt=r, repo_name=rname, pub=pub, pq_pub=pq_pub, revoked=revoked,
+        verify_sig_fn=verify_signature, head_q=head_q, suite_upgraded=suite_upgraded)
 
 
 def check_questions_against_anchor(files, root=None, receipt=None, qdir=None, *, auto_sync=False):
     """Verify `questions/*.md` changes against `ANCHORS.json`."""
     def _eval(base, anchors, rec, ctx):
         rname, pub, revoked = ctx
+        pq_pub = anchors.get("pq_pub")
         cfg = knobs.repo_config(base) if base else {}
         cfg_qdir = str(cfg.get("REFLECT_QUESTIONS") or knobs.REGISTRY["REFLECT_QUESTIONS"][1]).strip().rstrip("/") or "questions"
         anc_qdir = (anchors.get("questions_dir") or cfg_qdir).rstrip("/")
@@ -942,7 +1000,7 @@ def check_questions_against_anchor(files, root=None, receipt=None, qdir=None, *,
         probs = []
         for rel in sorted(set(q_map) | set(files)):
             probs += _eval_one_question(rel, files.get(rel), q_map.get(rel), rec,
-                                        rname=rname, pub=pub, revoked=revoked,
+                                        rname=rname, pub=pub, pq_pub=pq_pub, revoked=revoked,
                                         head_q=head_q_map.get(rel), suite_upgraded=upgraded)
         return probs
 
@@ -967,13 +1025,13 @@ def policy_files_map(root=None):
     return out
 
 
-def _build_anchors(root, pub_b64=None):
+def _build_anchors(root, pub_b64=None, pq_pub=None):
     import check_questions  # noqa: PLC0415
     files = check_questions.collect(root=root)
     q_map = {k: _question_snapshot(v) for k, v in sorted(files.items())}
     off_list = sorted(x.strip() for x in (knobs.get("REFLECT_OFF_GATES") or "").split(",") if x.strip())
     seal_d, _ = load_seal(seal_path(os.path.join(root, "zreflect")))
-    return {
+    out = {
         "schema": trust_core.ANCHOR_SCHEMA,
         "repo": repo_id(root),
         "approver_pub": pub_b64 if pub_b64 is not None else pinned_approver_pub(),
@@ -992,15 +1050,19 @@ def _build_anchors(root, pub_b64=None):
         },
         "questions": q_map,
     }
+    pq = pinned_pq_pub() if pq_pub is None else (pq_pub or None)
+    if pq:
+        out["pq_pub"] = pq
+    return out
 
 
-def init_anchors(root=None, pub_b64=None):
+def init_anchors(root=None, pub_b64=None, pq_pub=None):
     """Initialize `<repo>/ANCHORS.json` schema v2 if absent."""
     base = root or gate.GATE_REPO
     p = os.path.join(base, ANCHORS_FILE)
     if os.path.exists(p):
         return 1
-    write_anchors(base, _build_anchors(base, pub_b64=pub_b64))
+    write_anchors(base, _build_anchors(base, pub_b64=pub_b64, pq_pub=pq_pub))
     return 0
 
 
@@ -1050,8 +1112,8 @@ def _check_upgrade_lock(dst_anc, seal_d, src_z):
         if sig is None:
             return M("approval.receipt_required", action="suite.release", target="zreflect/SEAL.json")
         sig_probs = trust_core.verify_suite_sig(
-            seal_d, sig, pub_b64=dst_anc.get("approver_pub"),
-            revoked_ids=dst_anc.get("revoked_ids") or (), verify_sig_fn=ed25519_verify)
+            seal_d, sig, pub_b64=dst_anc.get("approver_pub"), pq_pub=dst_anc.get("pq_pub"),
+            revoked_ids=dst_anc.get("revoked_ids") or (), verify_sig_fn=verify_signature)
         if sig_probs:
             return sig_probs[0]
     return None
@@ -1374,7 +1436,7 @@ def _sync_settled(root, *, fetcher=None):
             print(p, file=sys.stderr)
         return 2
     head, _err = _baseline_anchors(root)
-    synced = _build_anchors(root, pub_b64=anchors.get("approver_pub"))
+    synced = _build_anchors(root, pub_b64=anchors.get("approver_pub"), pq_pub=anchors.get("pq_pub") or "")
     synced["repo"] = anchors.get("repo") or synced["repo"]
     synced["lock_core"] = bool(anchors.get("lock_core", True))
     synced["revoked_ids"] = sorted(
@@ -1891,6 +1953,157 @@ def _selftest_keygen_and_atomic_upgrade():
         return not any(n.startswith(".zreflect-stage-") for n in os.listdir(dst))
 
 
+def _selftest_multi_alg_pem(serialization, ec, hashes, ed25519, ed448, rsa, mldsa_mod):
+    if mldsa_mod is None:
+        return False
+    algs = [
+        (ed25519.Ed25519PrivateKey.generate(), None),
+        (ed448.Ed448PrivateKey.generate(), None),
+        (ec.generate_private_key(ec.SECP256R1()), ec.ECDSA(hashes.SHA256())),
+        (mldsa_mod.MLDSA44PrivateKey.generate(), None),
+        (mldsa_mod.MLDSA65PrivateKey.generate(), None),
+        (mldsa_mod.MLDSA87PrivateKey.generate(), None),
+    ]
+    for priv, sig_alg in algs:
+        pub_pem = priv.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode("ascii")
+        sig = priv.sign(b"probe", sig_alg) if sig_alg is not None else priv.sign(b"probe")
+        sig_b64 = base64.b64encode(sig).decode("ascii")
+        if verify_signature(b"probe", sig_b64, pub_pem) != (True, None):
+            return False
+        if verify_signature(b"tampered", sig_b64, pub_pem)[0]:
+            return False
+    rsa_pub = rsa.generate_private_key(public_exponent=65537, key_size=2048).public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode("ascii")
+    return verify_signature(b"probe", base64.b64encode(b"x").decode("ascii"), rsa_pub) == (False, "signature_invalid")
+
+
+def _selftest_hybrid_anchor_checks(rt, priv, pq_priv, other_pq_priv):
+    k_sha = _sha256_norm_file(os.path.join(rt, _KNOBS_JSON))
+    pay = {"id": "rec-pq-1", "repo": _TEST_ORG, "action": _GATE_OFF, "target_path": _KNOBS_JSON,
+           "prev_sha256": "NONE", "target_sha256": k_sha, "expires_at": _EXP_FUTURE}
+    raw_pay = trust_core.canonical_json(pay)
+    sig_b64 = base64.b64encode(priv.sign(raw_pay)).decode("ascii")
+    pq_b64 = base64.b64encode(pq_priv.sign(raw_pay)).decode("ascii")
+    wrong_pq_b64 = base64.b64encode(other_pq_priv.sign(raw_pay)).decode("ascii")
+    hybrid_rec = {**pay, "sig": sig_b64, "pq_sig": pq_b64}
+    if check_knobs_anchor(root=rt, receipt=hybrid_rec) != []:
+        return False
+    if [p.code for p in check_knobs_anchor(root=rt, receipt={**pay, "sig": sig_b64})] != ["approval.signature_invalid"]:
+        return False
+    if [p.code for p in check_knobs_anchor(root=rt, receipt={**pay, "sig": sig_b64, "pq_sig": wrong_pq_b64})] != ["approval.signature_invalid"]:
+        return False
+    orig_mldsa = globals()["_mldsa_mod"]
+    globals()["_mldsa_mod"] = lambda: None
+    try:
+        unavail = [p.code for p in check_knobs_anchor(root=rt, receipt=hybrid_rec)] == ["approval.crypto_unavailable"]
+    finally:
+        globals()["_mldsa_mod"] = orig_mldsa
+    return unavail
+
+
+def _selftest_pq_env_and_upgrade(rt, priv, pq_priv, pub_pem, pq_pub_pem, pq_pub_p):
+    env_rt = os.path.join(rt, "env_repo")
+    os.makedirs(env_rt)
+    old_env = os.environ.get(APPROVER_PQ_PUB_ENV)
+    try:
+        os.environ[APPROVER_PQ_PUB_ENV] = pq_pub_p
+        if init_anchors(root=env_rt, pub_b64=pub_pem) != 0 or (load_anchors(env_rt) or {}).get("pq_pub") != pq_pub_pem:
+            return False
+        plain_rt = os.path.join(rt, "plain_sync")
+        os.makedirs(os.path.join(plain_rt, "zreflect"))
+        with open(os.path.join(plain_rt, "zreflect", "a.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        reseal(["zreflect/a.py"], force_all=True, root=plain_rt, zdir=os.path.join(plain_rt, "zreflect"))
+        write_anchors(plain_rt, {"schema": 2, "repo": _TEST_ORG, "approver_pub": pub_pem, "lock_core": False,
+                                 "revoked_ids": [], "suite_seq": 1, "knobs_sha256": "NONE",
+                                 "questions_dir": "questions", "local_scripts": {}, "off_gates": [],
+                                 "principles": {}, "questions": {}})
+        old_repo = gate.GATE_REPO
+        try:
+            gate.GATE_REPO = plain_rt
+            if _sync_settled(plain_rt, fetcher=lambda _u, _r: []) != 0 or "pq_pub" in (load_anchors(plain_rt) or {}):
+                return False
+        finally:
+            gate.GATE_REPO = old_repo
+    finally:
+        if old_env is None:
+            os.environ.pop(APPROVER_PQ_PUB_ENV, None)
+        else:
+            os.environ[APPROVER_PQ_PUB_ENV] = old_env
+    return _selftest_hybrid_suite_upgrade(rt, priv, pq_priv, pub_pem, pq_pub_pem)
+
+
+def _selftest_hybrid_suite_upgrade(rt, priv, pq_priv, pub_pem, pq_pub_pem):
+    src, dst = os.path.join(rt, "up_src"), os.path.join(rt, "up_dst")
+    shutil.copytree(os.path.join(gate.tool_repo(), "zreflect"), os.path.join(src, "zreflect"),
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", SUITE_SIG_NAME))
+    shutil.copy2(os.path.join(gate.tool_repo(), _RUFF_TOML), os.path.join(src, _RUFF_TOML))
+    tree, err = reseal([_DOC_REL], force_all=True, root=src, zdir=os.path.join(src, "zreflect"), bump_seq=True)
+    if err or not tree:
+        return False
+    sdata, _ = load_seal(seal_path(os.path.join(src, "zreflect")))
+    payload = {"id": "rec-pq-upg", "repo": trust_core.TRUSTED_UPSTREAM_REPO, "action": _SUITE_RELEASE,
+               "target_path": _SEAL_REL, "suite_seq": int((sdata or {})["suite_seq"]), "target_sha256": tree}
+    raw_pay = trust_core.canonical_json(payload)
+    suite_sig = {"payload": payload,
+                 "sig": base64.b64encode(priv.sign(raw_pay)).decode("ascii"),
+                 "pq_sig": base64.b64encode(pq_priv.sign(raw_pay)).decode("ascii")}
+    _write_json_atomic(os.path.join(src, "zreflect", SUITE_SIG_NAME), suite_sig)
+    os.makedirs(os.path.join(dst, "zreflect"))
+    with open(os.path.join(dst, _KNOBS_JSON), "w", encoding="utf-8") as fh:
+        fh.write('{"REFLECT_MEASURE_MODULE": "measure_example"}\n')
+    k_sha = _sha256_norm_file(os.path.join(dst, _KNOBS_JSON)) or "NONE"
+    write_anchors(dst, {"schema": 2, "repo": _TEST_CONSUMER, "approver_pub": pub_pem, "pq_pub": pq_pub_pem,
+                        "lock_core": True, "revoked_ids": [], "suite_seq": 1, "suite_tree_sha256": "0" * 64,
+                        "knobs_sha256": k_sha, "questions_dir": "questions", "local_scripts": {},
+                        "off_gates": [], "principles": {"no_principles": True, "principles_md_sha256": ""},
+                        "questions": {}})
+    old_repo = gate.GATE_REPO
+    try:
+        gate.GATE_REPO = dst
+        if cmd_upgrade(["--upgrade", src]) != 0:
+            return False
+    finally:
+        gate.GATE_REPO = old_repo
+    return (load_anchors(dst) or {}).get("pq_pub") == pq_pub_pem
+
+
+def _selftest_multi_alg_and_pq():
+    try:
+        from cryptography.hazmat.primitives import hashes, serialization  # noqa: PLC0415
+        from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, rsa  # noqa: PLC0415
+    except ImportError:
+        return False
+    mldsa_mod = _mldsa_mod()
+    if mldsa_mod is None or not _selftest_multi_alg_pem(serialization, ec, hashes, ed25519, ed448, rsa, mldsa_mod):
+        return False
+    with tempfile.TemporaryDirectory() as rt:
+        kdir = os.path.join(rt, "keys")
+        if _cmd_keygen(["--keygen", kdir, "--pq"]) != 0:
+            return False
+        priv_p, pq_priv_p = os.path.join(kdir, "signing_key.pem"), os.path.join(kdir, "pq_signing_key.pem")
+        pub_p, pq_pub_p = os.path.join(kdir, "signing_pub.pem"), os.path.join(kdir, "pq_signing_pub.pem")
+        if not all(os.path.isfile(p) for p in (priv_p, pq_priv_p, pub_p, pq_pub_p)):
+            return False
+        priv = serialization.load_pem_private_key(open(priv_p, "rb").read(), password=None)
+        pq_priv = serialization.load_pem_private_key(open(pq_priv_p, "rb").read(), password=None)
+        pub_pem = open(pub_p, encoding="utf-8").read()
+        pq_pub_pem = open(pq_pub_p, encoding="utf-8").read()
+        repo_rt = os.path.join(rt, "repo")
+        os.makedirs(repo_rt)
+        with open(os.path.join(repo_rt, _KNOBS_JSON), "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+        write_anchors(repo_rt, {
+            "schema": 2, "repo": _TEST_ORG, "approver_pub": pub_pem, "pq_pub": pq_pub_pem,
+            "lock_core": False, "revoked_ids": [], "suite_seq": 1, "knobs_sha256": "NONE",
+            "questions_dir": "questions", "local_scripts": {}, "off_gates": [], "principles": {}, "questions": {},
+        })
+        other_pq = mldsa_mod.MLDSA65PrivateKey.generate()
+        return (_selftest_hybrid_anchor_checks(repo_rt, priv, pq_priv, other_pq)
+                and _selftest_pq_env_and_upgrade(rt, priv, pq_priv, pub_pem, pq_pub_pem, pq_pub_p))
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
@@ -1904,6 +2117,7 @@ def _cases():
         ("★ trust.security_edges_and_bundle_safety", _selftest_security_edges),
         ("★ trust.parser_drift_upgrade_reanchor", _selftest_parser_drift_upgrade),
         ("★ trust.keygen_and_atomic_upgrade_rollback", _selftest_keygen_and_atomic_upgrade),
+        ("★ trust.multi_alg_and_pq_hybrid", _selftest_multi_alg_and_pq),
         ("trust.question_shared_evaluation", _selftest_question_evaluation_shared),
     ]
 
@@ -2023,11 +2237,48 @@ def _cmd_release(_argv):
     return 1
 
 
-def generate_keypair(out_dir=None):
-    """Generate an Ed25519 approver keypair (`signing_key.pem`, `signing_pub.pem`) and return `(priv_path, pub_path, pub_b64)`."""
+def _write_private_pem(path, data):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+    except BaseException:
+        if os.path.exists(path):
+            os.chmod(path, 0o600)
+        raise
+    os.chmod(path, 0o600)
+
+
+def generate_pq_keypair(out_dir=None):
+    """Generate an ML-DSA-65 approver keypair (`pq_signing_key.pem`, `pq_signing_pub.pem`)."""
+    from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
+    mldsa_mod = _mldsa_mod()
+    if mldsa_mod is None:
+        raise RuntimeError(str(M("approval.crypto_unavailable", target="pq_signing_key.pem")))
+    target_dir = os.path.abspath(out_dir or os.path.join(os.path.expanduser("~"), ".config", "einfacht-approver"))
+    os.makedirs(target_dir, mode=0o700, exist_ok=True)
+    priv = mldsa_mod.MLDSA65PrivateKey.generate()
+    priv_pem = priv.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    pub_pem = priv.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    pq_priv_p = os.path.join(target_dir, "pq_signing_key.pem")
+    pq_pub_p = os.path.join(target_dir, "pq_signing_pub.pem")
+    _write_private_pem(pq_priv_p, priv_pem)
+    with open(pq_pub_p, "wb") as fh:
+        fh.write(pub_pem)
+    return pq_priv_p, pq_pub_p, pub_pem.decode("ascii")
+
+
+def generate_keypair(out_dir=None, *, pq=False):
+    """Generate an Ed25519 approver keypair (and optional ML-DSA-65 keypair when `pq=True`)."""
     from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: PLC0415
 
+    if pq and _mldsa_mod() is None:
+        raise RuntimeError(str(M("approval.crypto_unavailable", target="pq_signing_key.pem")))
     target_dir = os.path.abspath(out_dir or os.path.join(os.path.expanduser("~"), ".config", "einfacht-approver"))
     os.makedirs(target_dir, mode=0o700, exist_ok=True)
     priv = Ed25519PrivateKey.generate()
@@ -2039,22 +2290,30 @@ def generate_keypair(out_dir=None):
     pub_b64 = base64.b64encode(pub.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode("ascii")
     priv_p = os.path.join(target_dir, "signing_key.pem")
     pub_p = os.path.join(target_dir, "signing_pub.pem")
-    with open(priv_p, "wb") as fh:
-        fh.write(priv_pem)
-    os.chmod(priv_p, 0o600)
+    _write_private_pem(priv_p, priv_pem)
     with open(pub_p, "wb") as fh:
         fh.write(pub_pem)
+    if pq:
+        generate_pq_keypair(target_dir)
     return priv_p, pub_p, pub_b64
 
 
 def _cmd_keygen(argv):
-    idx = argv.index("--keygen") if "--keygen" in argv else -1
-    out_dir = argv[idx + 1] if idx >= 0 and idx + 1 < len(argv) and not argv[idx + 1].startswith("-") else None
+    pq = "--pq" in argv
+    args = [a for a in argv if a != "--pq"]
+    idx = args.index("--keygen") if "--keygen" in args else -1
+    out_dir = args[idx + 1] if idx >= 0 and idx + 1 < len(args) and not args[idx + 1].startswith("-") else None
     try:
-        priv_p, pub_p, pub_b64 = generate_keypair(out_dir)
+        priv_p, pub_p, pub_b64 = generate_keypair(out_dir, pq=pq)
     except Exception as exc:  # noqa: BLE001
         return fatal(str(exc))
     print(f"trust.keygen_ok(priv={priv_p!r}, pub={pub_p!r}, pub_b64={pub_b64!r})")
+    if pq:
+        kdir = os.path.dirname(priv_p)
+        pq_priv_p = os.path.join(kdir, "pq_signing_key.pem")
+        pq_pub_p = os.path.join(kdir, "pq_signing_pub.pem")
+        print(f"trust.keygen_pq_ok(pq_priv={pq_priv_p!r}, pq_pub={pq_pub_p!r})")
+        print(f"  pq) export EINFACHT_APPROVER_PQ_PUB={pq_pub_p} or install at {SYSTEM_PQ_PUB_PATH}")
     print(f"  1) approver signing key: {priv_p} (keep 0600, out-of-band)")
     print(f"  2) install pubkey at /etc/einfacht-approver/signing_pub.pem or export EINFACHT_APPROVER_PUB={pub_p}")
     print(f"     (or set PINNED_APPROVER_PUB={pub_b64!r} in zreflect/trust.py and run registry.py --reseal=ALL --force)")

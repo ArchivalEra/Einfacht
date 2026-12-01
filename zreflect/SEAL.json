@@ -79,13 +79,13 @@
    "file_sha256": "ebbd88d04dd6ed2ffe0835d9aa62978f2a1e00fc55d2960e641d3830492a8607"
   },
   "zreflect/lang/de.json": {
-   "file_sha256": "d58b7b758ee9a334930ce008af4ae860ad19fe0641eadddd98f7d17b53aa37b8"
+   "file_sha256": "5c2aca411ca172c1df06009e68df257a54c618ab43ade8da73adcc6ae392b6d6"
   },
   "zreflect/lang/en.json": {
-   "file_sha256": "c1f0a3f7bf9a9ea3edf1bd2746f283b009884e852ee8cdc572c4c658d6d5867a"
+   "file_sha256": "fdd8d9674eab70969a5e0a87bb1eec1b2abc425ff90aed88679843f93da08ea9"
   },
   "zreflect/lang/zh.json": {
-   "file_sha256": "25459af11cbce81612c77fe5673ff79371af92c771997b4d497bc78e25507db9"
+   "file_sha256": "883e797a32c523e24a3e76afa1dfd151936013ee164f93cc75af7f733dfb5f9a"
   },
   "zreflect/next.py": {
    "file_sha256": "33870591c06ea69528094ea85368dccd26440d627b913671fa4cae70d9a30e4c"
@@ -94,14 +94,14 @@
    "file_sha256": "8e70d5dcda4ca4109e31a180a045296314c3b0859997b31d665c4c45295c125e"
   },
   "zreflect/trust.py": {
-   "file_sha256": "8901a4312b009734515d3c303dff05e7538169086374a4fd183dbd180323e466"
+   "file_sha256": "b7e52790a67826568ecd9cc7b37a7fd08ec513cf4a73eae309eba2197de3c979"
   },
   "zreflect/trust_core.py": {
-   "file_sha256": "b2726b41e46114e48539ef329eda2e892d202a13cf90b8401479100365afb881"
+   "file_sha256": "3bc959d6a004ad3b4a2e9f2308bc05117404832ad35ee8833cc887289c3f35da"
   }
  },
  "schema": 2,
  "suite_seq": 24,
- "tree_sha256": "7a5272cc34b6e15bcffa903386cf75180e642e510f042741d953f6ddaeedb8d1",
+ "tree_sha256": "4e7fd22958deb09a0b95b050513e7a7ed0b93811af8c076f78b1745ac1bc0cdf",
  "upstream_repo": "ArchivalEra/Einfacht"
 }
