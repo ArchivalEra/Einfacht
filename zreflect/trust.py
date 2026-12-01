@@ -1227,20 +1227,57 @@ def _refresh_upgraded_principles(dst, had_anchors):
         write_anchors(dst, migrated)
 
 
-def _run_upgrade(src, dst):
+def _rollback_upgrade(dst, dst_z, bak_z, bak_ruff, had_ruff, old_anc_bytes):
+    if os.path.isdir(bak_z):
+        if os.path.isdir(dst_z):
+            shutil.rmtree(dst_z, ignore_errors=True)
+        shutil.move(bak_z, dst_z)
+    dst_ruff = os.path.join(dst, _RUFF_TOML)
+    if had_ruff and os.path.isfile(bak_ruff):
+        shutil.copy2(bak_ruff, dst_ruff)
+    elif not had_ruff and os.path.isfile(dst_ruff):
+        os.unlink(dst_ruff)
+    anc_p = os.path.join(dst, ANCHORS_FILE)
+    if old_anc_bytes is not None:
+        with open(anc_p, "wb") as fh:
+            fh.write(old_anc_bytes)
+
+
+def _atomic_swap_upgrade(src, dst, migrated, _mid_hook):
+    dst_z = os.path.join(dst, "zreflect")
+    stage = tempfile.mkdtemp(prefix=".zreflect-stage-", dir=dst)
+    staged_z, bak_z, bak_ruff = os.path.join(stage, "zreflect"), os.path.join(stage, "bak_zreflect"), os.path.join(stage, "bak_ruff.toml")
+    dst_ruff = os.path.join(dst, _RUFF_TOML)
+    had_ruff = os.path.isfile(dst_ruff)
+    anc_p = os.path.join(dst, ANCHORS_FILE)
+    old_anc_bytes = open(anc_p, "rb").read() if os.path.isfile(anc_p) else None
+    try:
+        shutil.copytree(os.path.join(src, "zreflect"), staged_z, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        if os.path.isdir(dst_z):
+            shutil.move(dst_z, bak_z)
+        if had_ruff:
+            shutil.copy2(dst_ruff, bak_ruff)
+        if _mid_hook is not None:
+            _mid_hook()
+        shutil.move(staged_z, dst_z)
+        if os.path.isfile(os.path.join(src, _RUFF_TOML)):
+            shutil.copy2(os.path.join(src, _RUFF_TOML), dst_ruff)
+        if migrated is not None:
+            write_anchors(dst, migrated)
+    except BaseException:
+        _rollback_upgrade(dst, dst_z, bak_z, bak_ruff, had_ruff, old_anc_bytes)
+        raise
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def _run_upgrade(src, dst, *, _mid_hook=None):
     if os.path.realpath(src) == os.path.realpath(dst):
         return fatal(M("trust.unknown_command"))
     seal_d, migrated, err = _prepare_upgrade(src, dst)
     if err or not seal_d:
         return fatal(err)
-    dst_z = os.path.join(dst, "zreflect")
-    if os.path.isdir(dst_z):
-        shutil.rmtree(dst_z)
-    shutil.copytree(os.path.join(src, "zreflect"), dst_z, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    if os.path.isfile(os.path.join(src, _RUFF_TOML)):
-        shutil.copy2(os.path.join(src, _RUFF_TOML), os.path.join(dst, _RUFF_TOML))
-    if migrated is not None:
-        write_anchors(dst, migrated)
+    _atomic_swap_upgrade(src, dst, migrated, _mid_hook)
     rc = _post_upgrade_refresh(dst, migrated)
     if rc != 0:
         return rc
@@ -1806,6 +1843,54 @@ def _selftest_parser_drift_upgrade():
         return len(reqs) == 1 and reqs[0]["action"] == "question.create" and reqs[0]["prev_sha256"] == "NONE"
 
 
+def _selftest_keygen_and_atomic_upgrade():
+    with tempfile.TemporaryDirectory() as rt:
+        kdir = os.path.join(rt, "keys")
+        priv_p, pub_p, pub_b64 = generate_keypair(kdir)
+        if not (os.path.isfile(priv_p) and os.path.isfile(pub_p) and len(base64.b64decode(pub_b64)) == 32):
+            return False
+        from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: PLC0415
+        priv = serialization.load_pem_private_key(open(priv_p, "rb").read(), password=None)
+        if not isinstance(priv, Ed25519PrivateKey):
+            return False
+        pub_pem = open(pub_p, "r", encoding="utf-8").read()
+        sig_b64 = base64.b64encode(priv.sign(b"probe")).decode("ascii")
+        ok, _err = ed25519_verify(b"probe", sig_b64, pub_pem)
+        if not ok:
+            return False
+        src, dst = os.path.join(rt, "src"), os.path.join(rt, "dst")
+        os.makedirs(os.path.join(src, "zreflect"))
+        os.makedirs(os.path.join(dst, "zreflect"))
+        with open(os.path.join(src, "zreflect", _DOC_REL.split("/")[1]), "w", encoding="utf-8") as fh:
+            fh.write("RULES = ()\n")
+        with open(os.path.join(dst, "zreflect", "keep.txt"), "w", encoding="utf-8") as fh:
+            fh.write("original\n")
+        tree, err = reseal([_DOC_REL], force_all=True, root=src, zdir=os.path.join(src, "zreflect"), bump_seq=True)
+        if err or not tree:
+            return False
+        sdata, _ = load_seal(seal_path(os.path.join(src, "zreflect")))
+        payload = {"id": "rec-at-1", "repo": trust_core.TRUSTED_UPSTREAM_REPO, "action": _SUITE_RELEASE,
+                   "target_path": _SEAL_REL, "suite_seq": (sdata or {}).get("suite_seq", 2), "target_sha256": tree}
+        sig_rel = base64.b64encode(priv.sign(trust_core.canonical_json(payload))).decode("ascii")
+        _write_json_atomic(os.path.join(src, "zreflect", SUITE_SIG_NAME), {"payload": payload, "sig": sig_rel})
+        write_anchors(dst, {"schema": 2, "repo": _TEST_CONSUMER, "approver_pub": pub_pem, "lock_core": True,
+                            "revoked_ids": [], "suite_seq": 1, "knobs_sha256": "NONE",
+                            "questions_dir": "questions", "local_scripts": {}, "off_gates": [],
+                            "principles": {}, "questions": {}})
+        def _abort():
+            raise KeyboardInterrupt
+        try:
+            _run_upgrade(src, dst, _mid_hook=_abort)
+            return False
+        except KeyboardInterrupt:
+            pass
+        keep_p = os.path.join(dst, "zreflect", "keep.txt")
+        if not os.path.isfile(keep_p) or open(keep_p, encoding="utf-8").read() != "original\n":
+            return False
+        return not any(n.startswith(".zreflect-stage-") for n in os.listdir(dst))
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
@@ -1818,6 +1903,7 @@ def _cases():
         ("★ trust.cli_subdir_doctor_and_pull_bundle", _selftest_cli_flows),
         ("★ trust.security_edges_and_bundle_safety", _selftest_security_edges),
         ("★ trust.parser_drift_upgrade_reanchor", _selftest_parser_drift_upgrade),
+        ("★ trust.keygen_and_atomic_upgrade_rollback", _selftest_keygen_and_atomic_upgrade),
         ("trust.question_shared_evaluation", _selftest_question_evaluation_shared),
     ]
 
@@ -1937,6 +2023,45 @@ def _cmd_release(_argv):
     return 1
 
 
+def generate_keypair(out_dir=None):
+    """Generate an Ed25519 approver keypair (`signing_key.pem`, `signing_pub.pem`) and return `(priv_path, pub_path, pub_b64)`."""
+    from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: PLC0415
+
+    target_dir = os.path.abspath(out_dir or os.path.join(os.path.expanduser("~"), ".config", "einfacht-approver"))
+    os.makedirs(target_dir, mode=0o700, exist_ok=True)
+    priv = Ed25519PrivateKey.generate()
+    pub = priv.public_key()
+    priv_pem = priv.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    pub_pem = pub.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    pub_b64 = base64.b64encode(pub.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode("ascii")
+    priv_p = os.path.join(target_dir, "signing_key.pem")
+    pub_p = os.path.join(target_dir, "signing_pub.pem")
+    with open(priv_p, "wb") as fh:
+        fh.write(priv_pem)
+    os.chmod(priv_p, 0o600)
+    with open(pub_p, "wb") as fh:
+        fh.write(pub_pem)
+    return priv_p, pub_p, pub_b64
+
+
+def _cmd_keygen(argv):
+    idx = argv.index("--keygen") if "--keygen" in argv else -1
+    out_dir = argv[idx + 1] if idx >= 0 and idx + 1 < len(argv) and not argv[idx + 1].startswith("-") else None
+    try:
+        priv_p, pub_p, pub_b64 = generate_keypair(out_dir)
+    except Exception as exc:  # noqa: BLE001
+        return fatal(str(exc))
+    print(f"trust.keygen_ok(priv={priv_p!r}, pub={pub_p!r}, pub_b64={pub_b64!r})")
+    print(f"  1) approver signing key: {priv_p} (keep 0600, out-of-band)")
+    print(f"  2) install pubkey at /etc/einfacht-approver/signing_pub.pem or export EINFACHT_APPROVER_PUB={pub_p}")
+    print(f"     (or set PINNED_APPROVER_PUB={pub_b64!r} in zreflect/trust.py and run registry.py --reseal=ALL --force)")
+    print("  3) in consumer repo: python3 zreflect/trust.py --init")
+    return 0
+
+
 def _cmd_init(_argv):
     if init_anchors() == 0:
         print(M("approval.anchors_created", path=ANCHORS_FILE))
@@ -1950,6 +2075,7 @@ def _main_cli(argv):
     table: dict[str, Any] = {
         "--verify-seal": _cmd_verify_seal,
         "--init": _cmd_init,
+        "--keygen": _cmd_keygen,
         "--sync": lambda _a: _sync_settled(gate.GATE_REPO),
         "--submit": _cmd_submit,
         "--release": _cmd_release,

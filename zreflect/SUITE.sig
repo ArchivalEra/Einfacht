@@ -2,14 +2,14 @@
   "action": "suite.release",
   "decided_by": "admin",
   "expires_at": 4102444800,
-  "id": "rec-600028fcdb77",
-  "issued_at": 1796102172,
-  "prev_sha256": "f60b49b1d535f30b8706210f4eb97b28102eb06586032656de848d805d9466c1",
+  "id": "rec-3568cdb3050c",
+  "issued_at": 1796110049,
+  "prev_sha256": "18c9bfb43063d35226463ca6810b3b0cba955a0bfa40d4b56d2c0acd9fb8798e",
   "repo": "ArchivalEra/Einfacht",
-  "req_id": "req-427583a61e0f",
-  "sig": "/27RqwGfC4ceo2ow2wYAGbsGh4q4xPDQ4yDD2++cLBL/PbQCy+mJe3Ko2rUNin1O2KwCLqe/HGWbpyw+/vExDA==",
-  "suite_seq": 22,
+  "req_id": "req-2adfe64acb4a",
+  "sig": "SfdNznEF71vUPmA0sWs2OTH2JHUoftuaTXPBvuErtjIXvJum0lV0/qYyiNAtpcRmWlQldy/aO2KbiVeu49iKDA==",
+  "suite_seq": 24,
   "target": "zreflect/SEAL.json",
   "target_path": "zreflect/SEAL.json",
-  "target_sha256": "18c9bfb43063d35226463ca6810b3b0cba955a0bfa40d4b56d2c0acd9fb8798e"
+  "target_sha256": "1f4553cf37c9d0f9261eef939bb554b58616eef857e956efbaa8d7aee28a102b"
 }

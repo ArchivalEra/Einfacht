@@ -201,27 +201,33 @@ def spec_problems(spec, branch, override):
     return out + _branch_problems(branch, active, override)
 
 
-def _one_stamp_problem(name, st, run):
-    """Verdict for one stamp. Returns the problem list (empty = pass)."""
+def stamp_state(name, st, run):
+    """Evaluate one stamp and return `(state, problem_or_none)` where state is `ok|unknown|inferred|pending|failed`."""
     if not isinstance(st, dict):
-        return [M("world.stamp_not_object", name=name, entry=st)]
+        return "failed", M("world.stamp_not_object", name=name, entry=st)
     value = str(st.get("value") or "").strip()
     cmd = str(st.get("cmd") or "").strip()
     if not value:
-        return [M("world.stamp_missing_value", name=name)]
+        return "failed", M("world.stamp_missing_value", name=name)
     if not cmd:
-        return [M("world.stamp_missing_cmd", name=name)]
+        return "failed", M("world.stamp_missing_cmd", name=name)
     rc, stdout = run(cmd)
     if rc is None:
-        return [M("world.stamp_timeout", name=name, command=cmd)]
+        return "unknown", M("world.stamp_timeout", name=name, command=cmd)
     if rc != 0:
-        return [M("world.stamp_command_failed", name=name,
-                  return_code=rc, command=cmd)]
+        return "failed", M("world.stamp_command_failed", name=name, return_code=rc, command=cmd)
     got = stdout.strip()
     if got != value:
-        return [M("world.stamp_mismatch", name=name,
-                  actual=quote(got), expected=quote(value))]
-    return []
+        if st.get("pending") is True or got == "PENDING":
+            return "pending", M("world.stamp_mismatch", name=name, actual=quote(got), expected=quote(value))
+        return "failed", M("world.stamp_mismatch", name=name, actual=quote(got), expected=quote(value))
+    return ("inferred" if st.get("inferred") is True else "ok"), None
+
+
+def _one_stamp_problem(name, st, run):
+    """Verdict for one stamp. Returns the problem list (empty = pass)."""
+    _state, prob = stamp_state(name, st, run)
+    return [prob] if prob is not None else []
 
 
 def stamp_problems(spec, runner=None):
@@ -257,6 +263,12 @@ def run(argv=None):
         return gate.fatal(M("world.spec_shape_bad", name=spec_name))
     override = _line_override()
     branch = current_branch()
+    if "--probe" in argv:
+        raw_stamps = spec.get("stamps")
+        stamps: dict = raw_stamps if isinstance(raw_stamps, dict) else {}
+        states = {n: stamp_state(n, stamps[n], run_cmd)[0] for n in sorted(stamps)}
+        for n, st_val in states.items():
+            print(f"world.probe(name={n!r}, state={st_val!r})")
     probs = spec_problems(spec, branch, override)
     probs += gate.exec_position_problems(spec, "world.json")
     probs += stamp_problems(spec)
@@ -353,6 +365,14 @@ def _cases_stamps(fx):
     ("★ world.stamps_empty",
      lambda: [p.code for p in stamp_problems({"stamps": {}})]
      == ["world.stamps_empty"]),
+    ("★ world.stamp_probe_states",
+     lambda: (
+         stamp_state("s", {"value": "v", "cmd": "c"}, lambda _c: (None, ""))[0] == "unknown"
+         and stamp_state("s", {"value": "v", "cmd": "c", "inferred": True}, lambda _c: (0, "v"))[0] == "inferred"
+         and stamp_state("s", {"value": "v", "cmd": "c"}, lambda _c: (0, "PENDING"))[0] == "pending"
+         and stamp_state("s", {"value": "v", "cmd": "c"}, lambda _c: (1, ""))[0] == "failed"
+         and stamp_state("s", {"value": "v", "cmd": "c"}, lambda _c: (0, "v"))[0] == "ok"
+     )),
     ]
 
 

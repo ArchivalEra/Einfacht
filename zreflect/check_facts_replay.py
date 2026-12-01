@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Any
 
@@ -51,6 +52,16 @@ def _judge_ok(k, entry, cmd, stdout, out, stats, rule_keys=()):
     stats["ok"] += 1
 
 
+_PIPE_QUOTED_RE = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+_PIPE_GUARD_RE = re.compile(r"(?:pipefail|\btest\s+-[fde]|(?:\[\[|\[)\s+-[fde]\s)")
+
+
+def has_unprotected_bare_pipe(cmd):
+    """Return True when `cmd` contains an unquoted shell `|` without `pipefail` or a `test -[fde]` guard."""
+    stripped = _PIPE_QUOTED_RE.sub(" ", str(cmd or "")).replace("||", " ")
+    return "|" in stripped and not _PIPE_GUARD_RE.search(cmd or "")
+
+
 def _replay_one(k, raw_entry, run, seconds, out, stats, cache, rule_keys=()):
     entry = raw_entry if isinstance(raw_entry, dict) else {"value": raw_entry}
     cmd = str(entry.get("cmd") or "").strip()
@@ -59,6 +70,9 @@ def _replay_one(k, raw_entry, run, seconds, out, stats, cache, rule_keys=()):
         return
     if not cmd:
         out.append(M("replay.no_cmd", key=k))
+        return
+    if has_unprotected_bare_pipe(cmd):
+        out.append(M("replay.bare_pipe_unprotected", key=k, command=cmd))
         return
     stats["attempts"] += 1
     if cmd not in cache:
@@ -270,6 +284,12 @@ def _cases():
             [p.code for p in replay_all(
                 {"facts": {"principle.only_measured": {"value": "ok", "cmd": "c", "kind": "principle"}}},
                 runner=lambda _c: (0, "SKIP: nope\n"))["problems"]] == ["replay.principle_is_off"])),
+        ("★ replay.bare_pipe_unprotected", lambda: (
+            [p.code for p in replay_all(
+                {"facts": {"n": {"value": 1, "cmd": "grep foo bar.py | wc -l"}}},
+                runner=lambda _c: (0, "1"))["problems"]] == ["replay.bare_pipe_unprotected"]
+            and not has_unprotected_bare_pipe("set -o pipefail && grep foo bar.py | wc -l")
+            and not has_unprotected_bare_pipe("test -f bar.py && grep foo bar.py | wc -l"))),
     ]
 
 

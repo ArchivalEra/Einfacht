@@ -208,12 +208,24 @@
       "settling": "python3 -m ruff check zreflect/trust.py -- rc=0 => retired-items check in cmd_upgrade passes static lint; rc!=0 => Q41 regression",
       "sha256": "98bc7abdeab9c8047335290bfd4476f8d4fd0e30f88571c6c0d3dc98ef4caf50",
       "status": "resolved"
+    },
+    "questions/42-audit-remediation-code-items.md": {
+      "body_sha256": "f50e32a96c13542a4a6945713972bc3666cecb5a3e0f41760b8eb7abf388e5be",
+      "settling": "python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/doctor.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/check_facts_replay.py --selftest -- rc=0 => all remediation code items pass lint and selftests; rc!=0 => Q42 incomplete or regression",
+      "sha256": "61bc312c751e4a23a79e02d3a705a54d49dce622b57f6d300e6b244237530e76",
+      "status": "resolved"
+    },
+    "questions/43-pqc-hybrid-crypto-agility.md": {
+      "body_sha256": "c49810690ab6772257932e4c849a2a2c1c23c80ae5bd39bf145d6c27f3d7eb92",
+      "settling": "python3 -m ruff check . && python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => PQC hybrid signing & multi-algorithm verification pass lint and selftests; rc!=0 => Q43 incomplete or regression",
+      "sha256": "134254d27102f81c667f65e629a8cca86206414b115f85e776280aa3635074dc",
+      "status": "ready-for-human"
     }
   },
   "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 22,
-  "suite_tree_sha256": "18c9bfb43063d35226463ca6810b3b0cba955a0bfa40d4b56d2c0acd9fb8798e"
+  "suite_seq": 24,
+  "suite_tree_sha256": "1f4553cf37c9d0f9261eef939bb554b58616eef857e956efbaa8d7aee28a102b"
 }
