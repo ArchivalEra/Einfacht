@@ -59,7 +59,7 @@ python3 zreflect/registry.py --run commit
   - `PRINCIPLES.md` -> `principles.edit` *(exempt on OIDC-verified `--upgrade`; `zreflect/doc.py` covered solely by `SEAL.json`)*
   - `questions/*.md` -> `question.create` / `question.modify` / `question.delete` *(exempt: settling -> `resolved`, or toggling `ready-for-human` <-> `ready-for-agent` with identical body & `Settling:`)*
   - `zreflect/SEAL.json` -> `suite.switch` *(non-delegable, on downgrades / cross-origin / cross-branch switches)* or `seal.core` *(unattested local core edit)*
-- **Env & paths**: `EINFACHT_APPROVER_URL` (default `http://127.0.0.1:18443`), `EINFACHT_APPROVAL_RECEIPT` (default `<git-common-dir>/einfacht-receipt.json`, shared across worktrees), `EINFACHT_APPROVER_PUB` / `/etc/einfacht-approver/signing_pub.pem`. `ANCHORS.json["repo"]` (`<owner>/<repo>` from `origin`, else dirname) must match the bound approver keychain.
+- **Env & paths**: `EINFACHT_APPROVER_URL` (default `http://127.0.0.1:18443`), `EINFACHT_APPROVAL_RECEIPT` (default `<git-common-dir>/einfacht-receipt.json`, shared across worktrees), `EINFACHT_APPROVER_PUB` / `/etc/einfacht-approver/signing_pub.pem` (POSIX) or `%ProgramData%\einfacht-approver\signing_pub.pem` (Windows, via `trust.default_system_pub_dir()`). `ANCHORS.json["repo"]` (`<owner>/<repo>` from `origin`, else dirname) must match the bound approver keychain.
 
 ## 4. Facts, Knobs & Ledgers
 
