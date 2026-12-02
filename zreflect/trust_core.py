@@ -19,7 +19,7 @@ ANCHORS_FILE = "ANCHORS.json"
 _KNOBS_JSON = "knobs.json"
 _SEAL_TARGET = "zreflect/SEAL.json"
 _GATE_OFF = "gate.off"
-_SUITE_RELEASE = "suite.release"
+_SUITE_ATTEST = "suite.attest"
 KEY_ROTATE_ACTION = "key.rotate"
 SUITE_SWITCH_ACTION = "suite.switch"
 _NON_DELEGABLE_ACTIONS = (KEY_ROTATE_ACTION, SUITE_SWITCH_ACTION)
@@ -183,6 +183,26 @@ def select_receipt(receipt, *, action, target, target_sha256):
 
 
 TRUSTED_UPSTREAM_REPO = "ArchivalEra/Einfacht"
+DEFAULT_UPSTREAM_WORKFLOW = f"{TRUSTED_UPSTREAM_REPO}/.github/workflows/attest-suite.yml"
+DEFAULT_UPSTREAM_REF = "refs/heads/main"
+ATTEST_BUNDLE_NAME = "SUITE.sig.jsonl"
+
+
+def upstream_static_contract(anchors, *, default_repo=TRUSTED_UPSTREAM_REPO,
+                             default_workflow=None, default_ref=DEFAULT_UPSTREAM_REF):
+    """Return `(upstream_repo, upstream_workflow, upstream_ref)` for v2 OIDC static attestation."""
+    if isinstance(anchors, (tuple, list)) and len(anchors) == 3:
+        anc = {"upstream_repo": anchors[0], "upstream_workflow": anchors[1], "upstream_ref": anchors[2]}
+    else:
+        anc = anchors if isinstance(anchors, dict) else {}
+    up_repo = str(anc.get("upstream_repo") or default_repo or TRUSTED_UPSTREAM_REPO)
+    up_workflow = str(
+        anc.get("upstream_workflow")
+        or default_workflow
+        or f"{up_repo}/.github/workflows/attest-suite.yml"
+    )
+    up_ref = str(anc.get("upstream_ref") or default_ref or DEFAULT_UPSTREAM_REF)
+    return up_repo, up_workflow, up_ref
 
 
 def _is_revoked(body, revoked_ids):
@@ -246,44 +266,138 @@ def verify_receipt(receipt, *, repo_name, action, target, prev_sha256, target_sh
     return _verify_sig(picked, pub_b64=pub_b64, pq_pub=pq_pub, target=target, verify_sig_fn=verify_sig_fn)
 
 
-def verify_suite_sig(seal_data, suite_sig, *, pub_b64, pq_pub=None, upstream_repo=TRUSTED_UPSTREAM_REPO,
-                     revoked_ids=(), now=None, verify_sig_fn=None):
-    """Verify `suite.release` signature binding pinned `(upstream_repo, suite_seq, tree_sha256)` (non-expiring)."""
-    target = _SEAL_TARGET
-    if not isinstance(seal_data, dict):
-        return [M("approval.receipt_required", action=_SUITE_RELEASE, target=target)]
-    body, probs = _verify_envelope_meta(
-        suite_sig, repo_name=upstream_repo, action=_SUITE_RELEASE, target=target,
-        pub_b64=pub_b64, revoked_ids=revoked_ids, now=now, check_expiry=False)
-    if probs or body is None:
-        return probs
-    seal_up = seal_data.get("upstream_repo")
-    if seal_up and seal_up != upstream_repo:
-        return [M("approval.scope_mismatch", action=_SUITE_RELEASE, target=target)]
-    rec_seq, seal_seq = safe_int(body.get("suite_seq"), None), safe_int(seal_data.get("suite_seq"), 0)
-    seq_ok = body.get("suite_seq") is not None and rec_seq is not None and seal_seq is not None and rec_seq == seal_seq
-    if body.get("target_sha256") != seal_data.get("tree_sha256") or not seq_ok:
+def _workflow_matches(got_val, exp_workflow, exp_ref):
+    norm_exp = (exp_workflow or "").removeprefix("https://").removeprefix("http://").removeprefix("github.com/").lstrip("/")
+    norm_got = (got_val or "").removeprefix("https://").removeprefix("http://").removeprefix("github.com/").lstrip("/")
+    wf_part, _, ref_part = norm_got.partition("@")
+    if wf_part != norm_exp:
+        return False
+    return (not ref_part) or (ref_part == exp_ref)
+
+
+def _attest_cert_probs(cert, exp_repo, exp_wf, exp_ref, target):
+    if not isinstance(cert, dict) or not cert:
+        return []
+    runner = cert.get("RunnerEnvironment")
+    if runner and str(runner).lower() != "github-hosted":
+        return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
+    src_repo = cert.get("SourceRepository")
+    if src_repo and src_repo != exp_repo:
+        return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
+    src_ref = cert.get("SourceRepositoryRef")
+    if src_ref and src_ref != exp_ref:
+        return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
+    signer_uri = cert.get("BuildSignerURI") or cert.get("SubjectAlternativeName") or ""
+    if signer_uri and not _workflow_matches(str(signer_uri), exp_wf, exp_ref):
+        return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
+    return []
+
+
+def _attest_stmt_probs(stmt, seal_sha256, target):
+    if not isinstance(stmt, dict) or not stmt:
+        return []
+    ptype = stmt.get("predicateType")
+    if ptype and not str(ptype).startswith("https://slsa.dev/provenance/"):
+        return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
+    subjects = stmt.get("subject")
+    if not isinstance(subjects, list) or not subjects:
         return [M("approval.hash_mismatch", target=target)]
-    return _verify_sig(suite_sig, pub_b64=pub_b64, pq_pub=pq_pub, target=target, verify_sig_fn=verify_sig_fn)
+    if seal_sha256:
+        digests = {((s.get("digest") or {}).get("sha256") if isinstance(s, dict) else None) for s in subjects}
+        if seal_sha256 not in digests:
+            return [M("approval.hash_mismatch", target=target)]
+    return []
 
 
-def suite_switch_digest(upstream_repo, suite_seq, tree_sha256):
-    """Canonical sha256 binding `(upstream_repo, suite_seq, tree_sha256)` for `suite.switch` receipts."""
+def _parse_json_lines(text):
+    items = []
+    for ln in text.splitlines():
+        if ln.strip():
+            try:
+                items.append(json.loads(ln))
+            except ValueError:
+                return []
+    return [x for x in items if isinstance(x, dict)]
+
+
+def _parse_attest_entries(raw):
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="replace")
+    if isinstance(raw, str):
+        stripped = raw.strip()
+        if not stripped:
+            return []
+        try:
+            return _parse_attest_entries(json.loads(stripped))
+        except ValueError:
+            return _parse_json_lines(stripped)
+    if isinstance(raw, list):
+        return [x for x in raw if isinstance(x, dict)]
+    if isinstance(raw, dict):
+        items = raw.get("entries") if isinstance(raw.get("entries"), list) else raw.get("attestations")
+        return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else [raw]
+    return []
+
+
+def _attest_error_probs(reason, target):
+    msg_map = {
+        "crypto_unavailable": M("approval.crypto_unavailable", target=target),
+        "gh_unavailable": M("approval.crypto_unavailable", target=target),
+        "receipt_required": M("approval.receipt_required", action=_SUITE_ATTEST, target=target),
+        "attestation_missing": M("approval.receipt_required", action=_SUITE_ATTEST, target=target),
+        "scope_mismatch": M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target),
+        "hash_mismatch": M("approval.hash_mismatch", target=target),
+    }
+    return [msg_map.get(str(reason or ""), M("approval.signature_invalid", target=target))]
+
+
+def _match_verified_entries(entries, exp_repo, exp_wf, exp_ref, seal_sha256, target):
+    first_probs = None
+    for entry in entries:
+        vr = entry.get("verificationResult") if isinstance(entry.get("verificationResult"), dict) else entry
+        cert = ((vr.get("signature") or {}).get("certificate") or {}) if isinstance(vr.get("signature"), dict) else {}
+        probs = _attest_cert_probs(cert, exp_repo, exp_wf, exp_ref, target) or _attest_stmt_probs(vr.get("statement"), seal_sha256, target)
+        if not probs:
+            return []
+        first_probs = first_probs or probs
+    return first_probs or [M("approval.signature_invalid", target=target)]
+
+
+def verify_suite_attestation(seal_data, contract, *, bundle_data=None, verify_attest_fn=None, seal_sha256=None):
+    """Verify v2 OIDC SLSA provenance against `SEAL.json` and pinned `(repo, workflow, ref)` contract."""
+    target = _SEAL_TARGET
+    if not isinstance(seal_data, dict) or not isinstance(seal_data.get("files"), dict):
+        return [M("approval.receipt_required", action=_SUITE_ATTEST, target=target)]
+    if compute_tree_sha(seal_data["files"]) != seal_data.get("tree_sha256"):
+        return [M("approval.hash_mismatch", target=target)]
+    exp_repo, exp_wf, exp_ref = upstream_static_contract(contract)
+    if seal_data.get("upstream_repo") and seal_data.get("upstream_repo") != exp_repo:
+        return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
+    if verify_attest_fn is None:
+        return [M("approval.crypto_unavailable", target=target)]
+    ok, verified_out = verify_attest_fn(seal_data, (exp_repo, exp_wf, exp_ref), bundle_data)
+    if not ok:
+        return _attest_error_probs(verified_out, target)
+    entries = _parse_attest_entries(verified_out)
+    return _match_verified_entries(entries, exp_repo, exp_wf, exp_ref, seal_sha256, target)
+
+
+def suite_switch_digest(upstream_repo, suite_seq, tree_sha256,
+                        upstream_workflow=None, upstream_ref=None):
+    """Canonical sha256 binding `(upstream_repo, upstream_workflow, upstream_ref, suite_seq, tree_sha256)`."""
+    up_repo, up_wf, up_ref = upstream_static_contract({
+        "upstream_repo": upstream_repo,
+        "upstream_workflow": upstream_workflow,
+        "upstream_ref": upstream_ref,
+    })
     seq = safe_int(suite_seq, 0)
     return sha256_bytes(canonical_json({
-        "upstream_repo": str(upstream_repo or TRUSTED_UPSTREAM_REPO),
+        "upstream_repo": up_repo,
+        "upstream_workflow": up_wf,
+        "upstream_ref": up_ref,
         "suite_seq": 0 if seq is None else seq,
         "tree_sha256": str(tree_sha256 or ""),
     }))
-
-
-def upstream_release_anchor(anchors, *, default_repo=TRUSTED_UPSTREAM_REPO, default_pub=None, default_pq_pub=None):
-    """Return `(upstream_repo, upstream_release_pub, upstream_pq_pub)` for verifying `SUITE.sig`."""
-    anc = anchors if isinstance(anchors, dict) else {}
-    up_repo = anc.get("upstream_repo") or default_repo
-    if anc.get("upstream_release_pub"):
-        return up_repo, anc.get("upstream_release_pub"), anc.get("upstream_pq_pub") or None
-    return up_repo, default_pub, default_pq_pub
 
 
 def _validate_migrate_header(raw, suite_seq, *, allow_switch=False):
@@ -316,23 +430,28 @@ def clean_principles(raw_pr):
     return {k: v for k, v in (raw_pr or {}).items() if k != "doc_py_sha256"}
 
 
-def _migrated_upstream_fields(raw, upstream_repo, upstream_release_pub, upstream_pq_pub, allow_switch):
+def _migrated_upstream_fields(raw, upstream_repo, upstream_workflow, upstream_ref, allow_switch):
     if allow_switch:
         up_repo = upstream_repo if upstream_repo is not None else raw.get("upstream_repo")
-        up_pub = upstream_release_pub if upstream_release_pub is not None else raw.get("upstream_release_pub")
-        switched_origin = upstream_repo is not None or upstream_release_pub is not None
-        up_pq = upstream_pq_pub if switched_origin else (upstream_pq_pub if upstream_pq_pub is not None else raw.get("upstream_pq_pub"))
-        return up_repo, up_pub, up_pq
-    has_up = any(k in raw for k in ("upstream_repo", "upstream_release_pub", "upstream_pq_pub"))
+        switched_repo = upstream_repo is not None and upstream_repo != raw.get("upstream_repo")
+        up_wf = upstream_workflow if upstream_workflow is not None else (
+            f"{up_repo}/.github/workflows/attest-suite.yml" if switched_repo and up_repo else raw.get("upstream_workflow")
+        )
+        up_ref = upstream_ref if upstream_ref is not None else (
+            DEFAULT_UPSTREAM_REF if switched_repo else raw.get("upstream_ref")
+        )
+        return up_repo, up_wf, up_ref
+    up_repo = raw.get("upstream_repo") or upstream_repo
+    same_or_new = (not raw.get("upstream_repo")) or (up_repo == upstream_repo)
     return (
-        raw.get("upstream_repo") if has_up else upstream_repo,
-        raw.get("upstream_release_pub") if has_up else upstream_release_pub,
-        raw.get("upstream_pq_pub") if has_up else upstream_pq_pub,
+        up_repo,
+        raw.get("upstream_workflow") or (upstream_workflow if same_or_new else None),
+        raw.get("upstream_ref") or (upstream_ref if same_or_new else None),
     )
 
 
 def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=None,
-                    upstream_repo=None, upstream_release_pub=None, upstream_pq_pub=None,
+                    upstream_repo=None, upstream_workflow=None, upstream_ref=None,
                     allow_switch=False):
     """4-law migration algebra (schema 1 -> 2): total, scope-preserving, idempotent, monotonic unless `allow_switch`."""
     new_seq, probs = _validate_migrate_header(raw, suite_seq, allow_switch=allow_switch)
@@ -355,15 +474,15 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
     }
     if raw.get("pq_pub"):
         out["pq_pub"] = raw["pq_pub"]
-    up_repo, up_pub, up_pq = _migrated_upstream_fields(
-        raw, upstream_repo, upstream_release_pub, upstream_pq_pub, allow_switch,
+    up_repo, up_wf, up_ref = _migrated_upstream_fields(
+        raw, upstream_repo, upstream_workflow, upstream_ref, allow_switch,
     )
     if up_repo:
         out["upstream_repo"] = up_repo
-    if up_pub:
-        out["upstream_release_pub"] = up_pub
-    if up_pq:
-        out["upstream_pq_pub"] = up_pq
+    if up_wf:
+        out["upstream_workflow"] = up_wf
+    if up_ref:
+        out["upstream_ref"] = up_ref
     return out, []
 
 
@@ -444,14 +563,14 @@ def _eval_principles_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revok
 
 
 def is_suite_upgraded(head_anchors, cur_anchors):
-    """True iff `cur_anchors` switched `suite_seq` or `upstream_repo` relative to `head_anchors`."""
+    """True iff `cur_anchors` switched `suite_seq` or upstream contract relative to `head_anchors`."""
     if not isinstance(head_anchors, dict) or not isinstance(cur_anchors, dict):
         return False
     old_seq = safe_int(head_anchors.get("suite_seq"), 0)
     new_seq = safe_int(cur_anchors.get("suite_seq"), 0)
     if old_seq is None or new_seq is None:
         return False
-    return new_seq != old_seq or (head_anchors.get("upstream_repo") != cur_anchors.get("upstream_repo"))
+    return new_seq != old_seq or upstream_static_contract(head_anchors) != upstream_static_contract(cur_anchors)
 
 
 def _is_parser_reanchor_exempt(prev, cur, disk_snap, head_q, suite_upgraded):
@@ -533,31 +652,18 @@ def _eval_questions_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoke
     return probs
 
 
-def _eff_upstream(anc, default_repo, default_pub, default_pq):
-    if any(k in anc for k in ("upstream_repo", "upstream_release_pub", "upstream_pq_pub")):
-        return (
-            anc.get("upstream_repo") or None,
-            anc.get("upstream_release_pub") or None,
-            anc.get("upstream_pq_pub") or None,
-        )
-    if default_pub is not None:
-        return default_repo or None, default_pub, default_pq or None
-    return None, None, None
-
-
-def anchor_keys_digest(anc, *, default_upstream_repo=TRUSTED_UPSTREAM_REPO,
-                       default_upstream_pub=None, default_upstream_pq_pub=None):
-    """Canonical sha256 binding local (`approver_pub`, `pq_pub`) and upstream release keys."""
+def anchor_keys_digest(anc, *, default_upstream_repo=TRUSTED_UPSTREAM_REPO):
+    """Canonical sha256 binding local keys (`approver_pub`, `pq_pub`) and upstream static contract `(repo, workflow, ref)`."""
     a = anc if isinstance(anc, dict) else {}
-    up_repo, up_pub, up_pq = _eff_upstream(
-        a, default_upstream_repo, default_upstream_pub, default_upstream_pq_pub,
+    up_repo, up_wf, up_ref = upstream_static_contract(
+        a, default_repo=default_upstream_repo or TRUSTED_UPSTREAM_REPO,
     )
     return sha256_bytes(canonical_json({
         "approver_pub": a.get("approver_pub"),
         "pq_pub": a.get("pq_pub") or None,
         "upstream_repo": up_repo,
-        "upstream_release_pub": up_pub,
-        "upstream_pq_pub": up_pq,
+        "upstream_workflow": up_wf,
+        "upstream_ref": up_ref,
     }))
 
 
@@ -580,16 +686,17 @@ def _anchors_header_probs(head_anchors, cur_anchors):
 
 
 def _eval_suite_switch_anchor(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
-                              verify_sig_fn, default_upstream_repo, default_upstream_pub, default_upstream_pq_pub):
+                              verify_sig_fn, default_upstream_repo):
     old_seq = safe_int(head_anchors.get("suite_seq"), 0)
     new_seq = safe_int(cur_anchors.get("suite_seq"), 0)
     if old_seq is None or new_seq is None:
         return [M("approval.anchors_broken")]
-    h_repo, h_pub, _ = _eff_upstream(head_anchors, default_upstream_repo, default_upstream_pub, default_upstream_pq_pub)
-    c_repo, c_pub, _ = _eff_upstream(cur_anchors, default_upstream_repo, default_upstream_pub, default_upstream_pq_pub)
-    prev_sw = suite_switch_digest(h_repo, old_seq, head_anchors.get("suite_tree_sha256"))
-    cur_sw = suite_switch_digest(c_repo, new_seq, cur_anchors.get("suite_tree_sha256"))
-    switched = (new_seq < old_seq) or (h_repo != c_repo) or (h_pub != c_pub and prev_sw != cur_sw)
+    h_repo, h_wf, h_ref = upstream_static_contract(head_anchors, default_repo=default_upstream_repo or TRUSTED_UPSTREAM_REPO)
+    c_repo, c_wf, c_ref = upstream_static_contract(cur_anchors, default_repo=default_upstream_repo or TRUSTED_UPSTREAM_REPO)
+    prev_sw = suite_switch_digest(h_repo, old_seq, head_anchors.get("suite_tree_sha256"), h_wf, h_ref)
+    cur_sw = suite_switch_digest(c_repo, new_seq, cur_anchors.get("suite_tree_sha256"), c_wf, c_ref)
+    contract_changed = (h_repo, h_wf, h_ref) != (c_repo, c_wf, c_ref)
+    switched = (new_seq < old_seq) or contract_changed
     if not switched or prev_sw == cur_sw:
         return []
     return verify_receipt(
@@ -600,15 +707,9 @@ def _eval_suite_switch_anchor(head_anchors, cur_anchors, *, receipt, repo_name, 
 
 
 def _eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
-                       verify_sig_fn, default_upstream_repo, default_upstream_pub, default_upstream_pq_pub):
-    prev_k = anchor_keys_digest(
-        head_anchors, default_upstream_repo=default_upstream_repo,
-        default_upstream_pub=default_upstream_pub, default_upstream_pq_pub=default_upstream_pq_pub,
-    )
-    cur_k = anchor_keys_digest(
-        cur_anchors, default_upstream_repo=default_upstream_repo,
-        default_upstream_pub=default_upstream_pub, default_upstream_pq_pub=default_upstream_pq_pub,
-    )
+                       verify_sig_fn, default_upstream_repo):
+    prev_k = anchor_keys_digest(head_anchors, default_upstream_repo=default_upstream_repo)
+    cur_k = anchor_keys_digest(cur_anchors, default_upstream_repo=default_upstream_repo)
     if prev_k == cur_k:
         return []
     return verify_receipt(
@@ -620,8 +721,7 @@ def _eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq
 
 def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, verify_sig_fn=None,
                            suite_principles_md_sha=None, disk_questions=None,
-                           default_upstream_repo=TRUSTED_UPSTREAM_REPO,
-                           default_upstream_pub=None, default_upstream_pq_pub=None):
+                           default_upstream_repo=TRUSTED_UPSTREAM_REPO):
     """Verify `ANCHORS.json` was not weakened relative to `HEAD:ANCHORS.json`."""
     if head_anchors is None:
         return []
@@ -635,15 +735,11 @@ def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, ver
         head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
         pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
         default_upstream_repo=default_upstream_repo,
-        default_upstream_pub=default_upstream_pub,
-        default_upstream_pq_pub=default_upstream_pq_pub,
     )
     out += _eval_suite_switch_anchor(
         head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
         pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
         default_upstream_repo=default_upstream_repo,
-        default_upstream_pub=default_upstream_pub,
-        default_upstream_pq_pub=default_upstream_pq_pub,
     )
     for g in sorted(set(cur_anchors.get("off_gates") or ()) - set(head_anchors.get("off_gates") or ())):
         out += verify_receipt(receipt, repo_name=repo_name, action=_GATE_OFF, target=g,
@@ -704,11 +800,13 @@ def _selftest_migration():
     if not p_down or p_down[0].code != "trust.suite_downgrade":
         return False
     m_sw, p_sw = migrate_anchors(
-        dict(m1, upstream_pq_pub="OFF_PQ"),
+        dict(m1, upstream_workflow="old/wf.yml", upstream_ref="refs/heads/main"),
         suite_seq=1, suite_tree_sha="old_t",
-        upstream_repo="fork/a", upstream_release_pub="FORK_P", upstream_pq_pub=None, allow_switch=True,
+        upstream_repo="fork/a", allow_switch=True,
     )
-    if p_sw or not m_sw or m_sw["suite_seq"] != 1 or m_sw.get("upstream_repo") != "fork/a" or "upstream_pq_pub" in m_sw:
+    if (p_sw or not m_sw or m_sw["suite_seq"] != 1 or m_sw.get("upstream_repo") != "fork/a"
+            or m_sw.get("upstream_workflow") != "fork/a/.github/workflows/attest-suite.yml"
+            or any(k.startswith("upstream_") and k.endswith("_pub") for k in m_sw)):
         return False
     bad, p_bad = migrate_anchors({"schema": 1})
     return bad is None and bool(p_bad) and p_bad[0].code == _T_BROKEN
@@ -743,25 +841,47 @@ def _selftest_receipt_checks(ok_sig):
     )
 
 
-def _selftest_suite_sig_checks(tree, ok_sig):
-    seal_d = {"upstream_repo": TRUSTED_UPSTREAM_REPO, "suite_seq": 3, "tree_sha256": tree}
-    payload_dict = {"id": "rec-suite-1", "repo": TRUSTED_UPSTREAM_REPO, "action": _SUITE_RELEASE,
-                    "target_path": _SEAL_TARGET, "suite_seq": 3, "target_sha256": tree,
-                    "expires_at": "2099-01-01T00:00:00+00:00"}
-    sig = {"payload": payload_dict, "sig": "ok"}
-    if verify_suite_sig(seal_d, sig, pub_b64="PUB", verify_sig_fn=ok_sig) != []:
+def _fake_gh_entry(*, repo=TRUSTED_UPSTREAM_REPO, wf=DEFAULT_UPSTREAM_WORKFLOW, ref=DEFAULT_UPSTREAM_REF,
+                   runner="github-hosted", digest="sealsha", ptype="https://slsa.dev/provenance/v1"):
+    return {
+        "attestation": {"dsseEnvelope": {"payload": "ok"}},
+        "verificationResult": {
+            "signature": {"certificate": {
+                "RunnerEnvironment": runner,
+                "SourceRepository": repo,
+                "SourceRepositoryRef": ref,
+                "BuildSignerURI": f"https://github.com/{wf}@{ref}",
+            }},
+            "statement": {
+                "predicateType": ptype,
+                "subject": [{"name": _SEAL_TARGET, "digest": {"sha256": digest}}],
+            },
+        },
+    }
+
+
+def _selftest_suite_attestation_checks(tree):
+    seal_d = {"upstream_repo": TRUSTED_UPSTREAM_REPO, "suite_seq": 3, "tree_sha256": tree, "files": {_T_FILE: {"file_sha256": sha256_text("a")}}}
+    contract = upstream_static_contract({})
+    good = lambda _s, _c, _b: (True, [_fake_gh_entry(digest="sealsha")])  # noqa: E731
+    if verify_suite_attestation(seal_d, contract, verify_attest_fn=good, seal_sha256="sealsha") != []:
         return False
-    if [p.code for p in verify_suite_sig(seal_d, sig, pub_b64="PUB", revoked_ids=["rec-suite-1"], verify_sig_fn=ok_sig)] != ["approval.revoked"]:
+    if [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=None)] != ["approval.crypto_unavailable"]:
         return False
-    spoof = {"upstream_repo": "attacker/repo", "suite_seq": 3, "tree_sha256": tree}
-    if [p.code for p in verify_suite_sig(spoof, {"payload": {**payload_dict, "repo": "attacker/repo"}, "sig": "ok"}, pub_b64="PUB", verify_sig_fn=ok_sig)] != ["approval.scope_mismatch"]:
+    if [p.code for p in verify_suite_attestation(dict(seal_d, tree_sha256="tampered"), contract, verify_attest_fn=good)] != ["approval.hash_mismatch"]:
         return False
-    no_exp = {"payload": {k: v for k, v in payload_dict.items() if k != "expires_at"}, "sig": "ok"}
-    past_exp = {"payload": {**payload_dict, "expires_at": "2000-01-01T00:00:00+00:00"}, "sig": "ok"}
-    if verify_suite_sig(seal_d, no_exp, pub_b64="PUB", verify_sig_fn=ok_sig) != [] or verify_suite_sig(seal_d, past_exp, pub_b64="PUB", verify_sig_fn=ok_sig) != []:
+    bad_digest = lambda _s, _c, _b: (True, [_fake_gh_entry(digest="other")])  # noqa: E731
+    if [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=bad_digest, seal_sha256="sealsha")] != ["approval.hash_mismatch"]:
         return False
-    bad_sig = {"payload": {**payload_dict, "suite_seq": 2}, "sig": "ok"}
-    return [p.code for p in verify_suite_sig(seal_d, bad_sig, pub_b64="PUB", verify_sig_fn=ok_sig)] == ["approval.hash_mismatch"]
+    bad_runner = lambda _s, _c, _b: (True, [_fake_gh_entry(runner="self-hosted")])  # noqa: E731
+    bad_wf = lambda _s, _c, _b: (True, [_fake_gh_entry(wf="attacker/repo/.github/workflows/evil.yml")])  # noqa: E731
+    bad_ref = lambda _s, _c, _b: (True, [_fake_gh_entry(ref="refs/heads/feature")])  # noqa: E731
+    return (
+        [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=bad_runner, seal_sha256="sealsha")] == ["approval.scope_mismatch"]
+        and [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=bad_wf, seal_sha256="sealsha")] == ["approval.scope_mismatch"]
+        and [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=bad_ref, seal_sha256="sealsha")] == ["approval.scope_mismatch"]
+        and [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=lambda *_a: (False, "attestation_missing"))] == ["approval.receipt_required"]
+    )
 
 
 def _selftest_seal_and_receipt():
@@ -774,7 +894,7 @@ def _selftest_seal_and_receipt():
     if [p.code for p in eval_seal_files(files, {_T_FILE: sha256_text("a"), "zreflect/x.py": "1"}, tree)] != ["seal.unlisted_file"]:
         return False
     ok_sig = lambda _p, _s, _pub: (True, None)  # noqa: E731
-    return _selftest_suite_sig_checks(tree, ok_sig) and _selftest_receipt_checks(ok_sig)
+    return _selftest_suite_attestation_checks(tree) and _selftest_receipt_checks(ok_sig)
 
 
 def _selftest_qdir_change(base, rec, req_code):
@@ -827,11 +947,10 @@ def _selftest_anchors_integrity():
     pq_base = dict(base, pq_pub="PQ_PUB")
     pq_tamper = dict(pq_base, pq_pub="OTHER_PQ")
     pq_drop = dict(base)
-    up_base = dict(base, upstream_repo="fork/e", upstream_release_pub="UP_PUB", upstream_pq_pub="UP_PQ")
-    up_bad_pub = dict(up_base, upstream_release_pub="PUB")
+    up_base = dict(base, upstream_repo="fork/e", upstream_workflow="fork/e/.github/workflows/attest-suite.yml", upstream_ref=DEFAULT_UPSTREAM_REF)
+    up_bad_wf = dict(up_base, upstream_workflow="fork/e/.github/workflows/evil.yml")
+    up_bad_ref = dict(up_base, upstream_ref="refs/heads/tamper")
     up_bad_repo = dict(up_base, upstream_repo="other/e")
-    up_bad_pq = dict(up_base, upstream_pq_pub="OTHER_PQ")
-    up_ok = upstream_release_anchor(dict(base, approver_pub="LOC_PUB"), default_pub="DEF_UP") == (TRUSTED_UPSTREAM_REPO, "DEF_UP", None)
     rot_pay = {
         "id": "rec-rot", "repo": _T_ORG, "action": KEY_ROTATE_ACTION, "target_path": ANCHORS_FILE,
         "prev_sha256": anchor_keys_digest(pq_base), "target_sha256": anchor_keys_digest(pq_tamper),
@@ -848,29 +967,29 @@ def _selftest_anchors_integrity():
         receipt={"payload": {**rot_pay, "delegation_id": "del-1"}, "sig": "s1", "pq_sig": "pqs1"},
         repo_name=_T_ORG, verify_sig_fn=dual_rot,
     )] == ["approval.scope_mismatch"]
-    sw_head = dict(base, suite_seq=19, suite_tree_sha256="t19", upstream_repo=TRUSTED_UPSTREAM_REPO, upstream_release_pub="UP1")
-    sw_cur = dict(sw_head, suite_seq=2, suite_tree_sha256="t2", upstream_repo="distro/a", upstream_release_pub="UP_A")
+    sw_head = dict(base, suite_seq=19, suite_tree_sha256="t19", upstream_repo=TRUSTED_UPSTREAM_REPO)
+    sw_cur = dict(sw_head, suite_seq=2, suite_tree_sha256="t2", upstream_repo="distro/a",
+                  upstream_workflow="distro/a/.github/workflows/attest-suite.yml", upstream_ref="refs/tags/v2.0")
     sw_rec = [
         {"payload": {"id": "rec-rk", "repo": _T_ORG, "action": KEY_ROTATE_ACTION, "target_path": ANCHORS_FILE,
                      "prev_sha256": anchor_keys_digest(sw_head), "target_sha256": anchor_keys_digest(sw_cur),
                      "expires_at": "2099-01-01T00:00:00+00:00"}, "sig": "s1"},
         {"payload": {"id": "rec-sw", "repo": _T_ORG, "action": SUITE_SWITCH_ACTION, "target_path": _SEAL_TARGET,
                      "prev_sha256": suite_switch_digest(TRUSTED_UPSTREAM_REPO, 19, "t19"),
-                     "target_sha256": suite_switch_digest("distro/a", 2, "t2"),
+                     "target_sha256": suite_switch_digest("distro/a", 2, "t2", "distro/a/.github/workflows/attest-suite.yml", "refs/tags/v2.0"),
                      "expires_at": "2099-01-01T00:00:00+00:00"}, "sig": "s1"},
     ]
     sw_ok = eval_anchors_integrity(sw_head, sw_cur, receipt={"receipts": sw_rec}, repo_name=_T_ORG, verify_sig_fn=dual_rot) == []
     return (_selftest_qdir_change(base, rec, req_code)
-            and up_ok
             and rot_ok
             and rot_deleg
             and sw_ok
             and [p.code for p in eval_anchors_integrity(base, shrunk_rev, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
             and [p.code for p in eval_anchors_integrity(pq_base, pq_tamper, receipt=rec, repo_name=_T_ORG)] == [req_code]
             and [p.code for p in eval_anchors_integrity(pq_base, pq_drop, receipt=rec, repo_name=_T_ORG)] == [req_code]
-            and [p.code for p in eval_anchors_integrity(up_base, up_bad_pub, receipt=rec, repo_name=_T_ORG)] == [req_code]
+            and [p.code for p in eval_anchors_integrity(up_base, up_bad_wf, receipt=rec, repo_name=_T_ORG)] == [req_code, req_code]
+            and [p.code for p in eval_anchors_integrity(up_base, up_bad_ref, receipt=rec, repo_name=_T_ORG)] == [req_code, req_code]
             and [p.code for p in eval_anchors_integrity(up_base, up_bad_repo, receipt=rec, repo_name=_T_ORG)] == [req_code, req_code]
-            and [p.code for p in eval_anchors_integrity(up_base, up_bad_pq, receipt=rec, repo_name=_T_ORG)] == [req_code]
             and [p.code for p in eval_anchors_integrity(sw_head, dict(sw_head, suite_seq=2), receipt=rec, repo_name=_T_ORG)] == [req_code]
             and [p.code for p in eval_anchors_integrity(base, dict(base, approver_pub=""), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN])
 
@@ -882,22 +1001,6 @@ def _hybrid_dual_verify(seen_pubs):
             return True, None
         return False, "signature_invalid"
     return _fn
-
-
-def _selftest_hybrid_suite_sig(dual_fn, no_pqc):
-    seal_d = {"upstream_repo": TRUSTED_UPSTREAM_REPO, "suite_seq": 3, "tree_sha256": "t1"}
-    s_pay = {"id": "rec-s", "repo": TRUSTED_UPSTREAM_REPO, "action": _SUITE_RELEASE,
-             "target_path": _SEAL_TARGET, "suite_seq": 3, "target_sha256": "t1"}
-    ok_h = verify_suite_sig(seal_d, {"payload": s_pay, "sig": "s1", "pq_sig": "pqs1"},
-                            pub_b64="PUB", pq_pub="PQ_PUB", verify_sig_fn=dual_fn) == []
-    miss_pq = [p.code for p in verify_suite_sig(seal_d, {"payload": s_pay, "sig": "s1"},
-                                                pub_b64="PUB", pq_pub="PQ_PUB", verify_sig_fn=dual_fn)] == ["approval.signature_invalid"]
-    bad_pq = [p.code for p in verify_suite_sig(seal_d, {"payload": s_pay, "sig": "s1", "pq_sig": "wrong"},
-                                               pub_b64="PUB", pq_pub="PQ_PUB", verify_sig_fn=dual_fn)] == ["approval.signature_invalid"]
-    no_back = [p.code for p in verify_suite_sig(seal_d, {"payload": s_pay, "sig": "s1"},
-                                                pub_b64="PUB", pq_pub="PQ_PUB", verify_sig_fn=no_pqc)] == ["approval.crypto_unavailable"]
-    m_pq, p_pq = migrate_anchors({"schema": 1, "repo": _T_ORG, "approver_pub": "PUB", "pq_pub": "PQ_PUB"})
-    return ok_h and miss_pq and bad_pq and no_back and (not p_pq) and bool(m_pq and m_pq.get("pq_pub") == "PQ_PUB")
 
 
 def _selftest_hybrid_pq():
@@ -923,7 +1026,23 @@ def _selftest_hybrid_pq():
     env_inj = [p.code for p in verify_receipt({"payload": {**r_pay, "pq_sig": "pqs1"}, "sig": "s1"}, pq_pub="PQ_PUB", **r_kw)] == ["approval.signature_invalid"]
     no_pqc = lambda _p, _s, pub: (True, None) if pub == "PUB" else (False, "crypto_unavailable")  # noqa: E731
     unavail = [p.code for p in verify_receipt(flat_single, pq_pub="PQ_PUB", **{**r_kw, "verify_sig_fn": no_pqc})] == ["approval.crypto_unavailable"]
-    return miss_pq and bad_pq and bad_sig and env_inj and unavail and _selftest_hybrid_suite_sig(dual_fn, no_pqc)
+    m_pq, p_pq = migrate_anchors({"schema": 1, "repo": _T_ORG, "approver_pub": "PUB", "pq_pub": "PQ_PUB"})
+    return miss_pq and bad_pq and bad_sig and env_inj and unavail and (not p_pq) and bool(m_pq and m_pq.get("pq_pub") == "PQ_PUB")
+
+
+def _selftest_static_contract():
+    d_repo, d_wf, d_ref = upstream_static_contract({})
+    if (d_repo, d_wf, d_ref) != (TRUSTED_UPSTREAM_REPO, DEFAULT_UPSTREAM_WORKFLOW, DEFAULT_UPSTREAM_REF):
+        return False
+    f_repo, f_wf, f_ref = upstream_static_contract({"upstream_repo": "distro/a"})
+    if (f_repo, f_wf, f_ref) != ("distro/a", "distro/a/.github/workflows/attest-suite.yml", DEFAULT_UPSTREAM_REF):
+        return False
+    c_repo, c_wf, c_ref = upstream_static_contract({
+        "upstream_repo": "distro/b",
+        "upstream_workflow": "distro/b/.github/workflows/custom.yml",
+        "upstream_ref": "refs/tags/v2.0.0",
+    })
+    return (c_repo, c_wf, c_ref) == ("distro/b", "distro/b/.github/workflows/custom.yml", "refs/tags/v2.0.0")
 
 
 def _cases():
@@ -933,6 +1052,7 @@ def _cases():
     body_a = f"Body\n**Status:** {r_agent}\n**Settling:** {_T_CMD}\n"
     return [
         ("★ trust_core.migrate_4_laws", _selftest_migration),
+        ("★ trust_core.static_contract_defaults", _selftest_static_contract),
         ("★ trust_core.seal_and_suite_sig", _selftest_seal_and_receipt),
         ("★ trust_core.anchors_head_integrity", _selftest_anchors_integrity),
         ("★ trust_core.hybrid_pq_dual_sig", _selftest_hybrid_pq),

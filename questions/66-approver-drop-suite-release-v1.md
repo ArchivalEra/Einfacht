@@ -4,6 +4,6 @@
 
 **Blocked by:** Q65
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import pathlib,sys; s=pathlib.Path('/mnt/hdd/t3code-projects/Einfacht-approve-individual/approver/store.py').read_text(encoding='utf-8'); sys.exit(0 if 'suite.switch' in s and 'key.rotate' in s and 'suite.release' not in s else 1)" -- rc=0 => approver store drops retired suite.release while retaining key.rotate and suite.switch guards; rc!=0 => v1 suite.release still active in approver store

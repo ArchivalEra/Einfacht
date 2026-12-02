@@ -4,6 +4,6 @@
 
 **Blocked by:** Q63, Q64, Q65, Q67, Q68
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import pathlib,sys; q51=pathlib.Path('questions/51-reissue-suite-sig-for-v1.md').read_text(encoding='utf-8').lower(); att=pathlib.Path('.github/workflows/attest-suite.yml').is_file(); legacy=pathlib.Path('zreflect/SUITE.sig').exists(); sys.exit(0 if att and not legacy and 'resolved' in q51 else 1)" -- rc=0 => v2 workflow exists, legacy SUITE.sig retired, and Q51 closed cleanly; rc!=0 => v2 finalization incomplete

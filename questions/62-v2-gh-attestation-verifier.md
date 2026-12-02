@@ -4,6 +4,6 @@
 
 **Blocked by:** Q60
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import inspect,sys; sys.path.insert(0,'zreflect'); import trust,trust_core; fn=getattr(trust,'verify_gh_attestation',None); core=getattr(trust_core,'verify_suite_attestation',None); sys.exit(0 if callable(core) and callable(fn) and {'repo','workflow','source_ref','bundle_path'}.issubset(inspect.signature(fn).parameters) else 1)" -- rc=0 => verify_suite_attestation and verify_gh_attestation adapter exist with full contract parameters; rc!=0 => v2 gh attestation verifier missing

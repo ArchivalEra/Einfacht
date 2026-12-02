@@ -9,11 +9,11 @@
 
 | key | value | measured at | replay cmd |
 |---|---|---|---|
-| `core_seal` | `fdf818e2ace6b0d1...` | 2026-12-02T13:06:36+0800 | `python3 zreflect/registry.py --verify-seal` |
-| `md_files` | **81** | 2026-12-02T13:06:36+0800 | `python3 zreflect/facts.py --count -files .md` |
-| `md_lines` | **2555** | 2026-12-02T13:06:36+0800 | `python3 zreflect/facts.py --count -md` |
-| `py_files` | **47** | 2026-12-02T13:06:36+0800 | `python3 zreflect/facts.py --count -files .py` |
-| `py_lines` | **16847** | 2026-12-02T13:06:36+0800 | `python3 zreflect/facts.py --count -lines .py` |
+| `core_seal` | `aaec579db17e32bf...` | 2026-12-02T16:39:53+0800 | `python3 zreflect/registry.py --verify-seal` |
+| `md_files` | **81** | 2026-12-02T16:39:53+0800 | `python3 zreflect/facts.py --count -files .md` |
+| `md_lines` | **2558** | 2026-12-02T16:39:53+0800 | `python3 zreflect/facts.py --count -md` |
+| `py_files` | **47** | 2026-12-02T16:39:53+0800 | `python3 zreflect/facts.py --count -files .py` |
+| `py_lines` | **17194** | 2026-12-02T16:39:53+0800 | `python3 zreflect/facts.py --count -lines .py` |
 
 5 facts.
 <!-- /AUTO:FACTS -->
@@ -24,7 +24,7 @@
 
 | Gate | Phase | What it guards | Knobs consumed | Why it may be off |
 |---|---|---|---|---|
-| `check_skill_sync.py`（Skill sync gate） | commit | every commit updating zreflect/SUITE.sig must also stage skills/einfacht/SKILL.md | -- | -- |
+| `check_skill_sync.py`（Skill sync gate） | commit | every commit updating zreflect/SUITE.sig.jsonl must also stage skills/einfacht/SKILL.md | -- | -- |
 | `check_ab.py`（A/B gate） | commit | A/B same-flags invariant (a difference outside the allow axis = confounding variable, A/B void) | `REFLECT_AB` | repos that run no A/B experiments do not need it: spec unset => explicitly not enabled |
 | `check_facts.py`（Facts gate） | commit | block agreement / bare numbers / bad citations | `REFLECT_DOC`, `REFLECT_DOCS`, `REFLECT_FACTS`, `REFLECT_NAKED_MIN`, `REFLECT_QUESTIONS` | -- |
 | `check_facts_replay.py`（Replay gate） | commit | ledger cmds re-run verbatim (bare-value contract: stdout must equal the value) | `REFLECT_FACTS`, `REFLECT_QUESTIONS`, `REFLECT_REPLAY`, `REFLECT_REPLAY_TIMEOUT` | closes only when REFLECT_REPLAY=off is explicitly set |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repo-local commit gate: updating `zreflect/SUITE.sig` requires staging `skills/einfacht/SKILL.md`."""
+"""Repo-local commit gate: updating `zreflect/SUITE.sig.jsonl` requires staging `skills/einfacht/SKILL.md`."""
 from __future__ import annotations
 
 import os
@@ -11,7 +11,7 @@ import gate  # noqa: E402
 from gate import fatal, finish, main_selftest_or, meta  # noqa: E402
 from i18n import M  # noqa: E402
 
-SUITE_SIG_REL = "zreflect/SUITE.sig"
+SUITE_SIG_REL = "zreflect/SUITE.sig.jsonl"
 SKILL_MD_REL = "skills/einfacht/SKILL.md"
 
 
@@ -111,9 +111,9 @@ def _cases():
 
 GATE = meta(
     "Skill sync gate",
-    "every commit updating zreflect/SUITE.sig must also stage skills/einfacht/SKILL.md",
+    "every commit updating zreflect/SUITE.sig.jsonl must also stage skills/einfacht/SKILL.md",
     knobs=(),
-    scopes=("zreflect/SUITE.sig", "skills/einfacht/SKILL.md"),
+    scopes=("zreflect/SUITE.sig.jsonl", "skills/einfacht/SKILL.md"),
 )
 
 if __name__ == "__main__":

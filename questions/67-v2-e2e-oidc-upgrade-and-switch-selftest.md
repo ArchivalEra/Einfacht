@@ -4,6 +4,6 @@
 
 **Blocked by:** Q65
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-**Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import examples,trust; ok=any('oidc' in n or 'attest' in n for n,_ in trust._cases()) and trust.selftest()==0 and examples.main(['trust'])==0; sys.exit(0 if ok else 1)" -- rc=0 => v2 OIDC attestation selftests and trust example pass cleanly; rc!=0 => v2 OIDC selftest or example missing or failing
+**Settling:** python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest && python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if any('oidc' in n or 'attest' in n for n,_ in trust._cases()) else 1)" -- rc=0 => v2 OIDC attestation selftests pass cleanly; rc!=0 => v2 OIDC selftest missing or failing

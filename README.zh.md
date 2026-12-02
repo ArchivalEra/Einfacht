@@ -87,7 +87,7 @@ python3 zreflect/trust.py --init        # 若未运行过 facts.py --init，用�
 
 此后每当改动触及 `knobs.json`、`reflect-local/*.py`、`PRINCIPLES.md`、`questions/` 或策略 JSON 时，本地门禁仅做只读校验并直接拒绝，直至你执行 `python3 zreflect/trust.py --submit`（提交到 `EINFACHT_APPROVER_URL`）、在审批 Web UI 放行，再运行 `python3 zreflect/trust.py --sync` 同步回执。
 
-已有消费仓切版升级时，切勿手工拷贝覆盖，直接执行 `python3 zreflect/trust.py --upgrade <Einfacht路径>`（可先用 `--check-upgrade <路径>` 做无历史现态兼容检查与 `retired` Hint 提示）。同源顺向升级凭上游 `SUITE.sig` 自动放行；任意降级或跨发行版切换（`upstream_repo` / `upstream_release_pub` 变更）需消费仓 Owner 签批 `suite.switch` 回执（换源换钥协同 `key.rotate`），随后临时目录原子替换 `zreflect/` + `ruff.toml`、支持回滚并保留 `reflect-local/`。
+已有消费仓切版升级时，切勿手工拷贝覆盖，直接执行 `python3 zreflect/trust.py --upgrade <Einfacht路径>`（可先用 `--check-upgrade <路径>` 做无历史现态兼容检查与 `retired` Hint 提示）。同源同分支顺向升级自动凭 GitHub Actions OIDC 证明校验 `zreflect/SEAL.json`（`gh attestation verify`，优先离线 `SUITE.sig.jsonl` 或联网校验，绑定 `upstream_workflow` 与默认 `refs/heads/main` 的 `upstream_ref`）；任意降级或跨源/跨分支切换（`upstream_repo` / `upstream_workflow` / `upstream_ref` 变更）需消费仓 Owner 签批 `suite.switch` 回执（若同时轮换本地审批密钥则协同 `key.rotate`），随后临时目录原子替换 `zreflect/` + `ruff.toml`、支持回滚并保留 `reflect-local/`。
 
 **运行期依赖：** 除 Python 标准库外，套件运行期唯一第三方依赖为未修改、未随仓打包的 `cryptography`（`Apache-2.0 OR BSD-3-Clause`，仅由 `zreflect/trust.py` 用于验签与 `--keygen` 生钥）；可选静检工具为 `ruff`（`check_lint.py`）与 `mypy`。
 

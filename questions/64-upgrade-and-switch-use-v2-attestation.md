@@ -4,6 +4,6 @@
 
 **Blocked by:** Q61, Q62
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import pathlib,sys; t=pathlib.Path('zreflect/trust.py').read_text(encoding='utf-8'); sys.exit(0 if 'SUITE.sig.jsonl' in t and 'verify_suite_attestation' in t and 'verify_gh_attestation' in t else 1)" -- rc=0 => upgrade, suite switch, and verification flows in trust.py use v2 SUITE.sig.jsonl attestation; rc!=0 => trust.py not yet switched to v2 attestation

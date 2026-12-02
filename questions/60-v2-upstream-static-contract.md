@@ -4,6 +4,6 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust_core; sys.exit(0 if callable(getattr(trust_core, 'upstream_static_contract', None)) and hasattr(trust_core, 'DEFAULT_UPSTREAM_WORKFLOW') and hasattr(trust_core, 'DEFAULT_UPSTREAM_REF') and getattr(trust_core, 'ATTEST_BUNDLE_NAME', None) == 'SUITE.sig.jsonl' else 1)" -- rc=0 => v2 static contract model and default constants exist in trust_core; rc!=0 => v2 static contract model not yet defined

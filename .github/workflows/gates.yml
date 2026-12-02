@@ -54,6 +54,7 @@ jobs:
           # ⚠️ 这里**不许** `>/dev/null`：Windows 的 PowerShell 把它当路径
           # （`Could not find a part of the path 'D:\dev\null'`），
           # 实测 CI 的 Windows 腿就是这么红的。输出本来就不长，留着。
+          gh --version
           python zreflect/registry.py --verify-seal
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"

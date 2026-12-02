@@ -4,6 +4,6 @@
 
 **Blocked by:** Q60
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import inspect,sys; sys.path.insert(0,'zreflect'); import trust_core; fn=getattr(trust_core,'suite_switch_digest',None); sig=inspect.signature(fn) if fn else None; sys.exit(0 if sig and 'upstream_workflow' in sig.parameters and 'upstream_ref' in sig.parameters else 1)" -- rc=0 => suite_switch_digest and anchor locks cover upstream_workflow and upstream_ref; rc!=0 => static contract fields not yet bound in switch digest

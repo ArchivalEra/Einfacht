@@ -4,6 +4,6 @@
 
 **Blocked by:** Q65, Q67
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import pathlib,re,sys; files=['README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md']; txt='\n'.join(pathlib.Path(f).read_text(encoding='utf-8') for f in files); bad=re.search(r'upstream_release_pub|--release|SUITE\.sig(?!\.jsonl)', txt); sys.exit(0 if 'gh attestation' in txt and 'upstream_workflow' in txt and not bad else 1)" -- rc=0 => trilingual READMEs and SKILL.md document v2 OIDC contract cleanly; rc!=0 => docs still mention retired v1 release flow or lack v2 OIDC docs

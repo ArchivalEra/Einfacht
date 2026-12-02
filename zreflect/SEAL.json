@@ -64,7 +64,7 @@
    "file_sha256": "2e44234706ef3a2814bdfa133c8e8654807a2e10a1073b181bf656836dbb2685"
   },
   "zreflect/facts.py": {
-   "file_sha256": "7347b9a9c6cdf31a8922b7c9466789240b74b1ddb055f4f8d1aef8508c82fffa"
+   "file_sha256": "80b2680ddfe3140e5f26cb2518f0545db8e8c4836eff07144b2bbccd86437e27"
   },
   "zreflect/gate.py": {
    "file_sha256": "0b5d2a634df75384e40e8568eefdb03866b1091201369e6c9ae8c66e7641ef8e"
@@ -85,13 +85,13 @@
    "file_sha256": "da337dbfd48df00385754704fb0e4bb351ff277783ea303f51d3c42f8322744c"
   },
   "zreflect/lang/de.json": {
-   "file_sha256": "279fdfb411b54642b5766a706f222bf635e4464a4255ed006edd5821c726483c"
+   "file_sha256": "c0e71bd306e5d5bcd14892f806b57eddda5b72fcd41efdda085413e0b6098bc9"
   },
   "zreflect/lang/en.json": {
-   "file_sha256": "7dba96469ea1e35a6901c74dd2a3b8b8b7a0f7c1a09161bc95a8c37b868d1b29"
+   "file_sha256": "d2279f7b5ca002442a00996f65e4b71124e052b4602ef154ed8b0269735d73ff"
   },
   "zreflect/lang/zh.json": {
-   "file_sha256": "40aa8eacbd6452a76d5a29da0bd3dfdb158aee43f86f684b79dfa391ad48ac6c"
+   "file_sha256": "f948c9aced9d76890fae9c922b719ff4aaecbddaef9928bfcbe97ce69a5be5c0"
   },
   "zreflect/next.py": {
    "file_sha256": "33870591c06ea69528094ea85368dccd26440d627b913671fa4cae70d9a30e4c"
@@ -100,14 +100,14 @@
    "file_sha256": "8e70d5dcda4ca4109e31a180a045296314c3b0859997b31d665c4c45295c125e"
   },
   "zreflect/trust.py": {
-   "file_sha256": "8860a58023572e6cc1f825364c50ae407d1856c4235948e8efb2d7a375c43e31"
+   "file_sha256": "4f515cc3e21e50154430b7a6be48aa4de1aed7f7f8e4f5cce5dcc56f221928ac"
   },
   "zreflect/trust_core.py": {
-   "file_sha256": "e318fdec6825583321d706235ca876a4d60554747dfb0cd13765036c98f5fce6"
+   "file_sha256": "c51c2d8fdddac435040480d72f1ae3406754ee453d963ed1dbceff8b33dc682d"
   }
  },
  "schema": 2,
- "suite_seq": 24,
- "tree_sha256": "fdf818e2ace6b0d1e563f374990ab774ea931bdc6f2f3def21ce711335b4fc2c",
+ "suite_seq": 25,
+ "tree_sha256": "aaec579db17e32bf01c08fe27865f2d9cd7ceac9651ba0a853108c08308863a9",
  "upstream_repo": "ArchivalEra/Einfacht"
 }

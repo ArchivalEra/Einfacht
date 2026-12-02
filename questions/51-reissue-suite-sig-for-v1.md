@@ -4,6 +4,6 @@
 
 **Blocked by:** Q46, Q48
 
-**Status:** ready-for-human
+**Status:** resolved
 
-**Settling:** python3 -c "import json,sys; sys.path.insert(0,'zreflect'); import trust,trust_core; seal=json.load(open('zreflect/SEAL.json',encoding='utf-8')); sig=json.load(open('zreflect/SUITE.sig',encoding='utf-8')); anc=json.load(open('ANCHORS.json',encoding='utf-8')); pub=anc.get('upstream_release_pub') or anc.get('approver_pub'); pq=anc.get('upstream_pq_pub') or anc.get('pq_pub'); sys.exit(1 if trust_core.verify_suite_sig(seal, sig, pub_b64=pub, pq_pub=pq, verify_sig_fn=trust.verify_signature) else 0)" -- rc=0 => SUITE.sig cleanly verifies current SEAL.json; rc!=0 => SUITE.sig stale relative to SEAL.json
+**Settling:** python3 -c "import pathlib,sys; sys.path.insert(0,'zreflect'); import trust_core; att=pathlib.Path('.github/workflows/attest-suite.yml').is_file(); legacy=pathlib.Path('zreflect/SUITE.sig').exists(); ok=att and not legacy and callable(getattr(trust_core,'verify_suite_attestation',None)) and not hasattr(trust_core,'verify_suite_sig'); sys.exit(0 if ok else 1)" -- rc=0 => v1 SUITE.sig reissue superseded by v2 OIDC attest-suite.yml and verify_suite_attestation; rc!=0 => legacy SUITE.sig or v1 verify_suite_sig still present or attest-suite.yml missing

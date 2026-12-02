@@ -1,9 +1,10 @@
 {
-  "description": "Require skills/einfacht/SKILL.md to be staged alongside zreflect/SUITE.sig",
+  "description": "Require skills/einfacht/SKILL.md to be staged alongside zreflect/SUITE.sig.jsonl",
   "platforms": ["posix", "windows"],
   "steps": [
     {"argv": ["git", "init", "-q"]},
-    {"argv": ["git", "add", "zreflect/SUITE.sig"]},
+    {"argv": ["{python}", "-c", "import pathlib; pathlib.Path('zreflect/SUITE.sig.jsonl').write_text('{}\\n', encoding='utf-8')"]},
+    {"argv": ["git", "add", "zreflect/SUITE.sig.jsonl"]},
     {"argv": ["{python}", "reflect-local/check_skill_sync.py"], "rc": 1, "contains": ["skill_sync"]},
     {"argv": ["git", "add", "skills/einfacht/SKILL.md"]},
     {"argv": ["{python}", "reflect-local/check_skill_sync.py"]}

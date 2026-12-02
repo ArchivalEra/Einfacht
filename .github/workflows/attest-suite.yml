@@ -1,0 +1,28 @@
+name: attest-suite
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  id-token: write
+  attestations: write
+  contents: read
+
+jobs:
+  attest-seal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Verify suite seal integrity before attesting
+        run: |
+          python -m pip install --quiet cryptography
+          python zreflect/registry.py --verify-seal
+      - name: Attest zreflect/SEAL.json with GitHub OIDC
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: zreflect/SEAL.json
