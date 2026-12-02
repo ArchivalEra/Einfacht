@@ -417,14 +417,14 @@
     "questions/76-windows-ci-for-approver-and-e2e-integration.md": {
       "body_sha256": "44bed0e9bb43d8b84128f63a6095c93b62fef1e75bd42d5ed0bbb9c89d67206c",
       "settling": "python3 -c \"import os,pathlib,sys; cands=[pathlib.Path(p)/'.github/workflows/ci.yml' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; wf=next((x for x in cands if x.is_file()),None); has_app_root=any((pathlib.Path(p)/'approver/cli.py').is_file() for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p); txt=wf.read_text(encoding='utf-8') if wf else ''; ok=(True if not has_app_root else bool(wf and 'windows-latest' in txt and 'ubuntu-latest' in txt and 'EINFACHT_ROOT' in txt and 'unittest' in txt)); sys.exit(0 if ok else 1)\" -- rc=0 => Einfacht-approve-individual ships Ubuntu+Windows CI running full tests and EINFACHT_ROOT integration; rc!=0 => Windows Approver CI workflow missing or incomplete",
-      "sha256": "432229733b91266d3b017b3e4e7d2da8bcff6ad08cf977ba8f6c752ef727a3b4",
-      "status": "ready-for-agent"
+      "sha256": "f6506c69786bd771fe73d1728436fc1c9f0013ec5e7cc0de38349e7b0ebe3df8",
+      "status": "resolved"
     },
     "questions/77-trilingual-docs-and-release-readiness-checklist.md": {
       "body_sha256": "63815efe2f729ee300d0863085e9448afc10f3b33ea1a5671635e44aa5f83b13",
       "settling": "python3 -c \"import pathlib,sys; docs=[pathlib.Path(f).read_text(encoding='utf-8') for f in ('README.md','README.zh.md','README.de.md')]; ok=all(('ProgramData' in d or 'Windows' in d) and 'NTFS' in d for d in docs); sys.exit(0 if ok else 1)\" && python3 zreflect/check_readme_sync.py -- rc=0 => trilingual READMEs document verified Windows NTFS/ProgramData Approver deployment in sync; rc!=0 => trilingual Windows deployment docs not yet added",
-      "sha256": "80662cad4da31e0113c035d91b3f1698a43bbd8ea215fcecc15e441f5d8105d5",
-      "status": "ready-for-agent"
+      "sha256": "33b06e2b1d292af32df51ba53f76fdb4d7575f1a1c8dcdaa8881a23366454209",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",

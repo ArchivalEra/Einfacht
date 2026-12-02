@@ -4,6 +4,6 @@
 
 **Blocked by:** Q75, Q76
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import pathlib,sys; docs=[pathlib.Path(f).read_text(encoding='utf-8') for f in ('README.md','README.zh.md','README.de.md')]; ok=all(('ProgramData' in d or 'Windows' in d) and 'NTFS' in d for d in docs); sys.exit(0 if ok else 1)" && python3 zreflect/check_readme_sync.py -- rc=0 => trilingual READMEs document verified Windows NTFS/ProgramData Approver deployment in sync; rc!=0 => trilingual Windows deployment docs not yet added

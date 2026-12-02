@@ -80,10 +80,14 @@ Project-specific gates (`check_*.py` with `GATE = meta(..., scopes=...)`) and co
 ```bash
 python3 zreflect/trust.py --keygen /etc/einfacht-approver
 # 1) keep signing_key.pem owner-only and out-of-band on the approver host
-# 2) expose signing_pub.pem read-only at /etc/einfacht-approver/signing_pub.pem
-#    or via EINFACHT_APPROVER_PUB (PEM text or path)
+# 2) expose signing_pub.pem read-only at /etc/einfacht-approver/signing_pub.pem (POSIX)
+#    or %ProgramData%\einfacht-approver\signing_pub.pem (Windows) or via EINFACHT_APPROVER_PUB
 python3 zreflect/trust.py --init        # if initializing a repo without facts.py --init
 ```
+
+**Windows deployment & NTFS ACL isolation:** On Windows, run `Einfacht-Approver` as a `SYSTEM` or Administrator service with config/state under `%ProgramData%\einfacht-approver\{config,state}`, and run `einfacht-approver --harden-win-acl` to enforce language-neutral `icacls` NTFS ACL isolation (`SYSTEM` + `BUILTIN\Administrators` SIDs only, stripping inheritance, `OWNER RIGHTS`, and `Users`) while keeping `%ProgramData%\einfacht-approver\signing_pub.pem` read-only for unprivileged coding agents (`trust.default_system_pub_dir()`).
+
+**Platform support matrix (CI-verified):** `ubuntu-latest` and `windows-latest` × Python `3.11`, `3.12`, `3.13` across both `Einfacht` (`gates` + `attest-suite`) and `Einfacht-Approver` (`EINFACHT_ROOT` fleet integration + live Windows `icacls` NTFS ACL tests).
 
 When a change touches `knobs.json`, `reflect-local/*.py`, `PRINCIPLES.md`, `questions/`, or policy JSONs, gates stay strictly read-only and fail locally until you run `python3 zreflect/trust.py --submit` (against `EINFACHT_APPROVER_URL`), approve in the Approver Web UI, and run `python3 zreflect/trust.py --sync`.
 

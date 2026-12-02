@@ -80,10 +80,14 @@ python3 zreflect/registry.py --run commit
 ```bash
 python3 zreflect/trust.py --keygen /etc/einfacht-approver
 # 1) 将 signing_key.pem 设为仅属主可读并留在带外审批主机上
-# 2) 将 signing_pub.pem 只读挂载到 /etc/einfacht-approver/signing_pub.pem
-#    或通过 EINFACHT_APPROVER_PUB（PEM 文本或路径）传入
+# 2) 将 signing_pub.pem 只读暴露在 /etc/einfacht-approver/signing_pub.pem（POSIX）
+#    或 %ProgramData%\einfacht-approver\signing_pub.pem（Windows），也可通过 EINFACHT_APPROVER_PUB 传入
 python3 zreflect/trust.py --init        # 若未运行过 facts.py --init，用于单独初始化 ANCHORS.json
 ```
+
+**Windows 部署与 NTFS ACL 权限隔离：** 在 Windows 上请以 `SYSTEM` 或管理员身份运行 `Einfacht-Approver`，将配置与状态放在 `%ProgramData%\einfacht-approver\{config,state}`，并运行 `einfacht-approver --harden-win-acl` 通过语言中立 SID 的 `icacls` 强制 NTFS ACL 隔离（关闭继承并仅保留 `SYSTEM` 与 `BUILTIN\Administrators`，清除 `OWNER RIGHTS` 与 `Users` 访问）；同时只读公开 `%ProgramData%\einfacht-approver\signing_pub.pem` 供低权限 Agent 进程离线验签（由 `trust.default_system_pub_dir()` 自动定位）。
+
+**CI 实测支持矩阵：** `Einfacht`（`gates` + `attest-suite`）与 `Einfacht-Approver`（`EINFACHT_ROOT` 联调 + 实机 Windows `icacls` NTFS ACL 自测）均在 `ubuntu-latest` 与 `windows-latest` × Python `3.11 / 3.12 / 3.13` 全绿通过。
 
 此后每当改动触及 `knobs.json`、`reflect-local/*.py`、`PRINCIPLES.md`、`questions/` 或策略 JSON 时，本地门禁仅做只读校验并直接拒绝，直至你执行 `python3 zreflect/trust.py --submit`（提交到 `EINFACHT_APPROVER_URL`）、在审批 Web UI 放行，再运行 `python3 zreflect/trust.py --sync` 同步回执。
 
