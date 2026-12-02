@@ -9,9 +9,9 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
+import facts as ledger_mod  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-from facts import facts_of, load_or_fatal, value_of  # noqa: E402
 from gate import (  # noqa: E402
     default_timeout,
     fatal,
@@ -41,7 +41,7 @@ def _judge_ok(k, entry, cmd, stdout, out, stats, rule_keys=()):
             return
         stats["ok"] += 1
         return
-    expected = str(value_of(entry))
+    expected = str(ledger_mod.value_of(entry))
     if not expected.strip():
         out.append(M("replay.empty_value", key=k))
         return
@@ -122,7 +122,7 @@ def _run_probes(f, run, seconds, out, stats):
 
 def replay_all(ledger, runner=None, *, include_principles=False):
     """Replay ledger entries and optionally active rules, deduplicating commands."""
-    f, rule_keys = _replay_entries(ledger, include_principles)
+    f, rule_keys = ledger_mod.facts_with_principles(ledger, include_principles=include_principles)
     if runner is None:
         try:
             depth = int(os.environ.get(_DEPTH_ENV, "0") or 0)
@@ -151,12 +151,6 @@ def replay_all(ledger, runner=None, *, include_principles=False):
     return stats
 
 
-def _replay_entries(ledger, include_principles):
-    entries = facts_of(ledger)
-    rules = doc.facts_of_rules() if doc.accepts_principles() else {}
-    return ({**entries, **rules} if include_principles else entries), set(rules)
-
-
 def run(argv):
     _ = argv
     if knobs.flag("REFLECT_REPLAY") is False:
@@ -172,7 +166,7 @@ def run(argv):
     pre_probs = doc.local_rules_problems(repo()) + trust.check_principles_repo(repo()) + trust.check_knobs_anchor(repo())
     if pre_probs:
         return finish(M("replay.title"), pre_probs, M("replay.ok", count=0, calibrated=""))
-    r = replay_all(load_or_fatal(p), include_principles=True)
+    r = replay_all(ledger_mod.load_or_fatal(p), include_principles=True)
     ctail = str(M("replay.ok_calibrated", count=r["calibrated"]) if r["calibrated"] else "")
     return finish(M("replay.title"), r["problems"], M("replay.ok", count=r["ok"], calibrated=ctail))
 
@@ -189,7 +183,7 @@ def _selftest_principles_loaded_once():
           patch.object(trust, "check_principles_repo", return_value=[]),
           patch.object(trust, "check_knobs_anchor", return_value=[]),
           patch.object(os.path, "exists", return_value=True),
-          patch.object(sys.modules[__name__], "load_or_fatal", return_value={"facts": {}}),
+          patch.object(ledger_mod, "load_or_fatal", return_value={"facts": {}}),
           patch.object(sys.modules[__name__], "run_cmd_cached", return_value=(0, "measured"))):
         return run([]) == 0 and load.call_count == 1
 
@@ -200,27 +194,21 @@ def _selftest_ledger_extracted_once():
     import facts  # noqa: PLC0415
     ledger = {"facts": {"n": {"value": 12, "cmd": "c"}}}
     calls: list[str] = []
-    real_local, real_facts = facts_of, facts.facts_of
-
-    def count_local(*a, **k):
-        calls.append("local")
-        return real_local(*a, **k)
+    real_facts = facts.facts_of
 
     def count_facts(*a, **k):
         calls.append("facts")
         return real_facts(*a, **k)
 
-    with (patch.object(sys.modules[__name__], "facts_of", count_local),
-          patch.object(facts, "facts_of", count_facts),
+    with (patch.object(facts, "facts_of", count_facts),
           patch.object(doc, "accepts_principles", return_value=False)):
         stats = replay_all(ledger, runner=lambda _c: (0, "12"), include_principles=True)
-    if stats["problems"] or calls != ["local"]:
+    if stats["problems"] or calls != ["facts"]:
         return False
     calls.clear()
-    with (patch.object(sys.modules[__name__], "facts_of", count_local),
-          patch.object(facts, "facts_of", count_facts)):
+    with patch.object(facts, "facts_of", count_facts):
         stats = replay_all(ledger, runner=lambda _c: (0, "12"))
-    return not stats["problems"] and calls == ["local"]
+    return not stats["problems"] and calls == ["facts"]
 
 
 def _cases():

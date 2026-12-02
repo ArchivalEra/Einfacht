@@ -251,18 +251,11 @@ def _load_docs(names):
     return docs
 
 
-def scanned_docs():
-    """The **list of files** this gate scans (`knobs.docs_names()`, the single
-    source of truth). Returns a list of names, not a {name: body} dict.
-    """
-    return knobs.docs_names()
-
-
 def run(argv):
     days, bad_days = _stale_days_status()
     if bad_days is not None:
         return fatal(M("stale.bad_days", value=bad_days))
-    docs = _load_docs(scanned_docs())
+    docs = _load_docs(knobs.docs_names())
     rc = guard_nonempty("check_stale", docs, M("stale.scanned_docs"))
     if rc:
         return rc

@@ -154,9 +154,7 @@ def verify_signature(payload_bytes, sig_b64, pub_key):
         return False, "signature_invalid"
 
 
-def ed25519_verify(payload_bytes, sig_b64, pub_key):
-    """Backward-compatible alias for `verify_signature`."""
-    return verify_signature(payload_bytes, sig_b64, pub_key)
+ed25519_verify = verify_signature
 
 
 # ---------------------------------------------------------------------------
@@ -772,13 +770,9 @@ def reseal(targets, force_all=False, root=None, zdir=None, bump_seq=False):
     return tree, None
 
 
-def _doc_path_for(base):
-    p = os.path.join(base, "zreflect", _DOC_NAME)
-    return p if os.path.isfile(p) else os.path.join(gate.zdir(), _DOC_NAME)
-
-
 def _load_target_doc(base):
-    doc_p = _doc_path_for(base)
+    p = os.path.join(base, "zreflect", _DOC_NAME)
+    doc_p = p if os.path.isfile(p) else os.path.join(gate.zdir(), _DOC_NAME)
     spec = importlib.util.spec_from_file_location("_einfacht_target_doc", doc_p)
     if spec is None or spec.loader is None:
         import doc  # noqa: PLC0415
@@ -919,15 +913,6 @@ def check_knobs_anchor(root=None, receipt=None, now=None, *, auto_sync=False):
     return _run_anchor_gate(root, receipt, auto_sync, _eval)
 
 
-def _principles_diff_probs(rname, md_sha, pr, rec, pub, revoked, suite_sync, pq_pub=None):
-    if suite_sync or md_sha == pr.get("principles_md_sha256"):
-        return []
-    return trust_core.verify_receipt(
-        rec, repo_name=rname, action="principles.edit", target=_PRINCIPLES_MD,
-        prev_sha256=pr.get("principles_md_sha256", ""), target_sha256=md_sha or "DELETED",
-        pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_signature)
-
-
 def check_principles_repo(root=None, receipt=None, *, auto_sync=False):
     """Verify `PRINCIPLES.md` and `REFLECT_NO_PRINCIPLES` against `ANCHORS.json` (`doc.py` covered by `SEAL.json`)."""
     def _eval(base, anchors, rec, ctx):
@@ -944,7 +929,12 @@ def check_principles_repo(root=None, receipt=None, *, auto_sync=False):
                 rec, repo_name=rname, action="principles.disable", target="REFLECT_NO_PRINCIPLES",
                 prev_sha256="false", target_sha256="true", pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked,
                 verify_sig_fn=verify_signature)
-        return probs + _principles_diff_probs(rname, md_sha, pr, rec, pub, revoked, suite_sync, pq_pub=pq_pub)
+        if not suite_sync and md_sha != pr.get("principles_md_sha256"):
+            probs += trust_core.verify_receipt(
+                rec, repo_name=rname, action="principles.edit", target=_PRINCIPLES_MD,
+                prev_sha256=pr.get("principles_md_sha256", ""), target_sha256=md_sha or "DELETED",
+                pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_signature)
+        return probs
 
     return _run_anchor_gate(root, receipt, auto_sync, _eval)
 
@@ -972,13 +962,6 @@ def _question_snapshot(text):
         text, check_questions.field(text, "Status"), check_questions.field(text, "Settling"))
 
 
-def _eval_one_question(rel, cur, prev, r, *, rname, pub, revoked, pq_pub=None, head_q=None, suite_upgraded=False):
-    snapshot = _question_snapshot(cur) if cur is not None else None
-    return trust_core.eval_question_entry(
-        rel, prev, snapshot, receipt=r, repo_name=rname, pub=pub, pq_pub=pq_pub, revoked=revoked,
-        verify_sig_fn=verify_signature, head_q=head_q, suite_upgraded=suite_upgraded)
-
-
 def check_questions_against_anchor(files, root=None, receipt=None, qdir=None, *, auto_sync=False):
     """Verify `questions/*.md` changes against `ANCHORS.json`."""
     def _eval(base, anchors, rec, ctx):
@@ -999,9 +982,12 @@ def check_questions_against_anchor(files, root=None, receipt=None, qdir=None, *,
         head_q_map = (head_anc or {}).get("questions") or {}
         probs = []
         for rel in sorted(set(q_map) | set(files)):
-            probs += _eval_one_question(rel, files.get(rel), q_map.get(rel), rec,
-                                        rname=rname, pub=pub, pq_pub=pq_pub, revoked=revoked,
-                                        head_q=head_q_map.get(rel), suite_upgraded=upgraded)
+            cur = files.get(rel)
+            snap = _question_snapshot(cur) if cur is not None else None
+            probs += trust_core.eval_question_entry(
+                rel, q_map.get(rel), snap, receipt=rec, repo_name=rname, pub=pub, pq_pub=pq_pub,
+                revoked=revoked, verify_sig_fn=verify_signature,
+                head_q=head_q_map.get(rel), suite_upgraded=upgraded)
         return probs
 
     return _run_anchor_gate(root, receipt, auto_sync, _eval)
@@ -1819,7 +1805,9 @@ def _selftest_security_edges():
             pass
     q_txt = "# Q\n**Status:** resolved\n**Settling:** python3 -c pass\n"
     spoof_snap = {"sha256": trust_core.sha256_text(q_txt), "status": "resolved", "settling": "python3 strict", "body_sha256": "other"}
-    probs = _eval_one_question("questions/01.md", q_txt, spoof_snap, {"receipts": []}, rname="r/x", pub="PUB", revoked=())
+    probs = trust_core.eval_question_entry(
+        "questions/01.md", spoof_snap, _question_snapshot(q_txt),
+        receipt={"receipts": []}, repo_name="r/x", pub="PUB", revoked=(), verify_sig_fn=verify_signature)
     return [p.code for p in probs] == ["approval.anchors_broken"]
 
 
@@ -1837,8 +1825,10 @@ def _selftest_question_evaluation_shared():
             (prior, original.replace("ready-for-agent", "resolved"), None),
             (prior, original.replace("# Q", "# New"), "question.modify"),
         ):
-            worktree = _eval_one_question(
-                rel, current, previous, None, rname=_TEST_ORG, pub="PUB", revoked=())
+            snap = _question_snapshot(current) if current is not None else None
+            worktree = trust_core.eval_question_entry(
+                rel, previous, snap, receipt=None, repo_name=_TEST_ORG,
+                pub="PUB", revoked=(), verify_sig_fn=verify_signature)
             anchors = trust_core._eval_questions_anchor(
                 {"questions": {rel: previous} if previous is not None else {}},
                 {"questions": {rel: _question_snapshot(current)} if current is not None else {}},

@@ -57,6 +57,7 @@ REGISTRY = {
     "REFLECT_I18N": ("dir", "", _Semantic("knobs.sem.reflect_i18n")),
     "REFLECT_I18N_ROOT": ("dir", "", _Semantic("knobs.sem.reflect_i18n_root")),
     "REFLECT_SNAPSHOT_ROOT": ("dir", "", _Semantic("knobs.sem.reflect_snapshot_root")),
+    "REFLECT_LAYERS_ROOT": ("dir", "", _Semantic("knobs.sem.reflect_layers_root")),
     "REFLECT_SECRETS": ("file", "secrets.json", _Semantic("knobs.sem.reflect_secrets")),
     "REFLECT_REQUIRED_GATES": ("list", "", _Semantic("knobs.sem.reflect_required_gates")),
     "REFLECT_OFF_GATES": ("list", "", _Semantic("knobs.sem.reflect_off_gates")),

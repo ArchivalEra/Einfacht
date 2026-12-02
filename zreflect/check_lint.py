@@ -28,7 +28,7 @@ More concrete damage (see `retractions.json` R-004 / R-005):
 installed should not go red over this gate -- so when ruff is absent the gate
 says so explicitly (`OFF:`), and the execution surface lists it as its own
 disposition instead of passing it off as a success. But **if installed, it must
-pass**: in CI, after `pip install 'ruff==0.17.3'`, this gate really runs.
+pass**: in CI, after `pip install 'ruff==0.17.6'`, this gate really runs.
 
 ## Honesty boundaries
 

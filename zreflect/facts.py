@@ -254,11 +254,6 @@ def render_block(ledger):
     return "\n".join(lines)
 
 
-def body_of(block):
-    """Return slice between `BLOCK_BEGIN` and `BLOCK_END`."""
-    return block.split(BLOCK_BEGIN, 1)[1].split(BLOCK_END, 1)[0] if BLOCK_BEGIN in block else ""
-
-
 _KNOWN_AUTO = ("<!-- AUTO:FACTS -->", "<!-- AUTO:GATES -->", "<!-- AUTO:RULES -->")
 
 
@@ -381,11 +376,12 @@ def doc_block_problems(path_rel, text, blocks):
     for begin, end, expected in blocks:
         if begin not in text or end not in text:
             out.append(M("facts.markers_missing_check", path=path_rel, begin=begin, end=end))
-        else:
-            actual = text.partition(begin)[2].partition(end)[0].strip()
-            want = expected.partition(begin)[2].partition(end)[0].strip()
-            if actual != want:
-                out.append(M("facts.block_stale", path=path_rel, begin=begin))
+            continue
+        actual = text.partition(begin)[2].partition(end)[0].strip()
+        want = expected.partition(begin)[2].partition(end)[0].strip()
+        if actual != want:
+            out.append(M("facts.block_mismatch") if begin == BLOCK_BEGIN
+                       else M("facts.block_stale", path=path_rel, begin=begin))
     return out
 
 
@@ -590,11 +586,12 @@ def measure(argv):
     return 0
 
 
-def facts_with_principles(led):
-    """Return the combined entries and the keys supplied by active rules."""
+def facts_with_principles(led, include_principles=True):
+    """Return `(entries, rule_keys)` from ledger and active rules."""
     import doc  # noqa: PLC0415
+    entries = facts_of(led)
     rules = doc.facts_of_rules() if doc.accepts_principles() else {}
-    return {**facts_of(led), **rules}, set(rules)
+    return ({**entries, **rules} if include_principles else entries), set(rules)
 
 
 def get_value(led, key):

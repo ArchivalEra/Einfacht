@@ -1,0 +1,11 @@
+{
+  "description": "Require skills/einfacht/SKILL.md to be staged alongside zreflect/SUITE.sig",
+  "platforms": ["posix", "windows"],
+  "steps": [
+    {"argv": ["git", "init", "-q"]},
+    {"argv": ["git", "add", "zreflect/SUITE.sig"]},
+    {"argv": ["{python}", "reflect-local/check_skill_sync.py"], "rc": 1, "contains": ["skill_sync"]},
+    {"argv": ["git", "add", "skills/einfacht/SKILL.md"]},
+    {"argv": ["{python}", "reflect-local/check_skill_sync.py"]}
+  ]
+}

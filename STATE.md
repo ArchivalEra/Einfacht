@@ -9,11 +9,11 @@
 
 | key | value | measured at | replay cmd |
 |---|---|---|---|
-| `core_seal` | `4e7fd22958deb09a...` | 2026-12-01T22:03:59+0800 | `python3 zreflect/registry.py --verify-seal` |
-| `md_files` | **55** | 2026-12-01T22:03:58+0800 | `python3 zreflect/facts.py --count -files .md` |
-| `md_lines` | **2340** | 2026-12-01T22:03:58+0800 | `python3 zreflect/facts.py --count -md` |
-| `py_files` | **43** | 2026-12-01T22:03:58+0800 | `python3 zreflect/facts.py --count -files .py` |
-| `py_lines` | **15633** | 2026-12-01T22:03:58+0800 | `python3 zreflect/facts.py --count -lines .py` |
+| `core_seal` | `06fe8a33844155e2...` | 2026-12-02T09:29:04+0800 | `python3 zreflect/registry.py --verify-seal` |
+| `md_files` | **57** | 2026-12-02T09:29:03+0800 | `python3 zreflect/facts.py --count -files .md` |
+| `md_lines` | **2353** | 2026-12-02T09:29:04+0800 | `python3 zreflect/facts.py --count -md` |
+| `py_files` | **47** | 2026-12-02T09:29:03+0800 | `python3 zreflect/facts.py --count -files .py` |
+| `py_lines` | **15906** | 2026-12-02T09:29:03+0800 | `python3 zreflect/facts.py --count -lines .py` |
 
 5 facts.
 <!-- /AUTO:FACTS -->
@@ -24,11 +24,13 @@
 
 | Gate | Phase | What it guards | Knobs consumed | Why it may be off |
 |---|---|---|---|---|
+| `check_skill_sync.py`（Skill sync gate） | commit | every commit updating zreflect/SUITE.sig must also stage skills/einfacht/SKILL.md | -- | -- |
 | `check_ab.py`（A/B gate） | commit | A/B same-flags invariant (a difference outside the allow axis = confounding variable, A/B void) | `REFLECT_AB` | repos that run no A/B experiments do not need it: spec unset => explicitly not enabled |
 | `check_facts.py`（Facts gate） | commit | block agreement / bare numbers / bad citations | `REFLECT_DOC`, `REFLECT_DOCS`, `REFLECT_FACTS`, `REFLECT_NAKED_MIN`, `REFLECT_QUESTIONS` | -- |
 | `check_facts_replay.py`（Replay gate） | commit | ledger cmds re-run verbatim (bare-value contract: stdout must equal the value) | `REFLECT_FACTS`, `REFLECT_QUESTIONS`, `REFLECT_REPLAY`, `REFLECT_REPLAY_TIMEOUT` | closes only when REFLECT_REPLAY=off is explicitly set |
 | `check_i18n.py`（language coverage gate） | commit | zero-language core output via M(code) and optional language pack sync/coverage | `REFLECT_I18N_ROOT` | -- |
 | `check_invariants.py`（Invariants gate） | commit | declarative invariants: repo files must / must not contain a snippet (grep level) | `REFLECT_INVARIANTS` | repos that write no declarative invariants do not need it: spec unset => explicitly not enabled (pluggable) |
+| `check_layers.py`（Middle-layer gate） | commit | suite callers invoke target functions directly without pass-through or single-use wrapper middle layers | `REFLECT_LAYERS_ROOT` | -- |
 | `check_lint.py`（Static machine check） | commit | ruff's C901/F/E9/B, criteria in ruff.toml -- the 'all clear' must be re-established by every commit, not handwritten into the ledger from a single manual run (R-004) | `REFLECT_LINT_CONFIG` | ruff not installed on this machine (external tool, not a repo dependency) => explicitly not enabled; CI pip-installs it, and there the gate really runs |
 | `check_locks.py`（Locked-sources gate） | commit | locked-sources list (content fingerprints of URL + file + sha256) | `REFLECT_LOCKS` | repos that do not pin upstream bytes do not need it: spec unset => explicitly not enabled |
 | `check_pins.py`（pin gate） | commit | derived-tree pin consistency (stamp commit / dirty / version string cross-read) | `REFLECT_PINS` | repos without a derived tree do not need it: spec unset => explicitly not enabled |
@@ -43,5 +45,5 @@
 | `check_history.py`（History document） | start-of-work | the one carrier where prose is allowed: single file or fold directory must exist and stay off every scan surface | `REFLECT_HISTORY`, `REFLECT_HISTORY_MODE`, `REFLECT_DOCS`, `REFLECT_READMES`, `REFLECT_QUESTIONS`, `REFLECT_FACTS` | a repo that keeps no history document states so by pointing REFLECT_HISTORY at nothing; the exemption then has no subject |
 | `doctor.py`（start-of-work doctor） | start-of-work | process / port liveness (probes things that can die => runs_at=start-of-work, not in pre-commit) | `REFLECT_DOCTOR`, `REFLECT_DOCTOR_TIMEOUT` | this repo has no doctor.json spec: no process/port liveness is checked => state it is off |
 
-18 gates; 13 may be disabled.
+20 gates; 13 may be disabled.
 <!-- /AUTO:GATES -->

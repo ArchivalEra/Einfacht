@@ -1,0 +1,8 @@
+{
+  "description": "Detect pass-through or single-use wrapper middle layers in suite modules",
+  "platforms": ["posix", "windows"],
+  "steps": [
+    {"argv": ["{python}", "zreflect/check_layers.py"]},
+    {"argv": ["{python}", "zreflect/check_layers.py"], "env": {"REFLECT_LAYERS_ROOT": "app"}, "rc": 1, "contains": ["layers"]}
+  ]
+}

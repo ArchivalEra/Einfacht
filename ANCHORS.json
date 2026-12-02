@@ -3,8 +3,9 @@
   "knobs_sha256": "75fac3e56e35eba8e9a82c77fdbd2dd44194ab3bc0acb8afb05f1de8a18b1f3d",
   "local_scripts": {
     "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
+    "reflect-local/check_skill_sync.py": "a2c9fcc32792002961f7b490781179fb2eb34605dafb7775cd4091c9df36ca35",
     "reflect-local/hook.py": "0c0b7e7d8dd7eec0e493ce2823dfe262e67170009ef8f52d55530f44a949a87c",
-    "reflect-local/principles.json": "85716f475139889cdb7eabfb879bf1b127b43a15e6f31b3bcb65c816dc83a0a7"
+    "reflect-local/principles.json": "41612393ba91aa98c72e0ba80113b9f4953303b18ca029262cab7aba03be8281"
   },
   "lock_core": true,
   "off_gates": [
@@ -20,7 +21,7 @@
   },
   "principles": {
     "no_principles": false,
-    "principles_md_sha256": "9a299b3eef4a4ac5f54d141a83a6a90f05ab7f2c3b71d479a1b7861fe71f708f"
+    "principles_md_sha256": "0072061b35288751934b78622afecbd18aae03e475a927e698bc89cd8ffafc02"
   },
   "questions": {
     "questions/01-example.md": {
@@ -187,8 +188,8 @@
     },
     "questions/38-consolidate-trust-facts-and-impact.md": {
       "body_sha256": "7d3f1e79afb8cd3345eb27808ef5fad46c546767e27f704f43cf6126aa8c0aec",
-      "settling": "None -- 第一交付物是能区分重复实现与统一实现的自证。先在重构前看到红例，落地后将本字段换成实际可回放的自测命令。",
-      "sha256": "8c03442e42fdc611827c1265fad202a4631707be4bbe124e308ccab2527cbfbf",
+      "settling": "python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 zreflect/impact.py --selftest && python3 zreflect/harness.py --selftest -- rc=0 => Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests; rc!=0 => Q38 incomplete or regression",
+      "sha256": "e9cd8e6cd60b984f9eb94a8db3bca0a554f11666ada0eb0fe1767ec04ad593a8",
       "status": "ready-for-agent"
     },
     "questions/39-unify-doc-seal-authorization.md": {
@@ -218,14 +219,20 @@
     "questions/43-pqc-hybrid-crypto-agility.md": {
       "body_sha256": "3351a55087fae6f630b44117da7cd6aebeb0fb01d39a97322b238d125d36d2b9",
       "settling": "python3 -m ruff check . && python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => PQC hybrid signing & multi-algorithm verification pass lint and selftests; rc!=0 => Q43 incomplete or regression",
-      "sha256": "e25edacf19cfc5f17358fbc2151d41ffce0e6cf93e15c81e6ce5545244e63c04",
-      "status": "ready-for-agent"
+      "sha256": "c4bba4345cd05210c76a30c31ccfe252f1b5a0bde0e0842813ddfffdf0862e2a",
+      "status": "resolved"
     },
     "questions/44-forbid-history-md-in-folder-mode.md": {
       "body_sha256": "34420c5d53adccaaab1af7afdfa7cefc9d25d99fb2c98a2acf6dbac207a3ef1b",
       "settling": "python3 -m ruff check . && python3 zreflect/check_history.py --selftest && python3 zreflect/check_i18n.py --selftest -- rc=0 => folder mode forbids HISTORY.md and passes lint/i18n/history selftests; rc!=0 => Q44 incomplete or regression",
       "sha256": "3f91963260b4fcceaf13b1e676ad5de0eb25392613618d4765927d316872acaa",
       "status": "resolved"
+    },
+    "questions/45-no-middle-layers-gate.md": {
+      "body_sha256": "abb856b91b4862d045ef5c239355823ad1d1417d49760399625dfa21325bac96",
+      "settling": "python3 -m ruff check . && python3 zreflect/check_layers.py && python3 zreflect/check_layers.py --selftest && python3 zreflect/examples.py check_layers -- rc=0 => no_middle_layers gate, example, and suite scan pass; rc!=0 => Q45 incomplete or middle-layer regression",
+      "sha256": "e3753608ff81acbcf1b3c15e19b788c8aef6fde4fa2992fdc3aa9711dc78deb6",
+      "status": "ready-for-agent"
     }
   },
   "questions_dir": "questions",
@@ -233,5 +240,5 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 24,
-  "suite_tree_sha256": "4e7fd22958deb09a0b95b050513e7a7ed0b93811af8c076f78b1745ac1bc0cdf"
+  "suite_tree_sha256": "06fe8a33844155e21536ae4efa3fa42d931739fa2b037474b731337fc5809b3a"
 }

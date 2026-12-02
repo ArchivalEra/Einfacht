@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Deep mechanical affected-gate selector (declarative gate scopes + knobs, fail-closed on suite/git)."""
 
-import ast
 import fnmatch
 import os
 import subprocess
@@ -27,75 +26,6 @@ _GLOBAL_FALLBACK_PREFIXES = (
 
 def _norm(path):
     return str(path or "").replace("\\", "/").lstrip("./")
-
-
-def _local_module_names(zdir):
-    try:
-        names = os.listdir(zdir)
-    except OSError:
-        return set()
-    return {n[:-3] for n in names if n.endswith(".py") and n != "__init__.py"}
-
-
-def _import_dep(mod_name, local_mods):
-    parts = mod_name.split(".")
-    cand = parts[1] if parts[0] == "zreflect" and len(parts) > 1 else parts[0]
-    return cand if cand in local_mods else None
-
-
-def _node_import_names(node):
-    if isinstance(node, ast.Import):
-        return [a.name for a in node.names]
-    if isinstance(node, ast.ImportFrom) and node.module:
-        return [node.module]
-    return []
-
-
-def _imported_locals(path, local_mods):
-    try:
-        src = open(path, encoding="utf-8", errors="replace").read()
-        tree = ast.parse(src, filename=path)
-    except (OSError, SyntaxError):
-        return set()
-    deps = set()
-    for node in ast.walk(tree):
-        for name in _node_import_names(node):
-            dep = _import_dep(name, local_mods)
-            if dep:
-                deps.add(dep)
-    return deps
-
-
-def _direct_reverse_graph(d, local_mods):
-    direct_rev: dict[str, set[str]] = {"zreflect/%s.py" % m: set() for m in local_mods}
-    for m in local_mods:
-        rel = "zreflect/%s.py" % m
-        if m.startswith("measure_") and "facts" in local_mods:
-            direct_rev.setdefault(rel, set()).add("zreflect/facts.py")
-        for dep in _imported_locals(os.path.join(d, m + ".py"), local_mods):
-            dep_rel = "zreflect/%s.py" % dep
-            if dep_rel != rel:
-                direct_rev.setdefault(dep_rel, set()).add(rel)
-    return direct_rev
-
-
-def reverse_import_graph(zdir=None):
-    """Return `{module_rel: set_of_transitively_dependent_rels}` for `zreflect/*.py`."""
-    d = zdir if zdir is not None else gate.zdir()
-    local_mods = _local_module_names(d)
-    direct_rev = _direct_reverse_graph(d, local_mods)
-    closure: dict[str, set[str]] = {}
-    for src in direct_rev:
-        seen = {src}
-        stack = [src]
-        while stack:
-            cur = stack.pop()
-            for nxt in direct_rev.get(cur, ()):
-                if nxt not in seen:
-                    seen.add(nxt)
-                    stack.append(nxt)
-        closure[src] = seen
-    return closure
 
 
 def _split_list(val):
@@ -177,9 +107,8 @@ def _is_global_fallback(rel):
     return rel in _GLOBAL_FALLBACK_FILES or any(rel.startswith(p) for p in _GLOBAL_FALLBACK_PREFIXES)
 
 
-def affected_plan(changed_paths, phase_gates, zdir=None, knob_values=None):
+def affected_plan(changed_paths, phase_gates, knob_values=None):
     """Pure mechanical selector: return `{full_fallback, reason, selected, total, changed_count}`."""
-    _ = zdir
     gates_list = list(phase_gates or [])
     total = len(gates_list)
     if changed_paths is None:

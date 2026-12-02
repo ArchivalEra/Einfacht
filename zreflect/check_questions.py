@@ -334,10 +334,6 @@ def problems(files, exists=None, runner=None, verify_resolved=False):
     return out
 
 
-def _replay_depth():
-    return gate.trusted_replay_depth()
-
-
 def _resolved_targets_to_verify(_qdir, files, _all_resolved, depth=0):
     targets = {k for k, v in files.items() if status_of(v) == "resolved"}
     if depth <= 0:
@@ -367,7 +363,7 @@ def collect(d=None, root=None):
 
 
 def run(argv):
-    depth = _replay_depth()
+    depth = gate.trusted_replay_depth()
     if depth < 0 or depth >= 3:
         return fatal(M("replay.too_deep", depth=depth, limit=3))
     all_res = "--all-resolved" in argv

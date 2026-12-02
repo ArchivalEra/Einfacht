@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-**Settling:** None -- 第一交付物是能区分重复实现与统一实现的自证。先在重构前看到红例，落地后将本字段换成实际可回放的自测命令。
+**Settling:** python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 zreflect/impact.py --selftest && python3 zreflect/harness.py --selftest -- rc=0 => Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests; rc!=0 => Q38 incomplete or regression
 
 ## 实施范围
 

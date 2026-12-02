@@ -457,45 +457,19 @@ def _section(heading, runner):
     return 0 if ok else 1
 
 
-def _affected_modules(repo, changed, gs):
-    import impact  # noqa: PLC0415
-    import registry  # noqa: PLC0415
-    z = os.path.join(repo, "zreflect")
-    mods, _ = registry.selftest_modules(z)
-    gate_files = {g["file"] for g in gs}
-    rev = impact.reverse_import_graph(z)
-    hit = set()
-    for p in changed or ():
-        norm = str(p).replace("\\", "/").lstrip("./")
-        if norm in rev:
-            hit |= rev[norm]
-    return [m for m in mods if m not in gate_files and m in hit]
-
-
-def _main_affected(repo):
+def _run_affected_gates(repo):
     import impact  # noqa: PLC0415
     import registry  # noqa: PLC0415
     gs, _ = registry.gates(os.path.join(repo, "zreflect"))
-    changed = impact.git_changed_files(repo)
-    plan = impact.affected_plan(changed, gs)
+    plan = impact.affected_plan(impact.git_changed_files(repo), gs)
     print(str(M("registry.affected_plan", selected=len(plan["selected"]),
                 total=plan["total"], reason=plan["reason"])))
     if not plan["selected"]:
         print(str(M("registry.affected_none")))
-        return 0
+        return 0, False
     listing = [g["file"] for g in plan["selected"]]
     rc = _section("harness.heading", lambda: run_gates(repo, listing=listing))
-    if not plan["full_fallback"]:
-        for m in _affected_modules(repo, changed, gs):
-            ok, mod_lines = _run_one_module(repo, m)
-            for ln in mod_lines:
-                print(ln)
-            rc = rc or (0 if ok else 1)
-        return rc
-    rc = rc or _section("harness.plugins_heading", lambda: run_plugins(repo))
-    rc = rc or _section("harness.modules_heading", lambda: run_modules(repo))
-    rc = rc or _section("harness.configurable_heading", lambda: run_configurable(repo))
-    return rc or _section("harness.zero_lang_heading", lambda: run_zero_language(repo))
+    return rc, bool(plan["full_fallback"])
 
 
 def main(argv):
@@ -503,17 +477,16 @@ def main(argv):
     if "--selftest" in argv:
         return _selftest()
     if "--affected" in argv:
-        return _main_affected(repo)
-    rc = _section("harness.heading", lambda: run_gates(repo))
-    rc = rc or _section("harness.plugins_heading",
-                        lambda: run_plugins(repo))
-    rc = rc or _section("harness.modules_heading",
-                        lambda: run_modules(repo))
-    rc = rc or _section("harness.configurable_heading",
-                        lambda: run_configurable(repo))
+        rc, full = _run_affected_gates(repo)
+        if not full:
+            return rc
+    else:
+        rc = _section("harness.heading", lambda: run_gates(repo))
+    rc = rc or _section("harness.plugins_heading", lambda: run_plugins(repo))
+    rc = rc or _section("harness.modules_heading", lambda: run_modules(repo))
+    rc = rc or _section("harness.configurable_heading", lambda: run_configurable(repo))
     # Last section: **end-to-end zero language** (must be zero Chinese with no pack installed).
-    return rc or _section("harness.zero_lang_heading",
-                          lambda: run_zero_language(repo))
+    return rc or _section("harness.zero_lang_heading", lambda: run_zero_language(repo))
 
 
 # -- selftest -----------------------------------------------------------------
@@ -564,7 +537,42 @@ def _cases():
          lambda: not _fixture({}, listing=[])[0]),
         # The summary-line criterion itself has teeth (criterion lives in machine.is_summary)
         ("★ harness.summary_shape_can_red", lambda: _summary_shape_ok()),
+        ("★ harness.affected_uses_impact_plan", lambda: _affected_plan_wired_ok()),
     ]
+
+
+def _affected_plan_wired_ok():
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    from unittest.mock import patch  # noqa: PLC0415
+
+    import impact  # noqa: PLC0415
+    import registry  # noqa: PLC0415
+
+    g_list = [{"file": "zreflect/check_lint.py", "knobs": (), "scopes": ("*.py",)}]
+    ok_tuple: tuple[bool, int, int, list[str]] = (True, 1, 0, [])
+    mod = sys.modules[__name__]
+    with (patch.object(registry, "gates", return_value=(g_list, [])),
+          patch.object(impact, "git_changed_files", return_value=["app.py"]),
+          patch.object(mod, "run_gates", return_value=ok_tuple) as rg,
+          patch.object(mod, "run_modules", return_value=ok_tuple) as rm,
+          contextlib.redirect_stdout(io.StringIO())):
+        rc_sel = main(["--affected"])
+    sel_ok = (rc_sel == 0 and rg.call_count == 1
+              and rg.call_args.kwargs.get("listing") == ["zreflect/check_lint.py"]
+              and rm.call_count == 0)
+    with (patch.object(registry, "gates", return_value=(g_list, [])),
+          patch.object(impact, "git_changed_files", return_value=["zreflect/gate.py"]),
+          patch.object(mod, "run_gates", return_value=ok_tuple) as rg2,
+          patch.object(mod, "run_plugins", return_value=ok_tuple) as rp2,
+          patch.object(mod, "run_modules", return_value=ok_tuple) as rm2,
+          patch.object(mod, "run_configurable", return_value=ok_tuple) as rc2,
+          patch.object(mod, "run_zero_language", return_value=ok_tuple) as rz2,
+          contextlib.redirect_stdout(io.StringIO())):
+        rc_fb = main(["--affected"])
+    fb_ok = (rc_fb == 0 and rg2.call_count == 1 and rp2.call_count == 1
+             and rm2.call_count == 1 and rc2.call_count == 1 and rz2.call_count == 1)
+    return sel_ok and fb_ok
 
 
 def _summary_shape_ok():
