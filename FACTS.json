@@ -1,36 +1,36 @@
 {
  "schema": 1,
- "generated": "2026-12-02T12:38:05+0800",
+ "generated": "2026-12-02T13:06:36+0800",
  "_why": "facts.ledger_why",
  "facts": {
   "py_files": {
    "value": 47,
    "cmd": "python3 zreflect/facts.py --count -files .py",
    "source": "repo",
-   "measured_at": "2026-12-02T12:38:05+0800",
+   "measured_at": "2026-12-02T13:06:36+0800",
    "first_seen": "2026-12-02",
    "note": "facts.note.example_fact"
   },
   "md_files": {
-   "value": 71,
+   "value": 81,
    "cmd": "python3 zreflect/facts.py --count -files .md",
    "source": "repo",
-   "measured_at": "2026-12-02T12:38:05+0800",
+   "measured_at": "2026-12-02T13:06:36+0800",
    "first_seen": "2026-12-02"
   },
   "py_lines": {
    "value": 16847,
    "cmd": "python3 zreflect/facts.py --count -lines .py",
    "source": "repo",
-   "measured_at": "2026-12-02T12:38:05+0800",
+   "measured_at": "2026-12-02T13:06:36+0800",
    "first_seen": "2026-12-02",
    "note": "facts.note.bare_number_demo"
   },
   "md_lines": {
-   "value": 2465,
+   "value": 2555,
    "cmd": "python3 zreflect/facts.py --count -md",
    "source": "repo",
-   "measured_at": "2026-12-02T12:38:05+0800",
+   "measured_at": "2026-12-02T13:06:36+0800",
    "first_seen": "2026-12-02",
    "note": "facts.note.excludes_machine_block"
   },
@@ -38,7 +38,7 @@
    "value": "fdf818e2ace6b0d1e563f374990ab774ea931bdc6f2f3def21ce711335b4fc2c",
    "cmd": "python3 zreflect/registry.py --verify-seal",
    "source": "seal",
-   "measured_at": "2026-12-02T12:38:05+0800",
+   "measured_at": "2026-12-02T13:06:36+0800",
    "first_seen": "2026-12-02",
    "note": "facts.note.core_seal"
   }

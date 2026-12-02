@@ -317,6 +317,66 @@
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if any('three_distro' in name for name, _ in trust._cases()) else 1)\" -- rc=0 => E2E three-distro (19 -> 2 -> 3 -> 19) switch selftest is registered and passes; rc!=0 => three-distro switch selftest missing",
       "sha256": "79299cc292878c06477a606ebce7692a68b8bed0b7faee5769fc9bad94509dc5",
       "status": "resolved"
+    },
+    "questions/60-v2-upstream-static-contract.md": {
+      "body_sha256": "5b033b3b89247df9c64bddf43d735400458f015fe1561654dbdafe1fa44267cf",
+      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust_core; sys.exit(0 if callable(getattr(trust_core, 'upstream_static_contract', None)) and hasattr(trust_core, 'DEFAULT_UPSTREAM_WORKFLOW') and hasattr(trust_core, 'DEFAULT_UPSTREAM_REF') and getattr(trust_core, 'ATTEST_BUNDLE_NAME', None) == 'SUITE.sig.jsonl' else 1)\" -- rc=0 => v2 static contract model and default constants exist in trust_core; rc!=0 => v2 static contract model not yet defined",
+      "sha256": "94b69ee9345ab1d5b176f1261486231c68f4b45abc882f5ce3bd030d49dbcd4a",
+      "status": "ready-for-agent"
+    },
+    "questions/61-v2-lock-workflow-and-ref-anchors.md": {
+      "body_sha256": "2e329d7551a74f252ffaac30fdcd3a2609268cf5af8c632158161ff772ad5404",
+      "settling": "python3 -c \"import inspect,sys; sys.path.insert(0,'zreflect'); import trust_core; fn=getattr(trust_core,'suite_switch_digest',None); sig=inspect.signature(fn) if fn else None; sys.exit(0 if sig and 'upstream_workflow' in sig.parameters and 'upstream_ref' in sig.parameters else 1)\" -- rc=0 => suite_switch_digest and anchor locks cover upstream_workflow and upstream_ref; rc!=0 => static contract fields not yet bound in switch digest",
+      "sha256": "53dc0719f1c5a60834646f504f6400455ee4016c297171597f893b99613b64c3",
+      "status": "ready-for-agent"
+    },
+    "questions/62-v2-gh-attestation-verifier.md": {
+      "body_sha256": "70354a7d80fb61d48f86e86bbaba4d1cca6c9cf62b6e24c3a9530f7cd162d6a3",
+      "settling": "python3 -c \"import inspect,sys; sys.path.insert(0,'zreflect'); import trust,trust_core; fn=getattr(trust,'verify_gh_attestation',None); core=getattr(trust_core,'verify_suite_attestation',None); sys.exit(0 if callable(core) and callable(fn) and {'repo','workflow','source_ref','bundle_path'}.issubset(inspect.signature(fn).parameters) else 1)\" -- rc=0 => verify_suite_attestation and verify_gh_attestation adapter exist with full contract parameters; rc!=0 => v2 gh attestation verifier missing",
+      "sha256": "a33d9a07fb3c26b965e2ee7618a4dee79f93969587423c1c21c963bdeebe2757",
+      "status": "ready-for-agent"
+    },
+    "questions/63-github-actions-oidc-attest-workflow.md": {
+      "body_sha256": "df0bf2cdfbf9faf9b12534208e747e3302898f60960ed9408a913e0df2eb1b74",
+      "settling": "python3 -c \"import pathlib,sys; p=pathlib.Path('.github/workflows/attest-suite.yml'); t=p.read_text(encoding='utf-8') if p.is_file() else ''; sys.exit(0 if p.is_file() and 'attest-build-provenance' in t and 'id-token: write' in t and 'attestations: write' in t and 'pull_request' not in t else 1)\" -- rc=0 => attest-suite.yml exists with OIDC provenance permissions and no pull_request trigger; rc!=0 => OIDC attestation workflow missing or unsafe",
+      "sha256": "4ff2008bb77138192f08f8c8a92a189f6af1844fdd449281483db47b09119ba9",
+      "status": "ready-for-agent"
+    },
+    "questions/64-upgrade-and-switch-use-v2-attestation.md": {
+      "body_sha256": "ad0b4f8a08455834ea4154e326a3866266d8b88c87aefba7a3b9671fbc06a45f",
+      "settling": "python3 -c \"import pathlib,sys; t=pathlib.Path('zreflect/trust.py').read_text(encoding='utf-8'); sys.exit(0 if 'SUITE.sig.jsonl' in t and 'verify_suite_attestation' in t and 'verify_gh_attestation' in t else 1)\" -- rc=0 => upgrade, suite switch, and verification flows in trust.py use v2 SUITE.sig.jsonl attestation; rc!=0 => trust.py not yet switched to v2 attestation",
+      "sha256": "b2aaea7469f3fe23664235409efee56a266a9925ac72a4f0b40405e44be84272",
+      "status": "ready-for-agent"
+    },
+    "questions/65-retire-v1-upstream-key-and-release-cli.md": {
+      "body_sha256": "ff00151f98a77d1a24b5f92277677af29778ee6dd50df16bcf3eae5ef622ec6d",
+      "settling": "python3 -c \"import pathlib,sys; sys.path.insert(0,'zreflect'); import trust,trust_core; tc=pathlib.Path('zreflect/trust_core.py').read_text(encoding='utf-8'); tr=pathlib.Path('zreflect/trust.py').read_text(encoding='utf-8'); ok=(not hasattr(trust_core,'verify_suite_sig') and not hasattr(trust,'_cmd_release') and 'upstream_release_pub' not in tc and 'upstream_release_pub' not in tr and not pathlib.Path('zreflect/SUITE.sig').exists()); sys.exit(0 if ok else 1)\" -- rc=0 => all v1 upstream_release_pub, verify_suite_sig, --release, and SUITE.sig artifacts are retired; rc!=0 => v1 upstream release code still exists",
+      "sha256": "74dbef3e74aaca99900c09d09294f5a9cafb30f6b3b78329ef50f9cb45392acf",
+      "status": "ready-for-agent"
+    },
+    "questions/66-approver-drop-suite-release-v1.md": {
+      "body_sha256": "c9c5f5557a778dea01121ce1492e703eddcc2a1ee55063fbdfd52d245aa5d212",
+      "settling": "python3 -c \"import pathlib,sys; s=pathlib.Path('/mnt/hdd/t3code-projects/Einfacht-approve-individual/approver/store.py').read_text(encoding='utf-8'); sys.exit(0 if 'suite.switch' in s and 'key.rotate' in s and 'suite.release' not in s else 1)\" -- rc=0 => approver store drops retired suite.release while retaining key.rotate and suite.switch guards; rc!=0 => v1 suite.release still active in approver store",
+      "sha256": "4e5aba5b68ecc9a0680be048d77ac0a5cdf7048a1f34ed0188aa2f23800accc2",
+      "status": "ready-for-agent"
+    },
+    "questions/67-v2-e2e-oidc-upgrade-and-switch-selftest.md": {
+      "body_sha256": "4a127a13d5ca5f6c10787fb80e93a620f3734c7a43ecec9cd76d846709c77acf",
+      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import examples,trust; ok=any('oidc' in n or 'attest' in n for n,_ in trust._cases()) and trust.selftest()==0 and examples.main(['trust'])==0; sys.exit(0 if ok else 1)\" -- rc=0 => v2 OIDC attestation selftests and trust example pass cleanly; rc!=0 => v2 OIDC selftest or example missing or failing",
+      "sha256": "f5c70dc7e502c9f368f757543f7a8bdf046bfecffb1d39ac872e6f65cbe1689b",
+      "status": "ready-for-agent"
+    },
+    "questions/68-v2-i18n-trilingual-docs-and-skill-sync.md": {
+      "body_sha256": "978b12fe9ca39e132cc8768a18314b7f72b1ed033ef35bdf5bc70cd5eb6c9bca",
+      "settling": "python3 -c \"import pathlib,re,sys; files=['README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md']; txt='\\n'.join(pathlib.Path(f).read_text(encoding='utf-8') for f in files); bad=re.search(r'upstream_release_pub|--release|SUITE\\.sig(?!\\.jsonl)', txt); sys.exit(0 if 'gh attestation' in txt and 'upstream_workflow' in txt and not bad else 1)\" -- rc=0 => trilingual READMEs and SKILL.md document v2 OIDC contract cleanly; rc!=0 => docs still mention retired v1 release flow or lack v2 OIDC docs",
+      "sha256": "a5fab18f2bcd75602f6bb0b4d2f6560bc74de533947ed12c5ab65aa44c5a054a",
+      "status": "ready-for-agent"
+    },
+    "questions/69-ci-and-gates-v2-final-audit.md": {
+      "body_sha256": "bf41859d7022af860f803f084fe36d686c4d32b06e377dbc6195a05899ae6945",
+      "settling": "python3 -c \"import pathlib,sys; q51=pathlib.Path('questions/51-reissue-suite-sig-for-v1.md').read_text(encoding='utf-8').lower(); att=pathlib.Path('.github/workflows/attest-suite.yml').is_file(); legacy=pathlib.Path('zreflect/SUITE.sig').exists(); sys.exit(0 if att and not legacy and 'resolved' in q51 else 1)\" -- rc=0 => v2 workflow exists, legacy SUITE.sig retired, and Q51 closed cleanly; rc!=0 => v2 finalization incomplete",
+      "sha256": "0dfd16f996d822e9701d82570c2c1cfc5aa13b337d92a0f9c165796967a447f3",
+      "status": "ready-for-agent"
     }
   },
   "questions_dir": "questions",
