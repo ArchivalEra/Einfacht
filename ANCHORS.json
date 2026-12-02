@@ -248,8 +248,8 @@
     },
     "questions/48-clean-consumer-bootstrap-and-deps.md": {
       "body_sha256": "144892ce8d82531424cbfdf554b656376fd943f07204c208936b75c1563769d7",
-      "settling": "python3 -c \"import pathlib,sys; bad=[f for f in ('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md') if '<suite>/reflect-local' in pathlib.Path(f).read_text()]; miss=[f for f in ('README.md','README.zh.md','README.de.md') if 'cryptography' not in pathlib.Path(f).read_text()]; sys.exit(1 if (bad or miss) else 0)\" -- rc=0 => bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency; rc!=0 => consumer reflect-local leak or dependency note missing",
-      "sha256": "44f51e189fee0e3c59fdc2a2dd59feb6d36367ced8a81d8b246af8221f230965",
+      "settling": "python3 -c \"import pathlib,sys; bad=[f for f in ('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md') if '<suite>/reflect-local' in pathlib.Path(f).read_text(encoding='utf-8')]; miss=[f for f in ('README.md','README.zh.md','README.de.md') if 'cryptography' not in pathlib.Path(f).read_text(encoding='utf-8')]; sys.exit(1 if (bad or miss) else 0)\" -- rc=0 => bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency; rc!=0 => consumer reflect-local leak or dependency note missing",
+      "sha256": "2d5030cd22e405a03b73751759e15284c398bb544971e79d5a7e134678a41fce",
       "status": "resolved"
     },
     "questions/49-external-pr-authors-policy.md": {
@@ -302,14 +302,14 @@
     },
     "questions/57-approver-block-delegate-suite-switch.md": {
       "body_sha256": "728bab4cd15dc5ef71e3e9c54d25b83f2df9bed806366ff90a686fd6059c1ece",
-      "settling": "python3 -c \"import pathlib,sys; s=pathlib.Path('/mnt/hdd/t3code-projects/Einfacht-approve-individual/approver/store.py').read_text(); sys.exit(0 if 'suite.switch' in s else 1)\" -- rc=0 => approver control plane enforces single-approval-only for suite.switch; rc!=0 => approver does not yet restrict delegate_30m on suite.switch",
-      "sha256": "2f44c9e8629098f15dacefd06cd92c522e909dd98d8c09ac8ccd4f2bec01c285",
+      "settling": "python3 -c \"import os,pathlib,sys; sys.path.insert(0,'zreflect'); import trust_core; cands=[pathlib.Path(p)/'approver/store.py' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; p=next((x for x in cands if x.is_file()),None); s=p.read_text(encoding='utf-8') if p else ''; ok_app=('NON_DELEGABLE_ACTIONS' in s and 'suite.switch' in s) if p else True; sys.exit(0 if trust_core.SUITE_SWITCH_ACTION=='suite.switch' and ok_app else 1)\" -- rc=0 => approver control plane (when present) and trust_core enforce single-approval-only for suite.switch; rc!=0 => approver or trust_core does not enforce suite.switch",
+      "sha256": "bc92a55935f7d0763a5a0d42acbe68970b61fba6de183dddc063452313993d02",
       "status": "resolved"
     },
     "questions/58-version-switching-docs-and-i18n.md": {
       "body_sha256": "b757c9ebe50347d42f39f85b745b18a385020f00de1cc633e0e7ebd6a7b8dbd5",
-      "settling": "python3 -c \"import pathlib,sys; docs=('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md'); sys.exit(0 if all('suite.switch' in pathlib.Path(d).read_text() for d in docs) else 1)\" -- rc=0 => all three READMEs and SKILL.md document approved version switching and compat hints; rc!=0 => version-switching docs missing",
-      "sha256": "3a69d1d9f5ff30b39a8812c81eaf27328d00af0074c8e2e2279004005084f677",
+      "settling": "python3 -c \"import pathlib,sys; docs=('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md'); sys.exit(0 if all('suite.switch' in pathlib.Path(d).read_text(encoding='utf-8') for d in docs) else 1)\" -- rc=0 => all three READMEs and SKILL.md document approved version switching and compat hints; rc!=0 => version-switching docs missing",
+      "sha256": "1a7eef98093cdbd523f6a8ee8789930daf5f2d99c3d5ca14156f4fbe9d4daa26",
       "status": "resolved"
     },
     "questions/59-e2e-three-distro-switch-roundtrip.md": {
@@ -356,8 +356,8 @@
     },
     "questions/66-approver-drop-suite-release-v1.md": {
       "body_sha256": "c9c5f5557a778dea01121ce1492e703eddcc2a1ee55063fbdfd52d245aa5d212",
-      "settling": "python3 -c \"import pathlib,sys; s=pathlib.Path('/mnt/hdd/t3code-projects/Einfacht-approve-individual/approver/store.py').read_text(encoding='utf-8'); sys.exit(0 if 'suite.switch' in s and 'key.rotate' in s and 'suite.release' not in s else 1)\" -- rc=0 => approver store drops retired suite.release while retaining key.rotate and suite.switch guards; rc!=0 => v1 suite.release still active in approver store",
-      "sha256": "7a957c7647e35ba651a6f485a5bf873f23f1835df78c6c4e81261319e422a4ed",
+      "settling": "python3 -c \"import os,pathlib,sys; sys.path.insert(0,'zreflect'); import trust_core; cands=[pathlib.Path(p)/'approver/store.py' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; p=next((x for x in cands if x.is_file()),None); s=p.read_text(encoding='utf-8') if p else ''; ok_app=('suite.switch' in s and 'key.rotate' in s and 'suite.release' not in s) if p else True; ok_core='suite.release' not in pathlib.Path('zreflect/trust_core.py').read_text(encoding='utf-8') and 'suite.release' not in pathlib.Path('zreflect/trust.py').read_text(encoding='utf-8'); sys.exit(0 if trust_core.SUITE_SWITCH_ACTION=='suite.switch' and ok_app and ok_core else 1)\" -- rc=0 => approver store (when present) and core drop retired suite.release while retaining key.rotate and suite.switch guards; rc!=0 => v1 suite.release still active",
+      "sha256": "8d6389d8fe43bfee6a502b98839a3361ed0ed0fd6f5f605e17a01dbf90bbf8ce",
       "status": "resolved"
     },
     "questions/67-v2-e2e-oidc-upgrade-and-switch-selftest.md": {

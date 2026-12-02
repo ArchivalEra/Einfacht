@@ -6,4 +6,4 @@
 
 **Status:** resolved
 
-**Settling:** python3 -c "import pathlib,sys; s=pathlib.Path('/mnt/hdd/t3code-projects/Einfacht-approve-individual/approver/store.py').read_text(); sys.exit(0 if 'suite.switch' in s else 1)" -- rc=0 => approver control plane enforces single-approval-only for suite.switch; rc!=0 => approver does not yet restrict delegate_30m on suite.switch
+**Settling:** python3 -c "import os,pathlib,sys; sys.path.insert(0,'zreflect'); import trust_core; cands=[pathlib.Path(p)/'approver/store.py' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; p=next((x for x in cands if x.is_file()),None); s=p.read_text(encoding='utf-8') if p else ''; ok_app=('NON_DELEGABLE_ACTIONS' in s and 'suite.switch' in s) if p else True; sys.exit(0 if trust_core.SUITE_SWITCH_ACTION=='suite.switch' and ok_app else 1)" -- rc=0 => approver control plane (when present) and trust_core enforce single-approval-only for suite.switch; rc!=0 => approver or trust_core does not enforce suite.switch

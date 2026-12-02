@@ -6,4 +6,4 @@
 
 **Status:** resolved
 
-**Settling:** python3 -c "import pathlib,sys; docs=('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md'); sys.exit(0 if all('suite.switch' in pathlib.Path(d).read_text() for d in docs) else 1)" -- rc=0 => all three READMEs and SKILL.md document approved version switching and compat hints; rc!=0 => version-switching docs missing
+**Settling:** python3 -c "import pathlib,sys; docs=('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md'); sys.exit(0 if all('suite.switch' in pathlib.Path(d).read_text(encoding='utf-8') for d in docs) else 1)" -- rc=0 => all three READMEs and SKILL.md document approved version switching and compat hints; rc!=0 => version-switching docs missing
