@@ -100,14 +100,14 @@
    "file_sha256": "8e70d5dcda4ca4109e31a180a045296314c3b0859997b31d665c4c45295c125e"
   },
   "zreflect/trust.py": {
-   "file_sha256": "4f515cc3e21e50154430b7a6be48aa4de1aed7f7f8e4f5cce5dcc56f221928ac"
+   "file_sha256": "f573aa32ae15255f9ae6269a54d17cbb672e99bab731aee3d36619458ae13806"
   },
   "zreflect/trust_core.py": {
    "file_sha256": "c51c2d8fdddac435040480d72f1ae3406754ee453d963ed1dbceff8b33dc682d"
   }
  },
  "schema": 2,
- "suite_seq": 25,
- "tree_sha256": "aaec579db17e32bf01c08fe27865f2d9cd7ceac9651ba0a853108c08308863a9",
+ "suite_seq": 26,
+ "tree_sha256": "ef5beaf2a35bbbeea7afd4d2895a7e655077189662c3edeccbebed40ab687012",
  "upstream_repo": "ArchivalEra/Einfacht"
 }

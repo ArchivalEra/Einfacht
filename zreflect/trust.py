@@ -1145,7 +1145,7 @@ def _check_integrity(anchors, root, rec, *, baseline=None, verify_attest_fn=None
         default_upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO)
 
 
-def _run_anchor_gate(root, receipt, auto_sync, eval_fn):
+def _run_anchor_gate(root, receipt, auto_sync, eval_fn, *, verify_attest_fn=None):
     base = root or gate.GATE_REPO
     anchors, anc_err = _require_anchors_or_head(base)
     if anc_err or anchors is None:
@@ -1156,13 +1156,13 @@ def _run_anchor_gate(root, receipt, auto_sync, eval_fn):
         anchors.get("revoked_ids") or [],
     )
     rec = receipt if receipt is not None else load_receipt(root=base)
-    int_probs = _check_integrity(anchors, base, rec)
+    int_probs = _check_integrity(anchors, base, rec, verify_attest_fn=verify_attest_fn)
     if any(getattr(p, "code", "") in ("approval.anchors_broken", "trust.suite_downgrade") for p in int_probs):
         return int_probs
     out = int_probs + eval_fn(base, anchors, rec, ctx)
     if auto_sync and receipt is None and out and _auto_sync_for_probs(base, anchors, out):
         rec2 = load_receipt(root=base)
-        out = _check_integrity(anchors, base, rec2) + eval_fn(base, anchors, rec2, ctx)
+        out = _check_integrity(anchors, base, rec2, verify_attest_fn=verify_attest_fn) + eval_fn(base, anchors, rec2, ctx)
     return out
 
 
@@ -1219,7 +1219,7 @@ def check_principles_repo(root=None, receipt=None, *, auto_sync=False, verify_at
                 pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_signature)
         return probs
 
-    return _run_anchor_gate(root, receipt, auto_sync, _eval)
+    return _run_anchor_gate(root, receipt, auto_sync, _eval, verify_attest_fn=verify_attest_fn)
 
 
 def check_off_gates_anchor(off_list, root=None, receipt=None, now=None, *, auto_sync=False):
@@ -2278,12 +2278,13 @@ def _selftest_happy_upgrade():
         })
         live_stub = _live_oidc_stub({tree: seal_path(src_z)})
         old_repo = gate.GATE_REPO
-        try:
-            gate.GATE_REPO = dst
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=live_stub) != 0 or cmd_upgrade(["--upgrade", dst]) == 0:
-                return False
-        finally:
-            gate.GATE_REPO = old_repo
+        with _MockGhPath(rt):
+            try:
+                gate.GATE_REPO = dst
+                if cmd_upgrade(["--upgrade", src], verify_attest_fn=live_stub) != 0 or cmd_upgrade(["--upgrade", dst]) == 0:
+                    return False
+            finally:
+                gate.GATE_REPO = old_repo
         upg_anc = load_anchors(dst)
         facts_d = _load_json_dict(os.path.join(dst, "FACTS.json")) or {}
         return bool(upg_anc and upg_anc["schema"] == 2 and "doc_py_sha256" not in upg_anc["principles"]
@@ -2583,12 +2584,13 @@ def _selftest_hybrid_suite_upgrade(rt, pub_pem, pq_pub_pem):
                         "off_gates": [], "principles": {"no_principles": True, "principles_md_sha256": ""},
                         "questions": {}})
     old_repo = gate.GATE_REPO
-    try:
-        gate.GATE_REPO = dst
-        if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
-            return False
-    finally:
-        gate.GATE_REPO = old_repo
+    with _MockGhPath(rt):
+        try:
+            gate.GATE_REPO = dst
+            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
+                return False
+        finally:
+            gate.GATE_REPO = old_repo
     upg = load_anchors(dst) or {}
     return upg.get("pq_pub") == pq_pub_pem and upg.get("upstream_workflow") == trust_core.DEFAULT_UPSTREAM_WORKFLOW
 
@@ -2662,12 +2664,13 @@ def _selftest_split_local_and_upstream_anchors():
             "off_gates": [], "principles": {"no_principles": True, "principles_md_sha256": ""}, "questions": {},
         })
         old_repo = gate.GATE_REPO
-        try:
-            gate.GATE_REPO = dst
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
-                return False
-        finally:
-            gate.GATE_REPO = old_repo
+        with _MockGhPath(rt):
+            try:
+                gate.GATE_REPO = dst
+                if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
+                    return False
+            finally:
+                gate.GATE_REPO = old_repo
         upg = load_anchors(dst) or {}
         return (upg.get("approver_pub") == local_pub and upg.get("upstream_repo") == "fork/einfacht"
                 and upg.get("upstream_workflow") == "fork/einfacht/.github/workflows/attest-suite.yml")
@@ -2821,27 +2824,28 @@ def _selftest_suite_switch_and_downgrade():
         subprocess.run(["git", "-C", dst, "add", ANCHORS_FILE, _KNOBS_JSON], check=True, env=genv)
         subprocess.run(["git", "-C", dst, "commit", "-qm", "init19"], check=True, env=genv)
         old_repo = gate.GATE_REPO
-        try:
-            gate.GATE_REPO = dst
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 2:
-                return False
-            sw_pay = {
-                "id": "rec-sw-down", "repo": _TEST_CONSUMER, "action": trust_core.SUITE_SWITCH_ACTION,
-                "target_path": _SEAL_REL,
-                "prev_sha256": trust_core.suite_switch_digest(trust_core.TRUSTED_UPSTREAM_REPO, 19, "t19"),
-                "target_sha256": trust_core.suite_switch_digest(trust_core.TRUSTED_UPSTREAM_REPO, 2, tree),
-                "expires_at": _EXP_FUTURE,
-            }
-            sw_rec = {**sw_pay, "sig": base64.b64encode(loc_priv.sign(trust_core.canonical_json(sw_pay))).decode("ascii")}
-            _write_json_atomic(_default_receipt_path(dst), {"receipts": [sw_rec]})
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
-                return False
-        finally:
-            gate.GATE_REPO = old_repo
-        anc2 = load_anchors(dst) or {}
-        if anc2.get("suite_seq") != 2 or anc2.get("suite_tree_sha256") != tree:
-            return False
-        return check_knobs_anchor(root=dst) == []
+        with _MockGhPath(rt):
+            try:
+                gate.GATE_REPO = dst
+                if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 2:
+                    return False
+                sw_pay = {
+                    "id": "rec-sw-down", "repo": _TEST_CONSUMER, "action": trust_core.SUITE_SWITCH_ACTION,
+                    "target_path": _SEAL_REL,
+                    "prev_sha256": trust_core.suite_switch_digest(trust_core.TRUSTED_UPSTREAM_REPO, 19, "t19"),
+                    "target_sha256": trust_core.suite_switch_digest(trust_core.TRUSTED_UPSTREAM_REPO, 2, tree),
+                    "expires_at": _EXP_FUTURE,
+                }
+                sw_rec = {**sw_pay, "sig": base64.b64encode(loc_priv.sign(trust_core.canonical_json(sw_pay))).decode("ascii")}
+                _write_json_atomic(_default_receipt_path(dst), {"receipts": [sw_rec]})
+                if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
+                    return False
+                anc2 = load_anchors(dst) or {}
+                if anc2.get("suite_seq") != 2 or anc2.get("suite_tree_sha256") != tree:
+                    return False
+                return check_knobs_anchor(root=dst) == []
+            finally:
+                gate.GATE_REPO = old_repo
 
 
 def _selftest_stateless_compat_report():
