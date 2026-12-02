@@ -1,142 +1,124 @@
-# Einfacht
+# <img src="icon.svg" width="28" height="28" alt=""> Einfacht
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
 [![ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![checked by mypy](https://img.shields.io/badge/checked_by-mypy-2A6DB2)](https://mypy-lang.org/)
-![python](https://img.shields.io/badge/python-3.13+-3776AB)
+![python](https://img.shields.io/badge/python-3.11+-3776AB)
 ![license](https://img.shields.io/github/license/ArchivalEra/Einfacht)
 
-Every "this is how things are" must be re-runnable. Einfacht is the apparatus
-that makes that true for a repo an agent works in: five carriers hold what the
-next session must not have to guess, and a gate reports any claim that drifted
-away from the thing that proves it.
+**MPL-2.0 (no viral copyleft):** File-level weak copyleft applies only to modified files inside `zreflect/` that you redistribute. Your project code and custom `reflect-local/` hooks, measures, and gates stay proprietary even when SHA256-anchored in `ANCHORS.json`.
 
-**Languages:** **English** (this file, default) · [简体中文](README.zh.md) · [Deutsch](README.de.md)
+**Languages:** **English** (`README.md`, default) · [简体中文](README.zh.md) · [Deutsch](README.de.md)
 
-## What it holds
+## What it stops
 
-An agent's context dies with the session. The next one starts cold, and what
-survives is whatever was written down. Einfacht makes that written-down part
-**checkable**, and fixes where each kind of statement may live:
+A coding agent with write access to a repository can pass checks by rewriting tests, hand-typing unmeasured numbers into docs, weakening a gate command, or editing local git hooks. Markdown rules (`AGENTS.md`) and unsealed lint scripts cannot stop an agent that edits the checker alongside the code.
 
-| Carrier | Holds | What proves it |
+Einfacht binds measured claims and verification code to cryptographic checks and runnable proofs:
+- **Sealed core & hooks**: `zreflect/` (`zreflect/SEAL.json`) plus `reflect-local/*.py` (`ANCHORS.json`) reject tampering locally and require an out-of-band **Ed25519** (or hybrid **Ed25519 + ML-DSA-65**) approval receipt.
+- **Re-executed rules & metrics**: `STATE.md` and `PRINCIPLES.md` are machine-rendered; every metric command in `FACTS.json` and every rule command in `PRINCIPLES.md` re-runs on commit (`check_facts`, `check_facts_replay`), rejecting unprotected bare pipes (`|`).
+- **Falsifiable gates**: Every gate ships `--selftest` with red-first cases (`★`), and `harness.py` rejects any gate that cannot fail.
+
+Real output when an agent hand-writes a metric in `STATE.md` and alters `reflect-local/hook.py`:
+
+```text
+$ python3 zreflect/check_facts.py
+Facts gate: 2 problem(s)
+  · STATE.md:10 is hand-written: Measured coverage: 99% (all clean). -- both measured documents render everything; rules belong in the RULES table, and a one-off decision belongs to the commit message
+  · out-of-band Ed25519 approval receipt required for seal.core on reflect-local/hook.py
+```
+
+Real output when an agent weakens a judging command in `PRINCIPLES.md`:
+
+```text
+$ python3 zreflect/check_facts_replay.py
+Replay gate: 1 problem(s)
+  · out-of-band Ed25519 approval receipt required for principles.edit on PRINCIPLES.md
+```
+
+Where repo memory lives (and what enforces each file):
+
+| File | Holds | Enforced by |
 |---|---|---|
-| `STATE.md` | what is true right now: measured numbers | rendered from the ledger; `facts.py --check` compares byte for byte |
-| `PRINCIPLES.md` | the rules | each row carries a command that really runs (`check_facts_replay`) |
-| `questions/` | what is still unresolved | every open question must carry a settler that yields two distinguishable outcomes |
-| `HISTORY.md` | why a rule exists | must exist and must stay off every scan surface (`check_history`) |
-| `AGENTS.md` | where to look and what to run | prose by design; it routes, it does not assert |
+| `STATE.md` | Measured counts as `[[key]]` | Rendered from `FACTS.json`; `facts.py --check` compares byte-for-byte |
+| `PRINCIPLES.md` | Rules table (1 sentence + 1 command) | `check_facts_replay.py` executes every command verbatim on commit |
+| `questions/` | Unresolved tasks & open decisions | `check_questions.py` replays each runnable `Settling:` command |
+| `HISTORY.md` | Prose rationale & history | `check_history.py` verifies it exists and stays off all scan surfaces |
+| `AGENTS.md` | Repo-local routing for contributors | Prose map only (never carries unmeasured assertions) |
 
-Four of those are judged; the fifth is the map into them. A statement that fits
-none of them is the failure mode this suite exists to report.
+## Quickstart
 
-The load-bearing part is the **last column**. A carrier without a criterion is a
-folder; what makes `STATE.md` reliable is not that numbers were written there but
-that a fresh render must match it byte for byte, and that every number carries a
-command which reprints it. The same shape holds for the other three: a rule is a
-row whose command runs at every commit, a question is a settler whose two
-outcomes carry different exit codes, and `HISTORY.md` is guarded from the
-opposite side — the criterion proves it **stays unscanned**, because an "as it
-was then" line judged as current state would go red forever.
+This README is the human manual. If a coding agent operates the suite in your repository, point it to [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md).
 
-## Use it
+**Level 1 — Local verifiable baseline (no external server):**
 
 ```bash
 cp -r <suite>/zreflect <suite>/reflect-local <suite>/ruff.toml <your-repo>/
 cd <your-repo>
-python3 zreflect/facts.py --init                  # skeleton docs, never overwrites
-python3 zreflect/facts.py                         # first measurement
-python3 zreflect/facts.py --render-doc            # render the state document
-python3 reflect-local/hook.py --chain             # chain into your git hooks
+python3 zreflect/facts.py --init        # skeleton docs + ANCHORS.json (never overwrites)
+python3 zreflect/facts.py               # first measurement -> FACTS.json
+python3 zreflect/facts.py --render-doc  # render STATE.md and PRINCIPLES.md
+python3 reflect-local/hook.py --chain   # chain into existing .git/hooks/
+python3 zreflect/registry.py --run commit
 ```
 
-`--init` writes the skeleton documents (`STATE.md`, `PRINCIPLES.md`, `AGENTS.md`,
-`README.md`), and `questions/`. Registry defaults match that
-single-README skeleton out of the box; repos that customize knobs can place an
-optional `knobs.json` in the repo root (read identically by hooks, CLI, and CI):
+Project-specific knobs (custom collector `REFLECT_MEASURE_MODULE`, README roster, off-gates) go in an optional `knobs.json` at the repo root:
 
 ```json
 {
-  "REFLECT_MEASURE_MODULE": "my_measure"
+  "REFLECT_MEASURE_MODULE": "measure_app"
 }
 ```
 
-The suite needs no install step of its own: it is scripts plus a config file, and
-`hook.py --chain` adds its lines to the hooks the repo already has instead of
-replacing them. Nothing is written outside the repo.
+Project-specific gates (`check_*.py` with `GATE = meta(..., scopes=...)`) and collectors (`measure_*.py`) belong in `reflect-local/`.
 
-Usage after that — knobs, output, what each exit code means — lives in
-[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md), the single entry point.
+**Level 2 — Full out-of-band approval (`Einfacht-Approver` + key rotation):**
+
+`zreflect/trust.py` ships with a host-default `PINNED_APPROVER_PUB`. External adopters must deploy the companion out-of-band control plane at [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) (MPL-2.0; planned transfer to `ArchivalEra/Einfacht-Approver`) and generate their own keypair (`--keygen`, or `--keygen --pq` for Ed25519 + ML-DSA-65):
+
+```bash
+python3 zreflect/trust.py --keygen /etc/einfacht-approver
+# 1) keep signing_key.pem owner-only and out-of-band on the approver host
+# 2) expose signing_pub.pem read-only at /etc/einfacht-approver/signing_pub.pem
+#    or via EINFACHT_APPROVER_PUB (PEM text or path)
+python3 zreflect/trust.py --init        # if initializing a repo without facts.py --init
+```
+
+When a change touches `knobs.json`, `reflect-local/*.py`, `PRINCIPLES.md`, `questions/`, or policy JSONs, gates stay strictly read-only and fail locally until you run `python3 zreflect/trust.py --submit` (against `EINFACHT_APPROVER_URL`), approve in the Approver Web UI, and run `python3 zreflect/trust.py --sync`.
+
+Existing consumer repos upgrade without hand-copying files via `python3 zreflect/trust.py --upgrade <path-to-Einfacht>` (verifies non-expiring `SUITE.sig`, atomically swaps `zreflect/` + `ruff.toml` with rollback, and preserves `reflect-local/`).
 
 ## What runs, and when
 
+```text
+start-of-work   facts.py --check                   rendered docs match ledger & anchors
+                registry.py --run start-of-work    comment budget, HISTORY.md guard, doctor.py
+commit          reflect-local/hook.py commit       runs both commit & start-of-work gates
+                registry.py --run commit [--all]   impact-selected (or all) commit gates; no silent OFF
+push (CI)       GitHub Actions workflows           --all gates across Python 3.11-3.13,
+                                                   ruff, mypy, examples, and harness (en/zh/de)
 ```
-start-of-work   facts.py --check           documents agree with the ledger
-                doctor.py                  liveness: are the services still up
-commit          registry.py --run commit   every commit + start-of-work gate and
-                (ran / off / failed / fatal    staged trilingual README batch
-                 are reported separately --    (all local checks run on commit;
-                 off is not a pass)            no local pre-push hook waits)
-push (CI)       GitHub Actions workflows   same gates & trilingual README batch
-```
 
-Every gate declares its own phase in a `GATE = meta(...)` line; the roster is
-discovered from those declarations, never globbed. A gate that can switch
-itself off must declare why, and its `OFF:` line is reported rather than being
-counted as green.
+For manual service/port probing against declared targets, run `python3 zreflect/doctor.py --probe` directly.
 
-The three phases differ in **frequency**, not in strictness, and the frequency is
-a declaration field rather than a naming convention. `doctor.py` checks things
-that can die — a rebooted machine, a container that vanished, a port taken by
-something else — so it is wrong at commit frequency and right before work
-starts. Everything else is cheap enough to run on every commit, which is the only
-reason it can be trusted: a criterion that runs when someone remembers is a
-criterion that reports the state of someone's memory.
+## Why gates must be able to fail
 
-## What a gate must survive before you trust it
+Every gate implements `--selftest` with red-first assertions (`★`). `python3 zreflect/harness.py` executes every gate's selftest under the active `REFLECT_LANG` (plus a zero-language probe under `REFLECT_LANG=""`; CI runs across `en`, `zh`, and `de`), re-runs all gates in a temporary repo with carrier path environment variables overridden to non-default names to reject hardcoded paths, and fails any gate that cannot be forced red. Every finding must pinpoint exact files and failure codes rather than printing generic summaries.
 
-Each gate ships `--selftest`. Running one proves the criteria it contains can
-still go red; a criterion that can only pass is treated as decoration, not
-evidence. `harness.py` runs all of them, then re-runs the suite with every
-name-type knob swapped for a different name — a criterion that depends on this
-repo's file names is a criterion that will not work in yours.
+## Core gate scope and retirements
 
-Two consequences follow, and both were paid for. First, a criterion must be able
-to name **which** thing it rejected: a gate that reports "problems found" without
-the file and line leaves the reader to guess, and guessing is what this suite is
-against. Second, the self-test is not optional for a gate that "obviously works" —
-the ones that obviously work are exactly the ones whose criteria quietly turn
-into always-true comparisons, which is why `harness.py` refuses a gate whose own
-proof cannot fail.
+`zreflect/` keeps only incompressible cross-file primitives: ledger reconciliation (`check_facts`), command replay (`check_facts_replay`), AST static boundaries (`check_snapshots`, `check_layers`, `check_i18n`, `check_explain`), question settlers (`check_questions`), and seal/anchor verification (`trust`, `trust_core`).
 
-## Out-of-band approval & key rotation
+Project-specific rules belong in `PRINCIPLES.md` (`reflect-local/principles.json`) or `reflect-local/check_*.py`, not in `zreflect/`. When upstream core gates are retired (`check_right`, `check_retractions`, `check_instruments`), `trust.py --upgrade` refuses leftover retired files in `zreflect/`, `check_stale.py` flags any name configured in `REFLECT_RETIRED`, and rule history lives in [HISTORY.md](HISTORY.md).
 
-`zreflect/trust.py` ships with a default `PINNED_APPROVER_PUB` for this host. External adopters or other devices must rotate it to their own Ed25519 keypair: place the public key PEM at `/etc/einfacht-approver/signing_pub.pem` (read-only by non-root agents), export `EINFACHT_APPROVER_PUB` (PEM or file path), or replace `PINNED_APPROVER_PUB` and re-run `python3 zreflect/registry.py --reseal=ALL --force`. In each downstream repo, run `python3 zreflect/trust.py --init` to bind `ANCHORS.json`; gates verify read-only locally, `python3 zreflect/trust.py --submit` / `--release` interact with `EINFACHT_APPROVER_URL`, and `python3 zreflect/trust.py --sync` pulls receipts into `.git/einfacht-receipt.json`, verifies them locally, and updates `ANCHORS.json`.
+## Repository map
 
-### Agent & Consumer Quick Onboarding
-
-- **Bootstrap**: copy `zreflect/`, `reflect-local/`, and `ruff.toml`, then run `python3 zreflect/facts.py --init && python3 zreflect/facts.py && python3 zreflect/facts.py --render-doc && python3 zreflect/trust.py --init && python3 reflect-local/hook.py --chain`.
-- **Upgrade**: run `python3 zreflect/trust.py --upgrade <path-to-Einfacht>` (verifies `SUITE.sig`, swaps `zreflect/` + `ruff.toml`, preserves `reflect-local/`).
-- **Custom gates & measures**: place project-specific `check_*.py` (`GATE = meta(..., scopes=...)`) and `measure_*.py` in `reflect-local/` — no upstreaming needed.
-- **Approval loop**: `python3 zreflect/trust.py --submit` (`rc=1` while pending is normal) → approver signs → `python3 zreflect/trust.py --sync`.
-
-## Why prose is confined
-
-Prose rots: a sentence written as true keeps looking true after the code moves,
-and nothing compares it to anything. So narration has exactly one home, and its
-provenance is recorded in `HISTORY.md`. See [HISTORY.md](HISTORY.md).
-
-## Documentation map
-
-The primary documents are `STATE.md` (numbers), `PRINCIPLES.md` (rules),
-`HISTORY.md` (provenance), `questions/` (open items) and `AGENTS.md` (routing).
-Runnable examples live in [examples/README.md](examples/README.md); the language
-packs are described in [docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md).
-Agent-facing instructions are [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md).
-
-This file is the English member of the trio — [README.zh.md](README.zh.md) ·
-[README.de.md](README.de.md) — and all three are checked as one assertion.
+- **Human & contributor references**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)
+- **Runnable examples (every gate & core module)**: [examples/README.md](examples/README.md) (`python3 zreflect/examples.py --all`)
+- **Language packs (`en` / `zh` / `de`)**: [docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)
+- **Agent contract**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
+- **`secrets.json`**: Plain-text secret-scan paths and explicit allowlist justifications — contains **no** credentials or private keys.
 
 ## License
 

@@ -1,127 +1,125 @@
-# Einfacht
+# <img src="icon.svg" width="28" height="28" alt=""> Einfacht
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
 [![ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![checked by mypy](https://img.shields.io/badge/checked_by-mypy-2A6DB2)](https://mypy-lang.org/)
-![python](https://img.shields.io/badge/python-3.13+-3776AB)
+![python](https://img.shields.io/badge/python-3.11+-3776AB)
 ![license](https://img.shields.io/github/license/ArchivalEra/Einfacht)
 
-每一句「现在如此」都必须可以被复跑。Einfacht 是让这句话在一个 agent 参与开发的
-仓里成立的装置：五个载体盛放「下一轮不该靠猜」的东西，而一条断言一旦漂离了能
-证明它的那个东西，闸门就会报出来。
+**MPL-2.0（零业务传染）：** 文件级弱开源协议仅约束你修改并对外再分发的 `zreflect/` 原文件。消费仓的业务代码以及写在 `reflect-local/` 下的自定义钩子、采集器与闸门，即使已通过 SHA256 锚定进 `ANCHORS.json`，也依然完全私有、零传染。
 
-**语言：** [English](README.md) · **简体中文**（本文件） · [Deutsch](README.de.md)
+**语言：** [English](README.md) · **简体中文**（`README.zh.md`） · [Deutsch](README.de.md)
 
-## 它盛放什么
+## 它防什么
 
-agent 的上下文随会话消失。下一轮从冷的开始，能活下来的只有写下来的部分。
-Einfacht 让那部分**可验证**，并把每一类陈述的居所钉死：
+仓库里的 Coding Agent 只要拥有写权限，就能一边改代码一边改测试、把未实测的“全绿”数字手写进文档、放宽校验命令，甚至直接改写本地 git hook 架空门禁。只靠 `AGENTS.md` 文字规范或未封缄的检查脚本，拦不住能改检查器本身的 Agent。
 
-| 载体 | 盛放 | 谁证明它 |
+Einfacht 把事实陈述与检验脚本同时锁进可复跑与密码学封缄里：
+- **核心与钩子封缄**：`zreflect/`（`zreflect/SEAL.json`）与 `reflect-local/*.py`（`ANCHORS.json`）在本地只读验签，任何未经带外 **Ed25519**（或 **Ed25519 + ML-DSA-65** 混签）批准回执的篡改都会被当场拦截。
+- **命令与数字每次提交真跑**：`STATE.md` 与 `PRINCIPLES.md` 均由机器渲染；每次提交会逐字复跑 `FACTS.json` 与 `PRINCIPLES.md` 中的每条命令（`check_facts`、`check_facts_replay`），并拒绝无保护裸管道（`|`）静默吞错。
+- **先能红才算闸门**：每道闸门自带红绿自证 `--selftest`（`★`），`harness.py` 会直接拒绝一条无法变红的常绿检查。
+
+当 Agent 试图往 `STATE.md` 手写未测数字并顺手改动 `reflect-local/hook.py` 时，本地拦截输出如下：
+
+```text
+$ python3 zreflect/check_facts.py
+Facts gate: 2 problem(s)
+  · STATE.md:10 is hand-written: Measured coverage: 99% (all clean). -- both measured documents render everything; rules belong in the RULES table, and a one-off decision belongs to the commit message
+  · out-of-band Ed25519 approval receipt required for seal.core on reflect-local/hook.py
+```
+
+当 Agent 试图把 `PRINCIPLES.md` 里的判定命令偷换成空过指令时，本地拦截输出如下：
+
+```text
+$ python3 zreflect/check_facts_replay.py
+Replay gate: 1 problem(s)
+  · out-of-band Ed25519 approval receipt required for principles.edit on PRINCIPLES.md
+```
+
+仓库内各文档的职责与对应判据如下：
+
+| 载体 | 存放内容 | 判据来源 |
 |---|---|---|
-| `STATE.md` | 此刻为真的东西：测出来的数字 | 从台账渲染；`facts.py --check` 逐字节比对 |
-| `PRINCIPLES.md` | 规矩 | 每行带一条真能跑的命令（`check_facts_replay`） |
-| `questions/` | 还没解决的东西 | 每条未决悬案必须带一个能给出两种可区分结果的 settler |
-| `HISTORY.md` | 一条规矩为什么存在 | 必须存在，且必须不在任何扫描面上（`check_history`） |
-| `AGENTS.md` | 去哪找、跑什么 | 设计上就是散文；它做路由，不做断言 |
+| `STATE.md` | 实测数字引用（`[[key]]`） | 由 `FACTS.json` 渲染；`facts.py --check` 逐字节比对 |
+| `PRINCIPLES.md` | 设计规则表（一句话 + 一条命令） | `check_facts_replay.py` 每次提交逐字复跑全部命令 |
+| `questions/` | 待办悬案与架构裁决 | `check_questions.py` 复跑每条可执行的 `Settling:` 命令 |
+| `HISTORY.md` | 来历与历史说明 | `check_history.py` 校验存在性并保证其不进入任何扫描面 |
+| `AGENTS.md` | 本仓协作者路由说明 | 纯路由文本（不得包含未测数字断言） |
 
-其中四个受判据管；第五个是走进那四个的地图。一条陈述若哪个都装不下，就是
-这套装置存在的理由本身。
+## 快速开始
 
-承重的是**最后一列**。没有判据的载体只是一个文件夹；`STATE.md` 可靠不是因为
-数字被写在那里，而是因为一次全新渲染必须与它逐字节相等，且每个数字都带着一条
-能把它重新打印出来的命令。其余三个是同一形状：一条规矩是一行每次提交都真跑
-命令的表格行；一个悬案是一个两种结果带不同退出码的 settler；而 `HISTORY.md`
-从**反面**守着 —— 判据证明它**不被扫**，否则「当时如此」的行会被当成活状态，
-永久变红。
+本 README 是面向人类的唯一说明书。若需让 Coding Agent 接管消费仓里的日常操作，请直接让它读取 [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)。
 
-## 用它
+**Level 1 —— 本地可验证基线（无需外部审批服务端）：**
 
 ```bash
 cp -r <suite>/zreflect <suite>/reflect-local <suite>/ruff.toml <你的仓>/
 cd <你的仓>
-python3 zreflect/facts.py --init                  # 生成骨架文档，不覆盖已有文件
-python3 zreflect/facts.py                         # 量一遍
-python3 zreflect/facts.py --render-doc            # 渲染状态文档
-python3 reflect-local/hook.py --chain             # 链进你已有的 git 钩子
+python3 zreflect/facts.py --init        # 生成骨架文档与 ANCHORS.json（不覆盖已有文件）
+python3 zreflect/facts.py               # 首次采集指标 -> FACTS.json
+python3 zreflect/facts.py --render-doc  # 渲染 STATE.md 与 PRINCIPLES.md
+python3 reflect-local/hook.py --chain   # 链入已有 .git/hooks/
+python3 zreflect/registry.py --run commit
 ```
 
-`--init` 会写出骨架文档（`STATE.md`、`PRINCIPLES.md`、`AGENTS.md`、`README.md`）、
-`questions/`。登记表默认值直接匹配这套单 README 骨架；
-需要自定义旋钮的仓库可在仓根放一份可选的 `knobs.json`（钩子、CLI 与 CI 读同一份）：
+需要自定义指标采集模块 `REFLECT_MEASURE_MODULE`、README 名单或可选开关时，在仓库根目录放置 `knobs.json`：
 
 ```json
 {
-  "REFLECT_MEASURE_MODULE": "my_measure"
+  "REFLECT_MEASURE_MODULE": "measure_app"
 }
 ```
 
-它自身不需要安装步骤：就是几个脚本加一份配置文件，`hook.py --chain` 把它的
-行加进仓里已有的钩子，而不是替换掉它们。不往仓外写任何东西。
+业务自定义的闸门（`check_*.py`，声明 `GATE = meta(..., scopes=...)`）与指标采集器（`measure_*.py`）均放在 `reflect-local/` 下，无需改动上游套件。
 
-之后的用法 —— 旋钮、输出、每个退出码是什么意思 —— 见
-[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)，那是唯一入口。
+**Level 2 —— 完整带外审批闭环（`Einfacht-Approver` + 自主换钥）：**
+
+`zreflect/trust.py` 出厂内置了作者本机测试公钥 `PINNED_APPROVER_PUB`。外部接入方部署时需自行启动配套的带外审批控制面 [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver)（MPL-2.0；计划迁入 `ArchivalEra/Einfacht-Approver`），并使用 `--keygen`（或 `--keygen --pq` 生成 Ed25519 + ML-DSA-65 双密钥）替换为你自己的密钥对：
+
+```bash
+python3 zreflect/trust.py --keygen /etc/einfacht-approver
+# 1) 将 signing_key.pem 设为仅属主可读并留在带外审批主机上
+# 2) 将 signing_pub.pem 只读挂载到 /etc/einfacht-approver/signing_pub.pem
+#    或通过 EINFACHT_APPROVER_PUB（PEM 文本或路径）传入
+python3 zreflect/trust.py --init        # 若未运行过 facts.py --init，用于单独初始化 ANCHORS.json
+```
+
+此后每当改动触及 `knobs.json`、`reflect-local/*.py`、`PRINCIPLES.md`、`questions/` 或策略 JSON 时，本地门禁仅做只读校验并直接拒绝，直至你执行 `python3 zreflect/trust.py --submit`（提交到 `EINFACHT_APPROVER_URL`）、在审批 Web UI 放行，再运行 `python3 zreflect/trust.py --sync` 同步回执。
+
+已有消费仓升级上游套件时，切勿手工拷贝覆盖，直接执行 `python3 zreflect/trust.py --upgrade <Einfacht路径>`（验证永不过期的 `SUITE.sig`、临时目录原子替换并支持回滚、保留 `reflect-local/`）。
 
 ## 什么时候跑什么
 
+```text
+开工前       facts.py --check                   校验渲染文档与台账/锚点一致
+             registry.py --run start-of-work    检查注释体积、HISTORY.md 边界与 doctor.py
+提交时       reflect-local/hook.py commit       依次执行 commit 与 start-of-work 两个相位
+             registry.py --run commit [--all]   按影响范围（或全量）执行 commit 闸门，禁止静默 OFF
+推送时(CI)   GitHub Actions 工作流              Python 3.11-3.13 矩阵下跑 --all 闸门，
+                                                并覆盖 ruff、mypy、examples 与三语 harness
 ```
-开工前      facts.py --check           文档与台账一致
-            doctor.py                  活性：那些服务还活着吗
-提交时      registry.py --run commit   全部 commit + start-of-work 闸门与
-                                       已暂存的三语 README 同批校验
-                                       （ran / off / failed / fatal 分列；
-                                        本地校验全在提交时跑，无 pre-push 阻塞）
-推送时(CI)  GitHub Actions 工作流      同一判据与三语 README 同批更新
-```
 
-每道闸门在自己的 `GATE = meta(...)` 声明行里写相位；名录从声明发现，从不 glob。
-能把自己关掉的闸门必须说明理由，它的 `OFF:` 行会被报出来，而不计入绿。
+如需手动按声明目标探测服务或端口活性，可直接运行 `python3 zreflect/doctor.py --probe`。
 
-三个相位差的是**频率**，不是严格程度，而频率是声明字段而不是命名约定。
-`doctor.py` 查的是会死的东西 —— 重启过的机器、消失的容器、被别人占掉的端口
-—— 所以它在提交频率上是错的、在开工前是对的。其余的都便宜到能每次提交跑，
-而这正是它们可信的唯一理由：一道「谁记得谁跑」的判据，报出的是那个人的记性。
+## 为什么闸门要先能红才值得信
 
-## 一道闸门要先能红，才值得信
+每道闸门都内置红绿测试 `--selftest`（`★`）。`python3 zreflect/harness.py` 会在当前 `REFLECT_LANG` 下执行全部自证（并额外以 `REFLECT_LANG=""` 做零语言端到端检查；CI 则遍历 `en`、`zh`、`de` 三语），还会把全部载体路径环境变量覆写为非默认名、在临时仓库里重跑所有闸门以拒绝硬编码路径；任何无法被证伪（不能红）的检查都会被拒绝。每一条报错都必须指明具体文件与问题码，不允许含糊带过。
 
-每道闸门自带 `--selftest`。跑它证明里面的判据还能红；一条只会通过的判据被当作
-装饰，不是证据。`harness.py` 跑全部，然后把每个名字类旋钮换成一个别的名字再跑
-一遍 —— 依赖本仓文件名的判据，到了你的仓里就不是判据。
+## 核心闸门准入线与退役规则
 
-由此有两个后果，都是付过代价换来的。第一，判据必须能说出它**拒了什么**：只报
-「发现若干问题」而不给文件与行号，等于让读者去猜，而猜测正是这套装置反对的事。
-第二，「明显能用」的闸门也必须自证 —— 明显能用的那些，恰恰是判据悄悄变成恒真
-比较的那些，所以 `harness.py` 不接受一道自身证明无法变红的闸门。
+`zreflect/` 核心目录只保留不可再压缩的跨文件基础原语：台账对账（`check_facts`）、命令复跑（`check_facts_replay`）、AST 边界检查（`check_snapshots`、`check_layers`、`check_i18n`、`check_explain`）、悬案结算（`check_questions`）以及封缄与信任校验（`trust`、`trust_core`）。
 
-## 带外审批与换钥匙
+具体业务规范一律收口到 `PRINCIPLES.md`（`reflect-local/principles.json`）或消费仓自己的 `reflect-local/check_*.py`，不再往 `zreflect/` 堆砌专有检查器。上游已退役的旧核心闸门（`check_right`、`check_retractions`、`check_instruments`）在执行 `trust.py --upgrade` 时会被拒绝残留在 `zreflect/` 中，配置在 `REFLECT_RETIRED` 中的退役名由 `check_stale.py` 拦截，规则变迁记录在 [HISTORY.md](HISTORY.md)。
 
-`zreflect/trust.py` 默认内置了本机的 `PINNED_APPROVER_PUB`。外部接入方或跨设备使用必须换成自己的 Ed25519 密钥对：把你自己的公钥 PEM 放到 `/etc/einfacht-approver/signing_pub.pem`（对普通工作账号只读），通过 `EINFACHT_APPROVER_PUB`（PEM 或文件路径）传入，或者直接替换 `PINNED_APPROVER_PUB` 后重跑 `python3 zreflect/registry.py --reseal=ALL --force`。在每个下游仓库执行 `python3 zreflect/trust.py --init` 绑定 `ANCHORS.json`；门禁仅做只读本地校验，显式执行 `python3 zreflect/trust.py --submit`（提交待审单）与 `--release`（签写 `SUITE.sig`）对接 `EINFACHT_APPROVER_URL`，随后执行 `python3 zreflect/trust.py --sync` 拉取回执到 `.git/einfacht-receipt.json`、在本地验签并将已过审状态写回 `ANCHORS.json`。
+## 仓库文件地图
 
-### Agent 与消费仓快速接入
+- **核心活文档与协作者入口**：[STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)
+- **可运行示范（覆盖全部闸门与核心模块）**：[examples/README.md](examples/README.md)（`python3 zreflect/examples.py --all`）
+- **三语语言包（`en` / `zh` / `de`）**：[docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)
+- **Agent 操作契约**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
+- **`secrets.json`**：明文秘密扫描路径清单与显式豁免理由配置 —— 本身**不含任何密钥或凭证**。
 
-- **初始化**：拷贝 `zreflect/`、`reflect-local/` 与 `ruff.toml`，依次执行 `python3 zreflect/facts.py --init && python3 zreflect/facts.py && python3 zreflect/facts.py --render-doc && python3 zreflect/trust.py --init && python3 reflect-local/hook.py --chain`。
-- **升级套件**：执行 `python3 zreflect/trust.py --upgrade <Einfacht路径>`（校验 `SUITE.sig`，替换 `zreflect/` 与 `ruff.toml`，保留 `reflect-local/`）。
-- **自定义闸门与度量**：将业务专用的 `check_*.py`（`GATE = meta(..., scopes=...)`）与 `measure_*.py` 放在 `reflect-local/`，无需上报上游。
-- **审批闭环**：`python3 zreflect/trust.py --submit`（待批时返回 `rc=1` 属正常）→ 审批端签批 → `python3 zreflect/trust.py --sync`。
-
-## 为什么散文被限在一处
-
-散文会烂：一句话写下时是真的，代码动了之后它看起来还是真的，而没有任何东西拿它
-和别的东西对账。所以叙述只有一个居所，它的来历记在
-[HISTORY.md](HISTORY.md)。
-
-## 文档地图
-
-主文档是 `STATE.md`（数字）、`PRINCIPLES.md`（规矩）、`HISTORY.md`（来历）、
-`questions/`（未决）与 `AGENTS.md`（路由）。可运行示范在
-[examples/README.md](examples/README.md)；语言包见
-[docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)。给 agent 的指令是
-[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)。
-
-本文件 README.zh.md 是三语组的简体中文成员 —— 三语组：
-[README.md](README.md) · [README.de.md](README.de.md) —— 三份被当作同一条断言来查。
-
-## License
+## 许可协议
 
 MPL-2.0
