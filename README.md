@@ -121,6 +121,7 @@ Project-specific rules belong in `PRINCIPLES.md` (`reflect-local/principles.json
 - **Language packs (`en` / `zh` / `de`)**: [docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)
 - **Agent contract**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
 - **`secrets.json`**: Plain-text secret-scan paths and explicit allowlist justifications — contains **no** credentials or private keys.
+- **External PRs (`reflect-local/authors.py`)**: Add your commit/author email to `ALLOW` in [reflect-local/authors.py](reflect-local/authors.py) in the same PR (protected by `ANCHORS.json`, signed by a maintainer on review); `authors.py` is repo-local and omitted from consumer installs.
 
 ## License
 

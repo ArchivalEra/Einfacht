@@ -253,10 +253,10 @@
       "status": "resolved"
     },
     "questions/49-external-pr-authors-policy.md": {
-      "body_sha256": "aaa1bb75ba8d6eec82df22fd547404b18c6241cc2db44ed5568e9f97e1e492de",
-      "settling": "python3 -c \"import os,subprocess,sys,tempfile; d=tempfile.mkdtemp(); subprocess.run(['git','init','-q',d],check=True); subprocess.run(['git','-C',d,'config','user.email','ext@example.com'],check=True); subprocess.run(['git','-C',d,'config','user.name','Ext'],check=True); open(os.path.join(d,'a.txt'),'w').write('x'); subprocess.run(['git','-C',d,'add','a.txt'],check=True); subprocess.run(['git','-C',d,'commit','-q','-m','pr'],check=True); env=dict(os.environ,GITHUB_EVENT_NAME='pull_request'); sys.exit(subprocess.run([sys.executable,'reflect-local/authors.py',d],env=env).returncode)\" -- rc=0 => pull_request context does not block external contributor commits; rc!=0 => authors.py still blocks external PR commits",
-      "sha256": "cdc3df19b119c1474a791ccc49d688b5b6593491f649f5355767f26600210e67",
-      "status": "ready-for-human"
+      "body_sha256": "ec5d515e65e013860d8fd40c235b1e29b215002fa3fcb990ad665f4161df1c65",
+      "settling": "python3 -c \"import pathlib,subprocess,sys,tempfile; td=tempfile.TemporaryDirectory(); d=td.name; subprocess.run(['git','init','-q',d],check=True); subprocess.run(['git','-C',d,'config','user.email','ext@example.com'],check=True); subprocess.run(['git','-C',d,'config','user.name','Ext'],check=True); open(pathlib.Path(d)/'a.txt','w',encoding='utf-8').write('x'); subprocess.run(['git','-C',d,'add','a.txt'],check=True); subprocess.run(['git','-C',d,'commit','-q','-m','pr'],check=True); mod=pathlib.Path('reflect-local/authors.py').read_text(encoding='utf-8').replace('\\\"noreply@github.com\\\",','\\\"noreply@github.com\\\", \\\"ext@example.com\\\",'); tmp_a=pathlib.Path(d)/'authors.py'; tmp_a.write_text(mod,encoding='utf-8'); r_bad=subprocess.run([sys.executable,'reflect-local/authors.py',d]); r_ok=subprocess.run([sys.executable,str(tmp_a),d]); docs_ok=all('reflect-local/authors.py' in pathlib.Path(f).read_text(encoding='utf-8') for f in ('README.md','README.zh.md','README.de.md')); td.cleanup(); sys.exit(0 if r_bad.returncode==1 and r_ok.returncode==0 and docs_ok else 1)\" && python3 zreflect/check_readme_sync.py -- rc=0 => external PRs adding contributor email to authors.py ALLOW pass while unapproved external commits remain blocked, and trilingual READMEs document the workflow; rc!=0 => authors policy, Settling, or trilingual README docs fail",
+      "sha256": "2db7d16990538d8b17f4c4ce8df03beb653bf93bdd1d2d625732a8774e0877c8",
+      "status": "resolved"
     },
     "questions/50-ci-pr-anchor-base-diff.md": {
       "body_sha256": "5ec868aabe3dc61acb92f6ceb697790adda7d62117d5cd1f778b0ef9c9c04d0a",

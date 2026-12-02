@@ -121,6 +121,7 @@ python3 zreflect/trust.py --init        # 若未运行过 facts.py --init，用�
 - **三语语言包（`en` / `zh` / `de`）**：[docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)
 - **Agent 操作契约**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
 - **`secrets.json`**：明文秘密扫描路径清单与显式豁免理由配置 —— 本身**不含任何密钥或凭证**。
+- **外部 PR（`reflect-local/authors.py`）**：提交外部 PR 时请一并将作者/提交邮箱加入 [reflect-local/authors.py](reflect-local/authors.py) 的 `ALLOW` 列表（受 `ANCHORS.json` 保护，由维护者审阅签批放行）；该脚本仅属本仓本地规则，不会装入消费仓。
 
 ## 许可协议
 

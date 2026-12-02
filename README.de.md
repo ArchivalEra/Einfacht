@@ -121,6 +121,7 @@ Projektspezifische Regeln gehören in `PRINCIPLES.md` (`reflect-local/principles
 - **Sprachpakete (`en` / `zh` / `de`)**: [docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)
 - **Agent-Vertrag**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
 - **`secrets.json`**: Pfade für Secret-Scans und explizit begründete Ausnahmen — enthält **keine** Zugangsdaten oder privaten Schlüssel.
+- **Externe PRs (`reflect-local/authors.py`)**: Füge deine Commit-/Autor-E-Mail im selben PR zu `ALLOW` in [reflect-local/authors.py](reflect-local/authors.py) hinzu (durch `ANCHORS.json` geschützt und beim Review signiert); `authors.py` gilt nur lokal für dieses Repo und wird nicht in Consumer-Repos installiert.
 
 ## Lizenz
 
