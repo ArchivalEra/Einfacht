@@ -4,6 +4,6 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import pathlib,sys; y=pathlib.Path('.github/workflows/gates.yml').read_text(encoding='utf-8'); sys.exit(0 if 'github.base_ref' in y else 1)" -- rc=0 => gates.yml verifies pull_request anchors and seal diff against github.base_ref; rc!=0 => CI lacks base_ref baseline verification

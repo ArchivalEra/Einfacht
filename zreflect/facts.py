@@ -752,6 +752,8 @@ def cmd_init(argv):
     ldir_name = trust.local_dir_name(root)
     dst_hook = os.path.join(root, ldir_name, "hook.py")
     src_hook = os.path.join(gate.tool_repo(), "reflect-local", "hook.py")
+    if not os.path.isfile(src_hook):
+        src_hook = os.path.join(gate.zdir(), "hook.py.tmpl")
     if not os.path.isfile(dst_hook) and os.path.isfile(src_hook):
         os.makedirs(os.path.dirname(dst_hook), exist_ok=True)
         shutil.copy2(src_hook, dst_hook)
@@ -935,6 +937,51 @@ def _quiet(fn):
         return fn()
 
 
+def _hook_tmpl_synced(trust):
+    import trust_core  # noqa: PLC0415
+    tool = gate.tool_repo()
+    if (trust.load_anchors(tool) or {}).get("repo") != trust_core.TRUSTED_UPSTREAM_REPO:
+        return True
+    src_tmpl = os.path.join(gate.zdir(), "hook.py.tmpl")
+    real_hook = os.path.join(tool, "reflect-local", "hook.py")
+    if not os.path.isfile(real_hook):
+        return True
+    return os.path.isfile(src_tmpl) and open(src_tmpl, "rb").read() == open(real_hook, "rb").read()
+
+
+def _consumer_bootstrap_ok(d):
+    import shutil  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+
+    import trust  # noqa: PLC0415
+    if not _hook_tmpl_synced(trust):
+        return False
+    shutil.copytree(gate.zdir(), os.path.join(d, "zreflect"),
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "SUITE.sig", "SEAL.json"))
+    shutil.copy2(os.path.join(gate.tool_repo(), "ruff.toml"), os.path.join(d, "ruff.toml"))
+    _tree, err = trust.reseal([], force_all=True, root=d, zdir=os.path.join(d, "zreflect"))
+    if err:
+        return False
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("REFLECT_", "EINFACHT_", "GIT_"))}
+    env["GATE_REPO"] = d
+    for argv in (
+        ["git", "init", "-q"],
+        ["git", "config", "user.email", "dev@external.example"],
+        ["git", "config", "user.name", "External Dev"],
+        [sys.executable, "zreflect/facts.py", "--init"],
+        [sys.executable, "zreflect/facts.py"],
+        [sys.executable, "zreflect/facts.py", "--render-doc"],
+        [sys.executable, "reflect-local/hook.py", "--chain"],
+        ["git", "add", "-A"],
+        ["git", "commit", "-m", "init"],
+    ):
+        if subprocess.run(argv, cwd=d, env=env, capture_output=True, text=True, check=False).returncode != 0:
+            return False
+    return (os.path.isfile(os.path.join(d, "reflect-local", "hook.py"))
+            and not os.path.exists(os.path.join(d, "reflect-local", "authors.py"))
+            and not os.path.exists(os.path.join(d, "reflect-local", "principles.json")))
+
+
 def _cases():
     return [
         ("★ ledger.dropped_refused_unless_allowed",
@@ -971,6 +1018,8 @@ def _cases():
          lambda: _quiet(lambda: main(["--help"]) == 0 and main(["--bogus-cmd-xyz"]) == 2)),
         ("★ facts.inproc_bootstrap_unwritable_markers_optout",
          lambda: _with_temp_repo(_inproc_bootstrap_ok)),
+        ("★ facts.consumer_bootstrap_clean_commit",
+         lambda: _with_temp_repo(_consumer_bootstrap_ok)),
     ]
 
 

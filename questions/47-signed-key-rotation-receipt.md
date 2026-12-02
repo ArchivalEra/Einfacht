@@ -4,6 +4,6 @@
 
 **Blocked by:** Q46
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust_core; sys.exit(0 if getattr(trust_core, 'KEY_ROTATE_ACTION', None) == 'key.rotate' else 1)" -- rc=0 => signed key.rotate receipt contract is implemented and enforced; rc!=0 => key rotation receipt not implemented

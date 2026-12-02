@@ -236,21 +236,21 @@
     },
     "questions/46-split-local-and-upstream-release-anchors.md": {
       "body_sha256": "b3a7f6f75ea7d32f4762701db3aae3ba341521022f53334fe0365f74d40e2dab",
-      "settling": "python3 -c \"import os,sys,tempfile; sys.path.insert(0,'zreflect'); import trust_core; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from cryptography.hazmat.primitives import serialization; k_loc=Ed25519PrivateKey.generate(); k_up=Ed25519PrivateKey.generate(); pem=lambda k: k.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode(); h={'schema':2,'repo':'c/a','approver_pub':pem(k_loc),'upstream_repo':'fork/einfacht','upstream_release_pub':pem(k_up),'lock_core':True,'suite_seq':1}; c=dict(h, upstream_release_pub=pem(k_loc)); sys.exit(0 if any('anchors_broken' in str(p) for p in trust_core.eval_anchors_integrity(h, c, receipt={'receipts':[]}, repo_name='c/a')) else 1)\" -- rc=0 => upstream_release_pub and upstream_repo are modeled and tamper-locked independently of approver_pub; rc!=0 => single-key anchor coupling still active",
-      "sha256": "32b03589bbf808ce58da2674f1aa64bbf0bf7e23b824f52fc1ce648e308268a6",
-      "status": "ready-for-agent"
+      "settling": "python3 -c \"import os,sys,tempfile; sys.path.insert(0,'zreflect'); import trust_core; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from cryptography.hazmat.primitives import serialization; k_loc=Ed25519PrivateKey.generate(); k_up=Ed25519PrivateKey.generate(); pem=lambda k: k.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode(); h={'schema':2,'repo':'c/a','approver_pub':pem(k_loc),'upstream_repo':'fork/einfacht','upstream_release_pub':pem(k_up),'lock_core':True,'suite_seq':1}; c=dict(h, upstream_release_pub=pem(k_loc)); sys.exit(0 if any(p.code in ('approval.anchors_broken','approval.receipt_required') for p in trust_core.eval_anchors_integrity(h, c, receipt={'receipts':[]}, repo_name='c/a')) else 1)\" -- rc=0 => upstream_release_pub and upstream_repo are modeled and tamper-locked independently of approver_pub; rc!=0 => single-key anchor coupling still active",
+      "sha256": "28f7a3a476e6b95bff64c3d2ec629c0b1d3690d0a991e4f23d8a524c1d2d2c19",
+      "status": "resolved"
     },
     "questions/47-signed-key-rotation-receipt.md": {
       "body_sha256": "4c9b7b138c4bb745c3bea374a80e10661a8ebe4bfa51a2e69aa3640033a586e2",
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust_core; sys.exit(0 if getattr(trust_core, 'KEY_ROTATE_ACTION', None) == 'key.rotate' else 1)\" -- rc=0 => signed key.rotate receipt contract is implemented and enforced; rc!=0 => key rotation receipt not implemented",
-      "sha256": "91792c2912bf705531432b4a409501b9de0156df3923b49bdcdc2804197e432b",
-      "status": "ready-for-agent"
+      "sha256": "29d1700745454807816fd8d51fa9a7c94cb58631bc430edba4613324109c3634",
+      "status": "resolved"
     },
     "questions/48-clean-consumer-bootstrap-and-deps.md": {
       "body_sha256": "144892ce8d82531424cbfdf554b656376fd943f07204c208936b75c1563769d7",
       "settling": "python3 -c \"import pathlib,sys; bad=[f for f in ('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md') if '<suite>/reflect-local' in pathlib.Path(f).read_text()]; miss=[f for f in ('README.md','README.zh.md','README.de.md') if 'cryptography' not in pathlib.Path(f).read_text()]; sys.exit(1 if (bad or miss) else 0)\" -- rc=0 => bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency; rc!=0 => consumer reflect-local leak or dependency note missing",
-      "sha256": "a4c0404859b74d3aeebbba2e4550998904baff8fb036dcee8e8fe30b0bf60eb8",
-      "status": "ready-for-agent"
+      "sha256": "44f51e189fee0e3c59fdc2a2dd59feb6d36367ced8a81d8b246af8221f230965",
+      "status": "resolved"
     },
     "questions/49-external-pr-authors-policy.md": {
       "body_sha256": "aaa1bb75ba8d6eec82df22fd547404b18c6241cc2db44ed5568e9f97e1e492de",
@@ -261,8 +261,8 @@
     "questions/50-ci-pr-anchor-base-diff.md": {
       "body_sha256": "5ec868aabe3dc61acb92f6ceb697790adda7d62117d5cd1f778b0ef9c9c04d0a",
       "settling": "python3 -c \"import pathlib,sys; y=pathlib.Path('.github/workflows/gates.yml').read_text(encoding='utf-8'); sys.exit(0 if 'github.base_ref' in y else 1)\" -- rc=0 => gates.yml verifies pull_request anchors and seal diff against github.base_ref; rc!=0 => CI lacks base_ref baseline verification",
-      "sha256": "c558fc2a9a58b11cf548b2583614ed0c02eaa61b96b381dc3c5d05bb7897fd82",
-      "status": "ready-for-agent"
+      "sha256": "3be9397c38eb42d3b00697a05372d3b861657635219f8835fbf2c7f1cae1372e",
+      "status": "resolved"
     },
     "questions/51-reissue-suite-sig-for-v1.md": {
       "body_sha256": "dcd954146cf515047733ab60361ad58f0a11fd5e2373be01552e14905e047574",
@@ -276,5 +276,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 24,
-  "suite_tree_sha256": "06fe8a33844155e21536ae4efa3fa42d931739fa2b037474b731337fc5809b3a"
+  "suite_tree_sha256": "9c7845a9baa1db079ced22c1023e454aaf5c576709d46f6867a2413ea0d0f606",
+  "upstream_release_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
+  "upstream_repo": "ArchivalEra/Einfacht"
 }

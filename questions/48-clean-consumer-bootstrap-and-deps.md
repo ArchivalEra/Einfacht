@@ -7,6 +7,6 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import pathlib,sys; bad=[f for f in ('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md') if '<suite>/reflect-local' in pathlib.Path(f).read_text()]; miss=[f for f in ('README.md','README.zh.md','README.de.md') if 'cryptography' not in pathlib.Path(f).read_text()]; sys.exit(1 if (bad or miss) else 0)" -- rc=0 => bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency; rc!=0 => consumer reflect-local leak or dependency note missing

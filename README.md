@@ -54,9 +54,9 @@ This README is the human manual. If a coding agent operates the suite in your re
 **Level 1 — Local verifiable baseline (no external server):**
 
 ```bash
-cp -r <suite>/zreflect <suite>/reflect-local <suite>/ruff.toml <your-repo>/
+cp -r <suite>/zreflect <suite>/ruff.toml <your-repo>/
 cd <your-repo>
-python3 zreflect/facts.py --init        # skeleton docs + ANCHORS.json (never overwrites)
+python3 zreflect/facts.py --init        # skeleton docs, ANCHORS.json & clean reflect-local/hook.py (never overwrites)
 python3 zreflect/facts.py               # first measurement -> FACTS.json
 python3 zreflect/facts.py --render-doc  # render STATE.md and PRINCIPLES.md
 python3 reflect-local/hook.py --chain   # chain into existing .git/hooks/
@@ -88,6 +88,8 @@ python3 zreflect/trust.py --init        # if initializing a repo without facts.p
 When a change touches `knobs.json`, `reflect-local/*.py`, `PRINCIPLES.md`, `questions/`, or policy JSONs, gates stay strictly read-only and fail locally until you run `python3 zreflect/trust.py --submit` (against `EINFACHT_APPROVER_URL`), approve in the Approver Web UI, and run `python3 zreflect/trust.py --sync`.
 
 Existing consumer repos upgrade without hand-copying files via `python3 zreflect/trust.py --upgrade <path-to-Einfacht>` (verifies non-expiring `SUITE.sig`, atomically swaps `zreflect/` + `ruff.toml` with rollback, and preserves `reflect-local/`).
+
+**Dependencies:** Standard library plus one unmodified, unbundled runtime third-party package: `cryptography` (`Apache-2.0 OR BSD-3-Clause`, used only by `zreflect/trust.py` for signature verification and `--keygen`). Optional static-check tools: `ruff` (`check_lint.py`) and `mypy`.
 
 ## What runs, and when
 

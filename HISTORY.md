@@ -30,6 +30,15 @@ is a hand-copy (`echoes`).
 
 ## Entries
 
+### Q46 + Q47: why mutating `upstream_release_pub` shifted from `anchors_broken` to `key.rotate`
+
+Q46 initially locked `upstream_release_pub` / `upstream_repo` unconditionally with
+`approval.anchors_broken`. Q47 immediately followed to introduce owner-signed
+`key.rotate` receipts (`action='key.rotate'`), changing unsigned `upstream_*`
+mutations from unconditional `approval.anchors_broken` to
+`approval.receipt_required` while still blocking unapproved tampering. Q46's
+settler was updated accordingly.
+
 ### `replay: false` never had a user
 
 The ledger once had a per-fact opt-out: `replay: false` meant "do not re-run this

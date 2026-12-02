@@ -14,7 +14,7 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
 
 ## 1. Suite vs. Consumer Boundary
 
-- **Sealed core (`zreflect/` + `ruff.toml`)**: Verified by `zreflect/SEAL.json`. Consumers **never** edit files inside `zreflect/`, never place custom scripts in `zreflect/`, and never run `registry.py --reseal` or `trust.py --release` (both are upstream `ArchivalEra/Einfacht` maintainer-only; `--release` hardcodes `repo="ArchivalEra/Einfacht"`, and repo-local gate `reflect-local/check_skill_sync.py` enforces staging `skills/einfacht/SKILL.md` whenever `zreflect/SUITE.sig` is updated).
+- **Sealed core (`zreflect/` + `ruff.toml`)**: Verified by `zreflect/SEAL.json`. Consumers **never** edit files inside `zreflect/`, never place custom scripts in `zreflect/`, and never run `registry.py --reseal` or `trust.py --release` (both are upstream release-maintainer-only; `--release` targets `SEAL.json["upstream_repo"]` or `ANCHORS.json["repo"]`, and repo-local gate `reflect-local/check_skill_sync.py` enforces staging `skills/einfacht/SKILL.md` whenever `zreflect/SUITE.sig` is updated).
 - **No middle layers (`no_middle_layers`, `check_layers.py`)**: Suite callers in `zreflect/*.py` invoke target functions directly; verbatim pass-through wrappers and single-use private forwarding wrappers are rejected.
 - **Consumer extensions (`reflect-local/` or `REFLECT_LOCAL_DIR`)**: Put `measure_*.py` (`from facts import fact; def measure(): ...`), custom `check_*.py` (`GATE = meta(..., scopes=...)`), `principles.json`, and `hook.py` here. Custom gates do **not** need upstreaming and are guarded only by the consumer repo's `ANCHORS.json` (`local_scripts` -> `seal.core`), never `SUITE.sig`.
 - **Impact selection (`impact.py`)**: `zreflect/`, `reflect-local/`, `.github/`, `ANCHORS.json`, `knobs.json`, `SEAL.json`, and `git` errors fail-closed to all gates; normal project files only run gates matching their declared `knobs` or `scopes` (e.g. `"*"`, `"*.py"`).
@@ -22,11 +22,11 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
 
 ## 2. Install & Upgrade Suite (`SUITE.sig`, Zero Manual Requests)
 
-- **Bootstrap a new consumer repo**:
+- **Bootstrap a new consumer repo** (`facts.py --init` creates `ANCHORS.json` and a clean `reflect-local/hook.py` without copying upstream repo-local scripts):
   ```bash
-  cp -r <suite>/zreflect <suite>/reflect-local <suite>/ruff.toml <repo>/
+  cp -r <suite>/zreflect <suite>/ruff.toml <repo>/
   python3 zreflect/facts.py --init && python3 zreflect/facts.py && python3 zreflect/facts.py --render-doc
-  python3 zreflect/trust.py --init && python3 reflect-local/hook.py --chain
+  python3 reflect-local/hook.py --chain
   ```
 - **Upgrade an existing consumer repo** (**never hand-copy `zreflect/` or manually file `seal.core`/`principles.edit` requests**):
   ```bash

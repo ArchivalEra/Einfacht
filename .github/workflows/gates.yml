@@ -55,6 +55,10 @@ jobs:
           # （`Could not find a part of the path 'D:\dev\null'`），
           # 实测 CI 的 Windows 腿就是这么红的。输出本来就不长，留着。
           python zreflect/registry.py --verify-seal
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+            python zreflect/trust.py --verify-pr-base "origin/${{ github.base_ref }}"
+          fi
           python zreflect/registry.py --gates
           python zreflect/registry.py --selftest-modules
           # 不给文档名 ⇒ 查全部有机器块的文档（STATE + PRINCIPLES）

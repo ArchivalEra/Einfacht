@@ -20,6 +20,7 @@ _KNOBS_JSON = "knobs.json"
 _SEAL_TARGET = "zreflect/SEAL.json"
 _GATE_OFF = "gate.off"
 _SUITE_RELEASE = "suite.release"
+KEY_ROTATE_ACTION = "key.rotate"
 CONTROLLED_PREFIXES = ("zreflect/", "reflect-local/", "questions/")
 CONTROLLED_FILES = frozenset({"PRINCIPLES.md", _KNOBS_JSON, "ruff.toml"})
 POLICY_KNOBS = (
@@ -205,6 +206,8 @@ def _verify_envelope_meta(rec, *, repo_name, action, target, pub_b64, revoked_id
             return None, [M("approval.expired", id=rid, target=target)]
     if body.get("repo") != repo_name or body.get("action") != action or (body.get("target") or body.get("target_path")) != target:
         return None, [M("approval.scope_mismatch", action=action, target=target)]
+    if action == KEY_ROTATE_ACTION and body.get("delegation_id"):
+        return None, [M("approval.scope_mismatch", action=action, target=target)]
     return body, []
 
 
@@ -262,6 +265,15 @@ def verify_suite_sig(seal_data, suite_sig, *, pub_b64, pq_pub=None, upstream_rep
     return _verify_sig(suite_sig, pub_b64=pub_b64, pq_pub=pq_pub, target=target, verify_sig_fn=verify_sig_fn)
 
 
+def upstream_release_anchor(anchors, *, default_repo=TRUSTED_UPSTREAM_REPO, default_pub=None, default_pq_pub=None):
+    """Return `(upstream_repo, upstream_release_pub, upstream_pq_pub)` for verifying `SUITE.sig`."""
+    anc = anchors if isinstance(anchors, dict) else {}
+    up_repo = anc.get("upstream_repo") or default_repo
+    if anc.get("upstream_release_pub"):
+        return up_repo, anc.get("upstream_release_pub"), anc.get("upstream_pq_pub") or None
+    return up_repo, default_pub, default_pq_pub
+
+
 def _validate_migrate_header(raw, suite_seq):
     if not isinstance(raw, dict) or not isinstance(raw.get("repo"), str) or not raw.get("repo"):
         return None, [M("approval.anchors_broken")]
@@ -292,7 +304,8 @@ def clean_principles(raw_pr):
     return {k: v for k, v in (raw_pr or {}).items() if k != "doc_py_sha256"}
 
 
-def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=None):
+def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=None,
+                    upstream_repo=None, upstream_release_pub=None, upstream_pq_pub=None):
     """4-law migration algebra (schema 1 -> 2): idempotent, monotonic, total, scope-preserving."""
     new_seq, probs = _validate_migrate_header(raw, suite_seq)
     if probs or new_seq is None:
@@ -314,6 +327,16 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
     }
     if raw.get("pq_pub"):
         out["pq_pub"] = raw["pq_pub"]
+    has_up = any(k in raw for k in ("upstream_repo", "upstream_release_pub", "upstream_pq_pub"))
+    up_repo = raw.get("upstream_repo") if has_up else upstream_repo
+    up_pub = raw.get("upstream_release_pub") if has_up else upstream_release_pub
+    up_pq = raw.get("upstream_pq_pub") if has_up else upstream_pq_pub
+    if up_repo:
+        out["upstream_repo"] = up_repo
+    if up_pub:
+        out["upstream_release_pub"] = up_pub
+    if up_pq:
+        out["upstream_pq_pub"] = up_pq
     return out, []
 
 
@@ -491,24 +514,73 @@ def _anchors_seq_probs(head_anchors, cur_anchors):
     return []
 
 
+def _eff_upstream(anc, default_repo, default_pub, default_pq):
+    if any(k in anc for k in ("upstream_repo", "upstream_release_pub", "upstream_pq_pub")):
+        return (
+            anc.get("upstream_repo") or None,
+            anc.get("upstream_release_pub") or None,
+            anc.get("upstream_pq_pub") or None,
+        )
+    if default_pub is not None:
+        return default_repo or None, default_pub, default_pq or None
+    return None, None, None
+
+
+def anchor_keys_digest(anc, *, default_upstream_repo=TRUSTED_UPSTREAM_REPO,
+                       default_upstream_pub=None, default_upstream_pq_pub=None):
+    """Canonical sha256 binding local (`approver_pub`, `pq_pub`) and upstream release keys."""
+    a = anc if isinstance(anc, dict) else {}
+    up_repo, up_pub, up_pq = _eff_upstream(
+        a, default_upstream_repo, default_upstream_pub, default_upstream_pq_pub,
+    )
+    return sha256_bytes(canonical_json({
+        "approver_pub": a.get("approver_pub"),
+        "pq_pub": a.get("pq_pub") or None,
+        "upstream_repo": up_repo,
+        "upstream_release_pub": up_pub,
+        "upstream_pq_pub": up_pq,
+    }))
+
+
 def _anchors_header_probs(head_anchors, cur_anchors):
     if not isinstance(head_anchors, dict) or not isinstance(cur_anchors, dict):
         return [M("approval.anchors_broken")]
     same_repo = (cur_anchors.get("repo") or "") == (head_anchors.get("repo") or "")
-    same_pub = cur_anchors.get("approver_pub") == head_anchors.get("approver_pub")
-    same_pq_pub = (cur_anchors.get("pq_pub") or None) == (head_anchors.get("pq_pub") or None)
+    ap = cur_anchors.get("approver_pub")
+    has_pub = isinstance(ap, str) and bool(ap.strip())
     lock_ok = not (head_anchors.get("lock_core") and not cur_anchors.get("lock_core"))
     rev_ok = not (set(head_anchors.get("revoked_ids") or ()) - set(cur_anchors.get("revoked_ids") or ()))
     qdir_changed = (cur_anchors.get("questions_dir") or "questions") != (head_anchors.get("questions_dir") or "questions")
     knobs_changed = cur_anchors.get("knobs_sha256", "NONE") != head_anchors.get("knobs_sha256", "NONE")
     qdir_ok = (not qdir_changed) or knobs_changed
-    if not (same_repo and same_pub and same_pq_pub and lock_ok and rev_ok and qdir_ok):
+    if not (same_repo and has_pub and lock_ok and rev_ok and qdir_ok):
         return [M("approval.anchors_broken")]
     return _anchors_seq_probs(head_anchors, cur_anchors)
 
 
+def _eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
+                       verify_sig_fn, default_upstream_repo, default_upstream_pub, default_upstream_pq_pub):
+    prev_k = anchor_keys_digest(
+        head_anchors, default_upstream_repo=default_upstream_repo,
+        default_upstream_pub=default_upstream_pub, default_upstream_pq_pub=default_upstream_pq_pub,
+    )
+    cur_k = anchor_keys_digest(
+        cur_anchors, default_upstream_repo=default_upstream_repo,
+        default_upstream_pub=default_upstream_pub, default_upstream_pq_pub=default_upstream_pq_pub,
+    )
+    if prev_k == cur_k:
+        return []
+    return verify_receipt(
+        receipt, repo_name=repo_name, action=KEY_ROTATE_ACTION, target=ANCHORS_FILE,
+        prev_sha256=prev_k, target_sha256=cur_k, pub_b64=pub, pq_pub=pq_pub,
+        revoked_ids=revoked, verify_sig_fn=verify_sig_fn,
+    )
+
+
 def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, verify_sig_fn=None,
-                           suite_principles_md_sha=None, disk_questions=None):
+                           suite_principles_md_sha=None, disk_questions=None,
+                           default_upstream_repo=TRUSTED_UPSTREAM_REPO,
+                           default_upstream_pub=None, default_upstream_pq_pub=None):
     """Verify `ANCHORS.json` was not weakened relative to `HEAD:ANCHORS.json`."""
     if head_anchors is None:
         return []
@@ -518,7 +590,13 @@ def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, ver
     pub = head_anchors.get("approver_pub")
     pq_pub = head_anchors.get("pq_pub")
     revoked = head_anchors.get("revoked_ids") or []
-    out = []
+    out = _eval_key_rotation(
+        head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
+        pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
+        default_upstream_repo=default_upstream_repo,
+        default_upstream_pub=default_upstream_pub,
+        default_upstream_pq_pub=default_upstream_pq_pub,
+    )
     for g in sorted(set(cur_anchors.get("off_gates") or ()) - set(head_anchors.get("off_gates") or ())):
         out += verify_receipt(receipt, repo_name=repo_name, action=_GATE_OFF, target=g,
                               prev_sha256="on", target_sha256="off",
@@ -679,10 +757,38 @@ def _selftest_anchors_integrity():
     pq_base = dict(base, pq_pub="PQ_PUB")
     pq_tamper = dict(pq_base, pq_pub="OTHER_PQ")
     pq_drop = dict(base)
+    up_base = dict(base, upstream_repo="fork/e", upstream_release_pub="UP_PUB", upstream_pq_pub="UP_PQ")
+    up_bad_pub = dict(up_base, upstream_release_pub="PUB")
+    up_bad_repo = dict(up_base, upstream_repo="other/e")
+    up_bad_pq = dict(up_base, upstream_pq_pub="OTHER_PQ")
+    up_ok = upstream_release_anchor(dict(base, approver_pub="LOC_PUB"), default_pub="DEF_UP") == (TRUSTED_UPSTREAM_REPO, "DEF_UP", None)
+    rot_pay = {
+        "id": "rec-rot", "repo": _T_ORG, "action": KEY_ROTATE_ACTION, "target_path": ANCHORS_FILE,
+        "prev_sha256": anchor_keys_digest(pq_base), "target_sha256": anchor_keys_digest(pq_tamper),
+        "expires_at": "2099-01-01T00:00:00+00:00",
+    }
+    dual_rot = _hybrid_dual_verify([])
+    rot_ok = eval_anchors_integrity(
+        pq_base, pq_tamper,
+        receipt={"payload": rot_pay, "sig": "s1", "pq_sig": "pqs1"},
+        repo_name=_T_ORG, verify_sig_fn=dual_rot,
+    ) == []
+    rot_deleg = [p.code for p in eval_anchors_integrity(
+        pq_base, pq_tamper,
+        receipt={"payload": {**rot_pay, "delegation_id": "del-1"}, "sig": "s1", "pq_sig": "pqs1"},
+        repo_name=_T_ORG, verify_sig_fn=dual_rot,
+    )] == ["approval.scope_mismatch"]
     return (_selftest_qdir_change(base, rec, req_code)
+            and up_ok
+            and rot_ok
+            and rot_deleg
             and [p.code for p in eval_anchors_integrity(base, shrunk_rev, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
-            and [p.code for p in eval_anchors_integrity(pq_base, pq_tamper, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
-            and [p.code for p in eval_anchors_integrity(pq_base, pq_drop, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN])
+            and [p.code for p in eval_anchors_integrity(pq_base, pq_tamper, receipt=rec, repo_name=_T_ORG)] == [req_code]
+            and [p.code for p in eval_anchors_integrity(pq_base, pq_drop, receipt=rec, repo_name=_T_ORG)] == [req_code]
+            and [p.code for p in eval_anchors_integrity(up_base, up_bad_pub, receipt=rec, repo_name=_T_ORG)] == [req_code]
+            and [p.code for p in eval_anchors_integrity(up_base, up_bad_repo, receipt=rec, repo_name=_T_ORG)] == [req_code]
+            and [p.code for p in eval_anchors_integrity(up_base, up_bad_pq, receipt=rec, repo_name=_T_ORG)] == [req_code]
+            and [p.code for p in eval_anchors_integrity(base, dict(base, approver_pub=""), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN])
 
 
 def _hybrid_dual_verify(seen_pubs):

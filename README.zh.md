@@ -54,9 +54,9 @@ Replay gate: 1 problem(s)
 **Level 1 —— 本地可验证基线（无需外部审批服务端）：**
 
 ```bash
-cp -r <suite>/zreflect <suite>/reflect-local <suite>/ruff.toml <你的仓>/
+cp -r <suite>/zreflect <suite>/ruff.toml <你的仓>/
 cd <你的仓>
-python3 zreflect/facts.py --init        # 生成骨架文档与 ANCHORS.json（不覆盖已有文件）
+python3 zreflect/facts.py --init        # 生成骨架文档、ANCHORS.json 与干净的 reflect-local/hook.py（不覆盖已有文件）
 python3 zreflect/facts.py               # 首次采集指标 -> FACTS.json
 python3 zreflect/facts.py --render-doc  # 渲染 STATE.md 与 PRINCIPLES.md
 python3 reflect-local/hook.py --chain   # 链入已有 .git/hooks/
@@ -88,6 +88,8 @@ python3 zreflect/trust.py --init        # 若未运行过 facts.py --init，用�
 此后每当改动触及 `knobs.json`、`reflect-local/*.py`、`PRINCIPLES.md`、`questions/` 或策略 JSON 时，本地门禁仅做只读校验并直接拒绝，直至你执行 `python3 zreflect/trust.py --submit`（提交到 `EINFACHT_APPROVER_URL`）、在审批 Web UI 放行，再运行 `python3 zreflect/trust.py --sync` 同步回执。
 
 已有消费仓升级上游套件时，切勿手工拷贝覆盖，直接执行 `python3 zreflect/trust.py --upgrade <Einfacht路径>`（验证永不过期的 `SUITE.sig`、临时目录原子替换并支持回滚、保留 `reflect-local/`）。
+
+**运行期依赖：** 除 Python 标准库外，套件运行期唯一第三方依赖为未修改、未随仓打包的 `cryptography`（`Apache-2.0 OR BSD-3-Clause`，仅由 `zreflect/trust.py` 用于验签与 `--keygen` 生钥）；可选静检工具为 `ruff`（`check_lint.py`）与 `mypy`。
 
 ## 什么时候跑什么
 

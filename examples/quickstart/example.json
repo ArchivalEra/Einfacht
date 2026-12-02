@@ -1,12 +1,19 @@
 {
-  "description": "Bootstrap, measure, render, verify, and run the commit phase",
+  "description": "Clean consumer bootstrap (zreflect + ruff.toml only), measure, render, hook commit, and run the commit phase",
   "platforms": ["posix", "windows"],
   "init": false,
+  "minimal_suite": true,
   "steps": [
+    {"argv": ["git", "init", "-q"]},
+    {"argv": ["git", "config", "user.email", "dev@external.example"]},
+    {"argv": ["git", "config", "user.name", "External Dev"]},
     {"argv": ["{python}", "zreflect/facts.py", "--init"]},
     {"argv": ["{python}", "zreflect/facts.py"]},
     {"argv": ["{python}", "zreflect/facts.py", "--render-doc"]},
     {"argv": ["{python}", "zreflect/facts.py", "--check"]},
+    {"argv": ["{python}", "reflect-local/hook.py", "--chain", "{repo}"]},
+    {"argv": ["git", "add", "-A"]},
+    {"argv": ["git", "commit", "-m", "init"]},
     {"argv": ["{python}", "zreflect/registry.py", "--run", "commit"], "contains": ["failed=0", "fatal=0"]}
   ]
 }

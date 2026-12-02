@@ -54,9 +54,9 @@ Dieses README ist das einzige Handbuch für Menschen. Wenn ein Coding-Agent die 
 **Stufe 1 — Lokal prüfbare Basis (ohne externen Server):**
 
 ```bash
-cp -r <suite>/zreflect <suite>/reflect-local <suite>/ruff.toml <dein-repo>/
+cp -r <suite>/zreflect <suite>/ruff.toml <dein-repo>/
 cd <dein-repo>
-python3 zreflect/facts.py --init        # Skelett-Dokumente + ANCHORS.json (überschreibt nie)
+python3 zreflect/facts.py --init        # Skelett-Doku, ANCHORS.json & saubere reflect-local/hook.py (überschreibt nie)
 python3 zreflect/facts.py               # erste Messung -> FACTS.json
 python3 zreflect/facts.py --render-doc  # STATE.md und PRINCIPLES.md rendern
 python3 reflect-local/hook.py --chain   # in bestehende .git/hooks/ einketten
@@ -88,6 +88,8 @@ python3 zreflect/trust.py --init        # falls ein Repo ohne facts.py --init in
 Sobald eine Änderung `knobs.json`, `reflect-local/*.py`, `PRINCIPLES.md`, `questions/` oder Policy-JSONs berührt, prüfen Gates lokal streng nur lesend und blockieren, bis du `python3 zreflect/trust.py --submit` (gegen `EINFACHT_APPROVER_URL`) ausführst, in der Web-UI freigibst und `python3 zreflect/trust.py --sync` aufrufst.
 
 Bestehende Consumer-Repos aktualisieren per `python3 zreflect/trust.py --upgrade <Pfad-zu-Einfacht>` statt manuellem Kopieren (prüft nicht ablaufende `SUITE.sig`, ersetzt `zreflect/` + `ruff.toml` atomar mit Rollback und erhält `reflect-local/`).
+
+**Abhängigkeiten:** Neben der Standardbibliothek genau ein unverändertes, nicht mitgeliefertes Laufzeit-Paket von Drittanbietern: `cryptography` (`Apache-2.0 OR BSD-3-Clause`, ausschließlich von `zreflect/trust.py` für Signaturprüfung und `--keygen` genutzt). Optionale Analyse-Werkzeuge: `ruff` (`check_lint.py`) und `mypy`.
 
 ## Was wann läuft
 
