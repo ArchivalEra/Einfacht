@@ -4,6 +4,6 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -m ruff check . && python3 zreflect/check_layers.py && python3 zreflect/check_layers.py --selftest && python3 zreflect/examples.py check_layers -- rc=0 => no_middle_layers gate, example, and suite scan pass; rc!=0 => Q45 incomplete or middle-layer regression

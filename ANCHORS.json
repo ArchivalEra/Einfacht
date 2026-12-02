@@ -189,8 +189,8 @@
     "questions/38-consolidate-trust-facts-and-impact.md": {
       "body_sha256": "7d3f1e79afb8cd3345eb27808ef5fad46c546767e27f704f43cf6126aa8c0aec",
       "settling": "python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 zreflect/impact.py --selftest && python3 zreflect/harness.py --selftest -- rc=0 => Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests; rc!=0 => Q38 incomplete or regression",
-      "sha256": "e9cd8e6cd60b984f9eb94a8db3bca0a554f11666ada0eb0fe1767ec04ad593a8",
-      "status": "ready-for-agent"
+      "sha256": "6c7764b38a71197e65b106e463b6e8f2ac76578d988fe4c3638ffb586e76fe19",
+      "status": "resolved"
     },
     "questions/39-unify-doc-seal-authorization.md": {
       "body_sha256": "db6427e2c508c885d5f8d8e54fbc86f37bd131968cde149abee399a754457b52",
@@ -231,8 +231,8 @@
     "questions/45-no-middle-layers-gate.md": {
       "body_sha256": "abb856b91b4862d045ef5c239355823ad1d1417d49760399625dfa21325bac96",
       "settling": "python3 -m ruff check . && python3 zreflect/check_layers.py && python3 zreflect/check_layers.py --selftest && python3 zreflect/examples.py check_layers -- rc=0 => no_middle_layers gate, example, and suite scan pass; rc!=0 => Q45 incomplete or middle-layer regression",
-      "sha256": "e3753608ff81acbcf1b3c15e19b788c8aef6fde4fa2992fdc3aa9711dc78deb6",
-      "status": "ready-for-agent"
+      "sha256": "03f4f33502191725fce7943c0c8bda8ea8a94966f8e1cd14dd35eef12207431e",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",

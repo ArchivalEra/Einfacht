@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 zreflect/impact.py --selftest && python3 zreflect/harness.py --selftest -- rc=0 => Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests; rc!=0 => Q38 incomplete or regression
 
