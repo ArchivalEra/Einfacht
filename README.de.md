@@ -87,7 +87,7 @@ python3 zreflect/trust.py --init        # falls ein Repo ohne facts.py --init in
 
 Sobald eine Änderung `knobs.json`, `reflect-local/*.py`, `PRINCIPLES.md`, `questions/` oder Policy-JSONs berührt, prüfen Gates lokal streng nur lesend und blockieren, bis du `python3 zreflect/trust.py --submit` (gegen `EINFACHT_APPROVER_URL`) ausführst, in der Web-UI freigibst und `python3 zreflect/trust.py --sync` aufrufst.
 
-Bestehende Consumer-Repos aktualisieren per `python3 zreflect/trust.py --upgrade <Pfad-zu-Einfacht>` statt manuellem Kopieren (prüft nicht ablaufende `SUITE.sig`, ersetzt `zreflect/` + `ruff.toml` atomar mit Rollback und erhält `reflect-local/`).
+Bestehende Consumer-Repos wechseln Versionen per `python3 zreflect/trust.py --upgrade <Pfad-zu-Einfacht>` statt manuellem Kopieren (vorab zustandslos mit `--check-upgrade <Pfad>` auf Änderungen und `retired`-Hinweise prüfen). Vorwärts-Upgrades derselben Quelle werden automatisch über `SUITE.sig` geprüft; Downgrades oder Distro-Wechsel (`upstream_repo` / `upstream_release_pub`) erfordern eine vom Repo-Owner signierte `suite.switch`-Quittung (bei Schlüsselwechsel zusammen mit `key.rotate`), ersetzen `zreflect/` + `ruff.toml` atomar mit Rollback und erhalten `reflect-local/`.
 
 **Abhängigkeiten:** Neben der Standardbibliothek genau ein unverändertes, nicht mitgeliefertes Laufzeit-Paket von Drittanbietern: `cryptography` (`Apache-2.0 OR BSD-3-Clause`, ausschließlich von `zreflect/trust.py` für Signaturprüfung und `--keygen` genutzt). Optionale Analyse-Werkzeuge: `ruff` (`check_lint.py`) und `mypy`.
 
@@ -112,7 +112,7 @@ Jedes Gate implementiert `--selftest` mit Red-First-Fällen (`★`). `python3 zr
 
 `zreflect/` enthält ausschließlich nicht weiter komprimierbare, dateiübergreifende Basisprimitive: Registerabgleich (`check_facts`), Befehls-Replay (`check_facts_replay`), AST-Grenzprüfungen (`check_snapshots`, `check_layers`, `check_i18n`, `check_explain`), Fragen-Settler (`check_questions`) sowie Siegel- und Ankerprüfung (`trust`, `trust_core`).
 
-Projektspezifische Regeln gehören in `PRINCIPLES.md` (`reflect-local/principles.json`) oder `reflect-local/check_*.py`, nicht in `zreflect/`. Wenn frühere Core-Gates eingestellt werden (`check_right`, `check_retractions`, `check_instruments`), lehnt `trust.py --upgrade` deren Verbleib in `zreflect/` ab, `check_stale.py` meldet in `REFLECT_RETIRED` geführte Namen, und die Historie steht in [HISTORY.md](HISTORY.md).
+Projektspezifische Regeln gehören in `PRINCIPLES.md` (`reflect-local/principles.json`) oder `reflect-local/check_*.py`, nicht in `zreflect/`. Wenn frühere Core-Gates oder Schalter eingestellt werden (`check_right`, `check_retractions`, `check_instruments`), geben `trust.py --check-upgrade` und `--upgrade` nicht-blockierende Hinweise für entfernte Gates/`stale_off_gates` (und Bereinigungshinweise für entfernte Schalter in `knobs.json`), `check_stale.py` meldet in `REFLECT_RETIRED` geführte Namen, und die Historie steht in [HISTORY.md](HISTORY.md).
 
 ## Repository-Karte
 

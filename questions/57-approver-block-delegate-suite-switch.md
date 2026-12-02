@@ -4,6 +4,6 @@
 
 **Blocked by:** Q52
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import pathlib,sys; s=pathlib.Path('/mnt/hdd/t3code-projects/Einfacht-approve-individual/approver/store.py').read_text(); sys.exit(0 if 'suite.switch' in s else 1)" -- rc=0 => approver control plane enforces single-approval-only for suite.switch; rc!=0 => approver does not yet restrict delegate_30m on suite.switch

@@ -87,7 +87,7 @@ python3 zreflect/trust.py --init        # if initializing a repo without facts.p
 
 When a change touches `knobs.json`, `reflect-local/*.py`, `PRINCIPLES.md`, `questions/`, or policy JSONs, gates stay strictly read-only and fail locally until you run `python3 zreflect/trust.py --submit` (against `EINFACHT_APPROVER_URL`), approve in the Approver Web UI, and run `python3 zreflect/trust.py --sync`.
 
-Existing consumer repos upgrade without hand-copying files via `python3 zreflect/trust.py --upgrade <path-to-Einfacht>` (verifies non-expiring `SUITE.sig`, atomically swaps `zreflect/` + `ruff.toml` with rollback, and preserves `reflect-local/`).
+Existing consumer repos switch versions via `python3 zreflect/trust.py --upgrade <path-to-Einfacht>` (preview diffs and retired items first with `--check-upgrade <path>` — stateless live inspection with zero history tables). Same-upstream forward upgrades verify `SUITE.sig` automatically; downgrades or cross-distro switches (`upstream_repo` / `upstream_release_pub` changes) require an owner-signed `suite.switch` receipt (plus `key.rotate` when rotating keys), then atomically swap `zreflect/` + `ruff.toml` with rollback and preserve `reflect-local/`.
 
 **Dependencies:** Standard library plus one unmodified, unbundled runtime third-party package: `cryptography` (`Apache-2.0 OR BSD-3-Clause`, used only by `zreflect/trust.py` for signature verification and `--keygen`). Optional static-check tools: `ruff` (`check_lint.py`) and `mypy`.
 
@@ -112,7 +112,7 @@ Every gate implements `--selftest` with red-first assertions (`★`). `python3 z
 
 `zreflect/` keeps only incompressible cross-file primitives: ledger reconciliation (`check_facts`), command replay (`check_facts_replay`), AST static boundaries (`check_snapshots`, `check_layers`, `check_i18n`, `check_explain`), question settlers (`check_questions`), and seal/anchor verification (`trust`, `trust_core`).
 
-Project-specific rules belong in `PRINCIPLES.md` (`reflect-local/principles.json`) or `reflect-local/check_*.py`, not in `zreflect/`. When upstream core gates are retired (`check_right`, `check_retractions`, `check_instruments`), `trust.py --upgrade` refuses leftover retired files in `zreflect/`, `check_stale.py` flags any name configured in `REFLECT_RETIRED`, and rule history lives in [HISTORY.md](HISTORY.md).
+Project-specific rules belong in `PRINCIPLES.md` (`reflect-local/principles.json`) or `reflect-local/check_*.py`, not in `zreflect/`. When upstream core gates or knobs are retired (`check_right`, `check_retractions`, `check_instruments`), `trust.py --check-upgrade` and `--upgrade` surface non-blocking compatibility hints for removed gates/`stale_off_gates` (and cleanup hints for retired keys in `knobs.json`), `check_stale.py` flags any name configured in `REFLECT_RETIRED`, and rule history lives in [HISTORY.md](HISTORY.md).
 
 ## Repository map
 

@@ -87,7 +87,7 @@ python3 zreflect/trust.py --init        # 若未运行过 facts.py --init，用�
 
 此后每当改动触及 `knobs.json`、`reflect-local/*.py`、`PRINCIPLES.md`、`questions/` 或策略 JSON 时，本地门禁仅做只读校验并直接拒绝，直至你执行 `python3 zreflect/trust.py --submit`（提交到 `EINFACHT_APPROVER_URL`）、在审批 Web UI 放行，再运行 `python3 zreflect/trust.py --sync` 同步回执。
 
-已有消费仓升级上游套件时，切勿手工拷贝覆盖，直接执行 `python3 zreflect/trust.py --upgrade <Einfacht路径>`（验证永不过期的 `SUITE.sig`、临时目录原子替换并支持回滚、保留 `reflect-local/`）。
+已有消费仓切版升级时，切勿手工拷贝覆盖，直接执行 `python3 zreflect/trust.py --upgrade <Einfacht路径>`（可先用 `--check-upgrade <路径>` 做无历史现态兼容检查与 `retired` Hint 提示）。同源顺向升级凭上游 `SUITE.sig` 自动放行；任意降级或跨发行版切换（`upstream_repo` / `upstream_release_pub` 变更）需消费仓 Owner 签批 `suite.switch` 回执（换源换钥协同 `key.rotate`），随后临时目录原子替换 `zreflect/` + `ruff.toml`、支持回滚并保留 `reflect-local/`。
 
 **运行期依赖：** 除 Python 标准库外，套件运行期唯一第三方依赖为未修改、未随仓打包的 `cryptography`（`Apache-2.0 OR BSD-3-Clause`，仅由 `zreflect/trust.py` 用于验签与 `--keygen` 生钥）；可选静检工具为 `ruff`（`check_lint.py`）与 `mypy`。
 
@@ -112,7 +112,7 @@ python3 zreflect/trust.py --init        # 若未运行过 facts.py --init，用�
 
 `zreflect/` 核心目录只保留不可再压缩的跨文件基础原语：台账对账（`check_facts`）、命令复跑（`check_facts_replay`）、AST 边界检查（`check_snapshots`、`check_layers`、`check_i18n`、`check_explain`）、悬案结算（`check_questions`）以及封缄与信任校验（`trust`、`trust_core`）。
 
-具体业务规范一律收口到 `PRINCIPLES.md`（`reflect-local/principles.json`）或消费仓自己的 `reflect-local/check_*.py`，不再往 `zreflect/` 堆砌专有检查器。上游已退役的旧核心闸门（`check_right`、`check_retractions`、`check_instruments`）在执行 `trust.py --upgrade` 时会被拒绝残留在 `zreflect/` 中，配置在 `REFLECT_RETIRED` 中的退役名由 `check_stale.py` 拦截，规则变迁记录在 [HISTORY.md](HISTORY.md)。
+具体业务规范一律收口到 `PRINCIPLES.md`（`reflect-local/principles.json`）或消费仓自己的 `reflect-local/check_*.py`，不再往 `zreflect/` 堆砌专有检查器。上游已退役的旧核心闸门或旋钮（`check_right`、`check_retractions`、`check_instruments`）在执行 `trust.py --check-upgrade` / `--upgrade` 时会对已移除门禁与 `stale_off_gates` 输出非阻断 Hint（对 `knobs.json` 里残留的已退役旋钮给出清理提示），配置在 `REFLECT_RETIRED` 中的退役名由 `check_stale.py` 拦截，规则变迁记录在 [HISTORY.md](HISTORY.md)。
 
 ## 仓库文件地图
 

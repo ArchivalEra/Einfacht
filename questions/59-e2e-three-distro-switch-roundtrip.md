@@ -4,6 +4,6 @@
 
 **Blocked by:** Q54, Q56
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if any('three_distro' in name for name, _ in trust._cases()) else 1)" -- rc=0 => E2E three-distro (19 -> 2 -> 3 -> 19) switch selftest is registered and passes; rc!=0 => three-distro switch selftest missing

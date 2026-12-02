@@ -273,50 +273,50 @@
     "questions/52-suite-switch-action-contract.md": {
       "body_sha256": "85348b1efd25d80d0feab0db5003c33157b138e05f884c2b2e50ce0c66978486",
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust_core; sys.exit(0 if getattr(trust_core, 'SUITE_SWITCH_ACTION', None) == 'suite.switch' else 1)\" -- rc=0 => suite.switch action contract is defined; rc!=0 => suite.switch contract not yet implemented",
-      "sha256": "f2a1b8b5a5521717fb574128c30c3de706b70d7ed0c9a4603bc63caf162da45d",
-      "status": "ready-for-agent"
+      "sha256": "19dcf6ae048ac6edcafa4b5bed5a179d0ca5627b7e637d1e2d7e46719d5c57a5",
+      "status": "resolved"
     },
     "questions/53-allow-approved-seq-downgrade-in-core.md": {
       "body_sha256": "21fd322194d1108f6fc3757b52b18419eda6b8fe4949147ecbf23fcbf2b16c1f",
       "settling": "python3 -c \"import inspect,sys; sys.path.insert(0,'zreflect'); import trust_core; fn=getattr(trust_core,'migrate_anchors',None); sys.exit(1 if not fn or 'allow_switch' not in inspect.signature(fn).parameters else (0 if (lambda r: not r[1] and r[0] and r[0]['suite_seq']==2)(fn({'schema':2,'repo':'o/r','approver_pub':'P','suite_seq':19,'suite_tree_sha256':'a'}, suite_seq=2, suite_tree_sha='b', allow_switch=True)) else 1))\" -- rc=0 => migrate_anchors permits authorized non-monotonic suite_seq switches (19 -> 2); rc!=0 => monotonic suite_seq constraint still blocks switching",
-      "sha256": "78965dc7c489685a7dc3d7f07590af93c777475a7221edd6f936a83c68375201",
-      "status": "ready-for-agent"
+      "sha256": "0d1d720df54d97e13599b275db75c018e119dc4a9be7a70fc4f205a393c9a8cc",
+      "status": "resolved"
     },
     "questions/54-cross-distro-and-approved-downgrade-upgrade.md": {
       "body_sha256": "8aef34f001dc14ce55c5c1876381d71dc2bff02625572587a257edcbd2768214",
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'verify_suite_switch', None)) else 1)\" -- rc=0 => trust.py supports approved arbitrary-direction downgrade and cross-distro suite switching; rc!=0 => trust.py still hard-blocks seq decreases",
-      "sha256": "fed430c5ce49748ba219606bd8360d86990ae95918b694449f7e8b1b5c4b7518",
-      "status": "ready-for-agent"
+      "sha256": "9dd4003e703725967b5b6c08984434e87faa33b70bfdda5004f3506f0d346938",
+      "status": "resolved"
     },
     "questions/55-stateless-compat-check-and-hint.md": {
       "body_sha256": "941e49c821dda501fee39fcdac1070dea750d24fdff722b972775181d4c9eae3",
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'compat_report', None)) else 1)\" -- rc=0 => stateless compat_report and --check-upgrade hint inspector are available; rc!=0 => upgrade compatibility hints not yet implemented",
-      "sha256": "51b5c7ddf886e17c35e6975e4b06846960fcc6bdb825b55943c49f1c88e65f58",
-      "status": "ready-for-agent"
+      "sha256": "eae978a86f611e725516e3a8202a251c2504c3011c108169d3061f93f62d2924",
+      "status": "resolved"
     },
     "questions/56-non-blocking-retired-gate-switch-hint.md": {
       "body_sha256": "05b2ef82e5cf69e05e785d89635b5200463893c7f66a9474724c6f4798b11513",
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'format_compat_hints', None)) else 1)\" -- rc=0 => compat hints are surfaced on upgrade/downgrade instead of hard-blocking clean cross-version switches; rc!=0 => cross-version switches remain blocked on retired gate lists",
-      "sha256": "07f1b6ef51fa2ea582d2b8b34c9896576ab16b3e5c8d50f0a7143b858f63d670",
-      "status": "ready-for-agent"
+      "sha256": "5dcc417d704b17d95350c49a27846e8cc4de7fd63b05fba97ae886a01b116f1a",
+      "status": "resolved"
     },
     "questions/57-approver-block-delegate-suite-switch.md": {
       "body_sha256": "728bab4cd15dc5ef71e3e9c54d25b83f2df9bed806366ff90a686fd6059c1ece",
       "settling": "python3 -c \"import pathlib,sys; s=pathlib.Path('/mnt/hdd/t3code-projects/Einfacht-approve-individual/approver/store.py').read_text(); sys.exit(0 if 'suite.switch' in s else 1)\" -- rc=0 => approver control plane enforces single-approval-only for suite.switch; rc!=0 => approver does not yet restrict delegate_30m on suite.switch",
-      "sha256": "99155e044d838f41cacc4e945f0a9d3f58539e6430890e30128dd26835f6ba47",
-      "status": "ready-for-agent"
+      "sha256": "2f44c9e8629098f15dacefd06cd92c522e909dd98d8c09ac8ccd4f2bec01c285",
+      "status": "resolved"
     },
     "questions/58-version-switching-docs-and-i18n.md": {
       "body_sha256": "b757c9ebe50347d42f39f85b745b18a385020f00de1cc633e0e7ebd6a7b8dbd5",
       "settling": "python3 -c \"import pathlib,sys; docs=('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md'); sys.exit(0 if all('suite.switch' in pathlib.Path(d).read_text() for d in docs) else 1)\" -- rc=0 => all three READMEs and SKILL.md document approved version switching and compat hints; rc!=0 => version-switching docs missing",
-      "sha256": "7ed4028e401ae71521cf9d29b364c5baba273ea1421fc08a77a0040e700cb952",
-      "status": "ready-for-agent"
+      "sha256": "3a69d1d9f5ff30b39a8812c81eaf27328d00af0074c8e2e2279004005084f677",
+      "status": "resolved"
     },
     "questions/59-e2e-three-distro-switch-roundtrip.md": {
       "body_sha256": "198d3dace230846dd4374ef03d45fb646e650e4aeea746d86174664421d20996",
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if any('three_distro' in name for name, _ in trust._cases()) else 1)\" -- rc=0 => E2E three-distro (19 -> 2 -> 3 -> 19) switch selftest is registered and passes; rc!=0 => three-distro switch selftest missing",
-      "sha256": "5cfae493372193fc0ffa962511d2acecff60341867ecd07bb87c87d69b41675d",
-      "status": "ready-for-agent"
+      "sha256": "79299cc292878c06477a606ebce7692a68b8bed0b7faee5769fc9bad94509dc5",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",
@@ -324,7 +324,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 24,
-  "suite_tree_sha256": "9c7845a9baa1db079ced22c1023e454aaf5c576709d46f6867a2413ea0d0f606",
+  "suite_tree_sha256": "fdf818e2ace6b0d1e563f374990ab774ea931bdc6f2f3def21ce711335b4fc2c",
   "upstream_release_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
   "upstream_repo": "ArchivalEra/Einfacht"
 }

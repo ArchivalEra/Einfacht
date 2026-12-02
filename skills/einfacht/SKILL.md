@@ -28,12 +28,12 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
   python3 zreflect/facts.py --init && python3 zreflect/facts.py && python3 zreflect/facts.py --render-doc
   python3 reflect-local/hook.py --chain
   ```
-- **Upgrade an existing consumer repo** (**never hand-copy `zreflect/` or manually file `seal.core`/`principles.edit` requests**):
+- **Upgrade or switch suite versions (`SUITE.sig` + optional `suite.switch`)** (**never hand-copy `zreflect/`**):
   ```bash
+  python3 zreflect/trust.py --check-upgrade <path-to-Einfacht>   # stateless compat report + retired hints
   python3 zreflect/trust.py --upgrade <path-to-Einfacht>
   ```
-  Verifies `<suite>/zreflect/SEAL.json` + `<suite>/zreflect/SUITE.sig` (`suite.release`, non-expiring), blocks `suite_seq` downgrades, swaps `zreflect/` + `ruff.toml`, preserves `reflect-local/`, cleans stale legacy `pre-push` wrappers and `doc_py_sha256`, refreshes `FACTS.json` (with `--allow-drop` for retired fact keys) / `STATE.md` / `PRINCIPLES.md` / `hook.py --chain`, and updates `ANCHORS.json`.
-  - If `--upgrade` fails with `approval.receipt_required` (`suite.release`) or `trust.suite_downgrade`, the source checkout lacks a valid `SUITE.sig` (not released upstream) or has an older `suite_seq` than `ANCHORS.json`.
+  Same-upstream forward upgrades (`new_seq >= old_seq`) verify `<suite>/zreflect/SEAL.json` + non-expiring `SUITE.sig` automatically. Arbitrarily switching versions or distros (downgrades `new_seq < old_seq`, or changing `upstream_repo` / `upstream_release_pub`) requires an owner-signed non-delegable `suite.switch` receipt (paired with `key.rotate` if keys change) alongside valid target `SUITE.sig`. `--upgrade` atomically swaps `zreflect/` + `ruff.toml`, emits non-blocking retired gate/knob hints (`format_compat_hints`), preserves `reflect-local/`, cleans stale `pre-push` wrappers and `doc_py_sha256`, refreshes `FACTS.json` / `STATE.md` / `PRINCIPLES.md` / `hook.py --chain`, and updates `ANCHORS.json` with zero upgrade history table.
 
 ## 3. Filing & Landing Approval Requests (`--submit` / `--sync`)
 
@@ -49,14 +49,15 @@ python3 zreflect/registry.py --run commit
 - **`rc=1` on `--submit` is normal**: `--submit` prints `approval.request_submitted` (`req-...`, URL) and exits `1` whenever requests stay `pending` (only zero changes or auto-delegated `delegate_30m` hits exit `0`). Do not fall back to manual `POST /requests`. Re-running `--submit` supersedes pending requests cleanly; denied targets have a 2-minute cooldown (`approval.request_rejected_duplicate`).
 - **Preflight traps before `--submit` can file**:
   - `seal.file_tampered` / `seal.unlisted_file`: `--submit` validates `zreflect/SEAL.json` on disk first and aborts if anything in `zreflect/` changed or is unlisted. Restore `zreflect/` (`--upgrade` or git checkout) and move custom code to `reflect-local/`.
-  - `approval.anchors_broken`: never hand-edit or `git rm ANCHORS.json` (`HEAD:ANCHORS.json` enforces unchanged `repo`, `approver_pub`, `lock_core`, and monotonic `suite_seq` / `revoked_ids`; `questions_dir` may change only alongside an approved `knobs.json` `gate.off` receipt). Only `--init`, `--migrate`, `--upgrade`, and `--sync` modify `ANCHORS.json`.
+  - `approval.anchors_broken`: never hand-edit or `git rm ANCHORS.json` (`HEAD:ANCHORS.json` enforces unchanged `repo`, `lock_core`, monotonic `revoked_ids`; key changes require non-delegable `key.rotate` by old keys, downgrades / cross-distro switches require non-delegable `suite.switch`, and `questions_dir` may change only alongside an approved `knobs.json` `gate.off` receipt). Only `--init`, `--migrate`, `--upgrade`, and `--sync` modify `ANCHORS.json`.
 - **Automatic target-to-action mapping in `--submit`**:
+  - `ANCHORS.json` (key changes) -> `key.rotate` *(non-delegable)*
   - `knobs.json`, or added `REFLECT_OFF_GATES` basenames (`check_*.py`, `doctor.py`) -> `gate.off`
   - `REFLECT_NO_PRINCIPLES` -> `principles.disable`
   - `reflect-local/*.py` & `reflect-local/principles.json` -> `seal.core`
   - `PRINCIPLES.md` -> `principles.edit` *(exempt on signed `SUITE.sig` `--upgrade`; `zreflect/doc.py` covered solely by `SEAL.json`)*
   - `questions/*.md` -> `question.create` / `question.modify` / `question.delete` *(exempt: settling -> `resolved`, or toggling `ready-for-human` <-> `ready-for-agent` with identical body & `Settling:`)*
-  - `zreflect/SEAL.json` -> `seal.core` *(only when `SUITE.sig` absent; prefer `--upgrade`)*
+  - `zreflect/SEAL.json` -> `suite.switch` *(non-delegable, on downgrades / cross-distro switches)* or `seal.core` *(when `SUITE.sig` absent)*
 - **Env & paths**: `EINFACHT_APPROVER_URL` (default `http://127.0.0.1:18443`), `EINFACHT_APPROVAL_RECEIPT` (default `<git-common-dir>/einfacht-receipt.json`, shared across worktrees), `EINFACHT_APPROVER_PUB` / `/etc/einfacht-approver/signing_pub.pem`. `ANCHORS.json["repo"]` (`<owner>/<repo>` from `origin`, else dirname) must match the bound approver keychain.
 
 ## 4. Facts, Knobs & Ledgers

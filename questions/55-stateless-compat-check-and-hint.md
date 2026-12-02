@@ -4,6 +4,6 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'compat_report', None)) else 1)" -- rc=0 => stateless compat_report and --check-upgrade hint inspector are available; rc!=0 => upgrade compatibility hints not yet implemented

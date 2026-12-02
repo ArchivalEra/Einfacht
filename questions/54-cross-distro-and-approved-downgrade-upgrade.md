@@ -7,6 +7,6 @@
 
 **Blocked by:** Q52, Q53
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'verify_suite_switch', None)) else 1)" -- rc=0 => trust.py supports approved arbitrary-direction downgrade and cross-distro suite switching; rc!=0 => trust.py still hard-blocks seq decreases

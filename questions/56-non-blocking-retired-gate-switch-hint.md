@@ -4,6 +4,6 @@
 
 **Blocked by:** Q54, Q55
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'format_compat_hints', None)) else 1)" -- rc=0 => compat hints are surfaced on upgrade/downgrade instead of hard-blocking clean cross-version switches; rc!=0 => cross-version switches remain blocked on retired gate lists
