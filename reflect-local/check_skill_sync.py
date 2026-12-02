@@ -11,11 +11,11 @@ import gate  # noqa: E402
 from gate import fatal, finish, main_selftest_or, meta  # noqa: E402
 from i18n import M  # noqa: E402
 
-SUITE_SIG_REL = "zreflect/SUITE.sig.jsonl"
+ATTEST_BUNDLE_REL = "zreflect/SUITE.sig.jsonl"
 SKILL_MD_REL = "skills/einfacht/SKILL.md"
 
 
-def problems(changed, sig_rel=SUITE_SIG_REL, skill_rel=SKILL_MD_REL):
+def problems(changed, sig_rel=ATTEST_BUNDLE_REL, skill_rel=SKILL_MD_REL):
     """Return `[Message]` if `sig_rel` is in `changed` without `skill_rel`."""
     normed = {(s[2:] if s.startswith("./") else s) for line in changed if (s := line.strip().strip('"'))}
     if sig_rel in normed and skill_rel not in normed:
@@ -59,7 +59,7 @@ def _changed_mode(argv):
 
 
 def run(argv=None):
-    """Check staged commit paths (or `--changed`) for paired `SUITE.sig` and `SKILL.md` updates."""
+    """Check staged commit paths (or `--changed`) for paired `SUITE.sig.jsonl` and `SKILL.md` updates."""
     args = list(argv or ())
     if args and args[0] == "--changed":
         return _changed_mode(args)
@@ -79,11 +79,11 @@ def _git_staged_case():
         subprocess.run(["git", "init", "-q", d], check=True)
         subprocess.run(["git", "-C", d, "config", "user.email", "a@b"], check=True)
         subprocess.run(["git", "-C", d, "config", "user.name", "a"], check=True)
-        sig_p = os.path.join(d, SUITE_SIG_REL)
+        sig_p = os.path.join(d, ATTEST_BUNDLE_REL)
         skill_p = os.path.join(d, SKILL_MD_REL)
         os.makedirs(os.path.dirname(sig_p), exist_ok=True)
         open(sig_p, "w", encoding="utf-8").write('{"suite_seq": 1}\n')
-        subprocess.run(["git", "-C", d, "add", SUITE_SIG_REL], check=True)
+        subprocess.run(["git", "-C", d, "add", ATTEST_BUNDLE_REL], check=True)
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             if _check_repo(d) != 0:
                 return False
@@ -102,9 +102,9 @@ def _cases():
         ("skill_sync.unrelated_or_paired_ok",
          lambda: problems(["README.md"]) == []
          and problems([SKILL_MD_REL]) == []
-         and problems([SUITE_SIG_REL, SKILL_MD_REL]) == []),
+         and problems([ATTEST_BUNDLE_REL, SKILL_MD_REL]) == []),
         ("★ skill_sync.sig_without_skill_rejected",
-         lambda: [p.code for p in problems([SUITE_SIG_REL])] == ["skill_sync.sig_without_skill"]),
+         lambda: [p.code for p in problems([ATTEST_BUNDLE_REL])] == ["skill_sync.sig_without_skill"]),
         ("★ skill_sync.git_staged_sig_rejected_and_paired_passes", _git_staged_case),
     ]
 

@@ -20,8 +20,20 @@ _KNOBS_JSON = "knobs.json"
 _SEAL_TARGET = "zreflect/SEAL.json"
 _GATE_OFF = "gate.off"
 _SUITE_ATTEST = "suite.attest"
+SEAL_CORE_ACTION = "seal.core"
 KEY_ROTATE_ACTION = "key.rotate"
 SUITE_SWITCH_ACTION = "suite.switch"
+ACTIVE_RECEIPT_ACTIONS = frozenset({
+    SEAL_CORE_ACTION,
+    _GATE_OFF,
+    KEY_ROTATE_ACTION,
+    SUITE_SWITCH_ACTION,
+    "principles.edit",
+    "principles.disable",
+    "question.create",
+    "question.modify",
+    "question.delete",
+})
 _NON_DELEGABLE_ACTIONS = (KEY_ROTATE_ACTION, SUITE_SWITCH_ACTION)
 CONTROLLED_PREFIXES = ("zreflect/", "reflect-local/", "questions/")
 CONTROLLED_FILES = frozenset({"PRINCIPLES.md", _KNOBS_JSON, "ruff.toml"})
@@ -163,23 +175,43 @@ def is_legal_status_triage(new_status, new_settling, new_text, prev_entry):
         new_status, new_settling, sha256_text(strip_status_settling(new_text)))
 
 
-def select_receipt(receipt, *, action, target, target_sha256):
-    """Pick matching receipt from a bundle (`{'receipts': [...]}` or list) or single dict."""
+def _receipt_items(receipt):
     if isinstance(receipt, dict) and isinstance(receipt.get("receipts"), list):
-        items = receipt["receipts"]
-    elif isinstance(receipt, list):
-        items = receipt
-    else:
+        return True, receipt["receipts"]
+    if isinstance(receipt, list):
+        return True, receipt
+    return False, []
+
+
+def _candidate_tier(item, *, repo_name, action, target, prev_sha256, target_sha256):
+    if not isinstance(item, dict):
+        return None
+    body = receipt_body(item)
+    if (body.get("action") != action
+            or (body.get("target") or body.get("target_path")) != target
+            or body.get("target_sha256") != target_sha256):
+        return None
+    if repo_name is not None and body.get("repo") != repo_name:
+        return 2
+    if prev_sha256 is not None and body.get("prev_sha256") != prev_sha256:
+        return 1
+    return 0
+
+
+def select_receipt(receipt, *, action, target, target_sha256, repo_name=None, prev_sha256=None):
+    """Pick best matching receipt from a bundle (`{'receipts': [...]}` or list) or single dict."""
+    is_bundle, items = _receipt_items(receipt)
+    if not is_bundle:
         return receipt
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        body = receipt_body(item)
-        if (body.get("action") == action
-                and (body.get("target") or body.get("target_path")) == target
-                and body.get("target_sha256") == target_sha256):
-            return item
-    return items[0] if len(items) == 1 else None
+    matches = sorted(
+        ((t, item) for item in items
+         if (t := _candidate_tier(
+             item, repo_name=repo_name, action=action, target=target,
+             prev_sha256=prev_sha256, target_sha256=target_sha256,
+         )) is not None),
+        key=lambda pair: pair[0],
+    )
+    return matches[0][1] if matches else None
 
 
 TRUSTED_UPSTREAM_REPO = "ArchivalEra/Einfacht"
@@ -205,7 +237,8 @@ def upstream_static_contract(anchors, *, default_repo=TRUSTED_UPSTREAM_REPO,
     return up_repo, up_workflow, up_ref
 
 
-def _is_revoked(body, revoked_ids):
+def is_revoked(body, revoked_ids):
+    """Return revoked `id` or `delegation_id` matched in `revoked_ids`, else `None`."""
     rid = str(body.get("id") or body.get("receipt_id") or "")
     did = str(body.get("delegation_id") or "")
     rev_set = set(revoked_ids or ())
@@ -218,7 +251,7 @@ def _verify_envelope_meta(rec, *, repo_name, action, target, pub_b64, revoked_id
     if not isinstance(rec, dict) or not pub_b64:
         return None, [M("approval.receipt_required", action=action, target=target)]
     body = receipt_body(rec)
-    rev_hit = _is_revoked(body, revoked_ids)
+    rev_hit = is_revoked(body, revoked_ids)
     if rev_hit is not None:
         return None, [M("approval.revoked", id=rev_hit, target=target)]
     rid = str(body.get("id") or body.get("receipt_id") or "")
@@ -244,26 +277,51 @@ def _verify_one_sig(payload_bytes, sig_b64, pub_key, *, target, verify_sig_fn):
     return [M("approval.signature_invalid", target=target)]
 
 
-def _verify_sig(rec, *, pub_b64, target, verify_sig_fn, pq_pub=None):
-    payload = canonical_payload(rec)
-    probs = _verify_one_sig(payload, rec.get("sig"), pub_b64, target=target, verify_sig_fn=verify_sig_fn)
-    if probs or not pq_pub:
+def _verify_single_receipt(rec, *, repo_name, action, target, prev_sha256, target_sha256,
+                           pub_b64, pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
+    body, probs = _verify_envelope_meta(
+        rec, repo_name=repo_name, action=action, target=target,
+        pub_b64=pub_b64, revoked_ids=revoked_ids, now=now)
+    if probs or body is None:
         return probs
+    if body.get("prev_sha256") != prev_sha256 or body.get("target_sha256") != target_sha256:
+        return [M("approval.hash_mismatch", target=target)]
+    payload = canonical_payload(rec)
+    sig_probs = _verify_one_sig(payload, rec.get("sig"), pub_b64, target=target, verify_sig_fn=verify_sig_fn)
+    if sig_probs or not pq_pub:
+        return sig_probs
     return _verify_one_sig(payload, rec.get("pq_sig"), pq_pub, target=target, verify_sig_fn=verify_sig_fn)
 
 
 def verify_receipt(receipt, *, repo_name, action, target, prev_sha256, target_sha256,
                    pub_b64, pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
     """Verify an approval receipt purely via `verify_sig_fn(payload, sig_b64, pub_b64)` (plus optional `pq_pub`)."""
-    picked = select_receipt(receipt, action=action, target=target, target_sha256=target_sha256)
-    body, probs = _verify_envelope_meta(
-        picked, repo_name=repo_name, action=action, target=target,
-        pub_b64=pub_b64, revoked_ids=revoked_ids, now=now)
-    if probs or body is None:
-        return probs
-    if body.get("prev_sha256") != prev_sha256 or body.get("target_sha256") != target_sha256:
-        return [M("approval.hash_mismatch", target=target)]
-    return _verify_sig(picked, pub_b64=pub_b64, pq_pub=pq_pub, target=target, verify_sig_fn=verify_sig_fn)
+    is_bundle, items = _receipt_items(receipt)
+    if not is_bundle:
+        return _verify_single_receipt(
+            receipt, repo_name=repo_name, action=action, target=target,
+            prev_sha256=prev_sha256, target_sha256=target_sha256,
+            pub_b64=pub_b64, pq_pub=pq_pub, revoked_ids=revoked_ids, now=now, verify_sig_fn=verify_sig_fn,
+        )
+    tiered = sorted(
+        ((t, item) for item in items
+         if (t := _candidate_tier(
+             item, repo_name=repo_name, action=action, target=target,
+             prev_sha256=prev_sha256, target_sha256=target_sha256,
+         )) is not None),
+        key=lambda pair: pair[0],
+    )
+    first_err = None
+    for _tier, item in tiered:
+        probs = _verify_single_receipt(
+            item, repo_name=repo_name, action=action, target=target,
+            prev_sha256=prev_sha256, target_sha256=target_sha256,
+            pub_b64=pub_b64, pq_pub=pq_pub, revoked_ids=revoked_ids, now=now, verify_sig_fn=verify_sig_fn,
+        )
+        if not probs:
+            return []
+        first_err = first_err or probs
+    return first_err or [M("approval.receipt_required", action=action, target=target)]
 
 
 def _workflow_matches(got_val, exp_workflow, exp_ref):
@@ -320,7 +378,8 @@ def _parse_json_lines(text):
     return [x for x in items if isinstance(x, dict)]
 
 
-def _parse_attest_entries(raw):
+def parse_attest_entries(raw):
+    """Normalize JSON / JSONL `gh attestation verify` output into a list of entry dicts."""
     if isinstance(raw, bytes):
         raw = raw.decode("utf-8", errors="replace")
     if isinstance(raw, str):
@@ -328,7 +387,7 @@ def _parse_attest_entries(raw):
         if not stripped:
             return []
         try:
-            return _parse_attest_entries(json.loads(stripped))
+            return parse_attest_entries(json.loads(stripped))
         except ValueError:
             return _parse_json_lines(stripped)
     if isinstance(raw, list):
@@ -378,7 +437,7 @@ def verify_suite_attestation(seal_data, contract, *, bundle_data=None, verify_at
     ok, verified_out = verify_attest_fn(seal_data, (exp_repo, exp_wf, exp_ref), bundle_data)
     if not ok:
         return _attest_error_probs(verified_out, target)
-    entries = _parse_attest_entries(verified_out)
+    entries = parse_attest_entries(verified_out)
     return _match_verified_entries(entries, exp_repo, exp_wf, exp_ref, seal_sha256, target)
 
 
@@ -652,12 +711,10 @@ def _eval_questions_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoke
     return probs
 
 
-def anchor_keys_digest(anc, *, default_upstream_repo=TRUSTED_UPSTREAM_REPO):
+def anchor_keys_digest(anc):
     """Canonical sha256 binding local keys (`approver_pub`, `pq_pub`) and upstream static contract `(repo, workflow, ref)`."""
     a = anc if isinstance(anc, dict) else {}
-    up_repo, up_wf, up_ref = upstream_static_contract(
-        a, default_repo=default_upstream_repo or TRUSTED_UPSTREAM_REPO,
-    )
+    up_repo, up_wf, up_ref = upstream_static_contract(a)
     return sha256_bytes(canonical_json({
         "approver_pub": a.get("approver_pub"),
         "pq_pub": a.get("pq_pub") or None,
@@ -686,13 +743,13 @@ def _anchors_header_probs(head_anchors, cur_anchors):
 
 
 def _eval_suite_switch_anchor(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
-                              verify_sig_fn, default_upstream_repo):
+                              verify_sig_fn):
     old_seq = safe_int(head_anchors.get("suite_seq"), 0)
     new_seq = safe_int(cur_anchors.get("suite_seq"), 0)
     if old_seq is None or new_seq is None:
         return [M("approval.anchors_broken")]
-    h_repo, h_wf, h_ref = upstream_static_contract(head_anchors, default_repo=default_upstream_repo or TRUSTED_UPSTREAM_REPO)
-    c_repo, c_wf, c_ref = upstream_static_contract(cur_anchors, default_repo=default_upstream_repo or TRUSTED_UPSTREAM_REPO)
+    h_repo, h_wf, h_ref = upstream_static_contract(head_anchors)
+    c_repo, c_wf, c_ref = upstream_static_contract(cur_anchors)
     prev_sw = suite_switch_digest(h_repo, old_seq, head_anchors.get("suite_tree_sha256"), h_wf, h_ref)
     cur_sw = suite_switch_digest(c_repo, new_seq, cur_anchors.get("suite_tree_sha256"), c_wf, c_ref)
     contract_changed = (h_repo, h_wf, h_ref) != (c_repo, c_wf, c_ref)
@@ -706,10 +763,11 @@ def _eval_suite_switch_anchor(head_anchors, cur_anchors, *, receipt, repo_name, 
     )
 
 
-def _eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
-                       verify_sig_fn, default_upstream_repo):
-    prev_k = anchor_keys_digest(head_anchors, default_upstream_repo=default_upstream_repo)
-    cur_k = anchor_keys_digest(cur_anchors, default_upstream_repo=default_upstream_repo)
+def eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
+                      verify_sig_fn):
+    """Require an owner-signed `key.rotate` receipt when trust roots or upstream contract change."""
+    prev_k = anchor_keys_digest(head_anchors)
+    cur_k = anchor_keys_digest(cur_anchors)
     if prev_k == cur_k:
         return []
     return verify_receipt(
@@ -720,8 +778,7 @@ def _eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq
 
 
 def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, verify_sig_fn=None,
-                           suite_principles_md_sha=None, disk_questions=None,
-                           default_upstream_repo=TRUSTED_UPSTREAM_REPO):
+                           suite_principles_md_sha=None, disk_questions=None):
     """Verify `ANCHORS.json` was not weakened relative to `HEAD:ANCHORS.json`."""
     if head_anchors is None:
         return []
@@ -731,15 +788,13 @@ def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, ver
     pub = head_anchors.get("approver_pub")
     pq_pub = head_anchors.get("pq_pub")
     revoked = head_anchors.get("revoked_ids") or []
-    out = _eval_key_rotation(
+    out = eval_key_rotation(
         head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
         pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
-        default_upstream_repo=default_upstream_repo,
     )
     out += _eval_suite_switch_anchor(
         head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
         pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
-        default_upstream_repo=default_upstream_repo,
     )
     for g in sorted(set(cur_anchors.get("off_gates") or ()) - set(head_anchors.get("off_gates") or ())):
         out += verify_receipt(receipt, repo_name=repo_name, action=_GATE_OFF, target=g,
@@ -1045,6 +1100,30 @@ def _selftest_static_contract():
     return (c_repo, c_wf, c_ref) == ("distro/b", "distro/b/.github/workflows/custom.yml", "refs/tags/v2.0.0")
 
 
+def _selftest_bundle_candidate_selection():
+    base = {"repo": _T_ORG, "action": "question.modify", "target_path": _T_Q,
+            "prev_sha256": "p_cur", "target_sha256": "t1", "expires_at": "2099-01-01T00:00:00+00:00", "sig": "ok"}
+    bad_items = [
+        {**base, "id": "wrong-repo", "repo": "other/r"},
+        {**base, "id": "stale-prev", "prev_sha256": "p_old", "sig": "bad"},
+        {**base, "id": "revoked", "sig": "ok"},
+        {**base, "id": "expired", "expires_at": "2000-01-01T00:00:00+00:00"},
+        {**base, "id": "bad-sig", "sig": "wrong"},
+    ]
+    good = {**base, "id": "good"}
+    fn = lambda _p, sig, _pub: (sig == "ok", None)  # noqa: E731
+    kw = {"repo_name": _T_ORG, "action": "question.modify", "target": _T_Q,
+          "prev_sha256": "p_cur", "target_sha256": "t1", "pub_b64": "PUB",
+          "revoked_ids": ("revoked",), "verify_sig_fn": fn}
+    other = {**base, "id": "other-target", "target_path": _KNOBS_JSON, "action": _GATE_OFF}
+    return (
+        verify_receipt({"receipts": [*bad_items, good]}, **kw) == []
+        and [p.code for p in verify_receipt({"receipts": bad_items}, **kw)] == ["approval.revoked"]
+        and [p.code for p in verify_receipt({"receipts": [bad_items[1]]}, **kw)] == ["approval.hash_mismatch"]
+        and [p.code for p in verify_receipt({"receipts": [other]}, **kw)] == ["approval.receipt_required"]
+    )
+
+
 def _cases():
     b_sha = sha256_text("Body")
     r_human, r_agent = "ready-for-human", "ready-for-agent"
@@ -1053,7 +1132,8 @@ def _cases():
     return [
         ("★ trust_core.migrate_4_laws", _selftest_migration),
         ("★ trust_core.static_contract_defaults", _selftest_static_contract),
-        ("★ trust_core.seal_and_suite_sig", _selftest_seal_and_receipt),
+        ("★ trust_core.seal_and_attestation", _selftest_seal_and_receipt),
+        ("★ trust_core.bundle_candidate_selection", _selftest_bundle_candidate_selection),
         ("★ trust_core.anchors_head_integrity", _selftest_anchors_integrity),
         ("★ trust_core.hybrid_pq_dual_sig", _selftest_hybrid_pq),
         ("★ trust_core.legal_settlement",

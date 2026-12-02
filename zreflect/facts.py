@@ -280,11 +280,6 @@ def _out():
     return repo(knobs.get("REFLECT_FACTS"))
 
 
-def _doc():
-    import doc  # noqa: PLC0415
-    return doc.state_name()
-
-
 def count_files(root, suffix):
     """Count files ending in `suffix` under `root` (skipping `.git`)."""
     n = 0
@@ -387,7 +382,7 @@ def doc_block_problems(path_rel, text, blocks):
 
 def _doc_names():
     import doc  # noqa: PLC0415
-    return tuple([_doc()] + ([doc.PRINCIPLES] if doc.accepts_principles() else []))
+    return tuple([doc.state_name()] + ([doc.PRINCIPLES] if doc.accepts_principles() else []))
 
 
 def _read_doc(p, path_rel):

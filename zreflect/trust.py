@@ -98,28 +98,22 @@ def pinned_pq_pub():
     return _resolve_pub_source(APPROVER_PQ_PUB_ENV, SYSTEM_PQ_PUB_PATH)
 
 
-def pinned_upstream_repo(root=None):
-    """Return upstream suite repository slug (`EINFACHT_UPSTREAM_REPO`, `SEAL.json`, or `TRUSTED_UPSTREAM_REPO`)."""
-    env_repo = (os.environ.get(UPSTREAM_REPO_ENV) or "").strip()
-    if env_repo:
-        return env_repo
-    if root:
-        seal_d, _ = load_seal(seal_path(os.path.join(root, "zreflect")))
-        if seal_d and seal_d.get("upstream_repo"):
-            return seal_d["upstream_repo"]
-    return trust_core.TRUSTED_UPSTREAM_REPO
-
-
-def pinned_upstream_contract(root=None):
+def pinned_upstream_contract(root=None, seal_d=None):
     """Return upstream static contract `(repo, workflow, ref)` from env, `SEAL.json`, and defaults."""
-    repo_val = pinned_upstream_repo(root)
+    resolved_seal = seal_d
+    if resolved_seal is None and root:
+        resolved_seal, _ = load_seal(seal_path(os.path.join(root, "zreflect")))
+    repo_val = (
+        (os.environ.get(UPSTREAM_REPO_ENV) or "").strip()
+        or (resolved_seal or {}).get("upstream_repo")
+        or trust_core.TRUSTED_UPSTREAM_REPO
+    )
     wf_val = (os.environ.get(UPSTREAM_WORKFLOW_ENV) or "").strip() or None
     ref_val = (os.environ.get(UPSTREAM_REF_ENV) or "").strip() or None
-    seal_d, _ = load_seal(seal_path(os.path.join(root, "zreflect"))) if root else (None, None)
     return trust_core.upstream_static_contract({
         "upstream_repo": repo_val,
-        "upstream_workflow": wf_val or (seal_d or {}).get("upstream_workflow"),
-        "upstream_ref": ref_val or (seal_d or {}).get("upstream_ref"),
+        "upstream_workflow": wf_val or (resolved_seal or {}).get("upstream_workflow"),
+        "upstream_ref": ref_val or (resolved_seal or {}).get("upstream_ref"),
     })
 
 
@@ -284,16 +278,16 @@ def _classify_gh_attest_error(err_txt):
     return "signature_invalid"
 
 
-def verify_gh_attestation(seal_path, *, repo, workflow, source_ref, bundle_path=None):  # noqa: FBT002
+def verify_gh_attestation(seal_file, *, repo, workflow, source_ref, bundle_path=None):
     """Verify `SEAL.json` SLSA provenance via `gh attestation verify` (live API or offline `--bundle`)."""
-    if not seal_path or not os.path.isfile(seal_path):
+    if not seal_file or not os.path.isfile(seal_file):
         return False, "receipt_required"
     gh_bin = shutil.which("gh")
     if not gh_bin:
         return False, "gh_unavailable"
-    target_path, is_tmp = seal_path, False
+    target_path, is_tmp = seal_file, False
     try:
-        target_path, is_tmp = _normalized_seal_temp(seal_path)
+        target_path, is_tmp = _normalized_seal_temp(seal_file)
         cmd = [
             gh_bin, "attestation", "verify", target_path,
             "--repo", repo, "--signer-workflow", workflow, "--source-ref", source_ref,
@@ -313,9 +307,9 @@ def verify_gh_attestation(seal_path, *, repo, workflow, source_ref, bundle_path=
             os.unlink(target_path)
 
 
-def load_suite_attestation(zdir=None):
-    """Load `zreflect/SUITE.sig.jsonl` bundle text if present, else `None`."""
-    p = os.path.join(zdir or gate.zdir(), ATTEST_BUNDLE_NAME)
+def load_suite_attestation(zdir=None, *, bundle_path=None):
+    """Load `zreflect/SUITE.sig.jsonl` bundle text (or explicit `bundle_path`) if present, else `None`."""
+    p = bundle_path or os.path.join(zdir or gate.zdir(), ATTEST_BUNDLE_NAME)
     if not os.path.isfile(p):
         return None
     try:
@@ -326,7 +320,7 @@ def load_suite_attestation(zdir=None):
 
 
 def _save_attestation_bundle(verified_out, out_path):
-    entries = trust_core._parse_attest_entries(verified_out)
+    entries = trust_core.parse_attest_entries(verified_out)
     lines = []
     for entry in entries:
         obj = entry.get("attestation") if isinstance(entry.get("attestation"), dict) else entry
@@ -625,20 +619,20 @@ def _switch_target_obj(base, anchors):
 def _is_suite_switch_target(head_anc, target_obj):
     if not isinstance(head_anc, dict) or not isinstance(target_obj, dict):
         return None
-    prev_sw, cur_sw, h_repo, old_seq, _t_repo, new_seq = suite_switch_pairs(head_anc, target_obj)
+    prev_sw, cur_sw, h_repo, old_seq, t_repo, new_seq = suite_switch_pairs(head_anc, target_obj)
     if prev_sw == cur_sw:
         return None
     h_contract = trust_core.upstream_static_contract(head_anc)
     t_contract = _target_contract_from_obj(target_obj, h_contract)
     if new_seq < old_seq or h_contract != t_contract:
-        return prev_sw, cur_sw
+        return prev_sw, cur_sw, f"suite.switch {h_repo}#{old_seq} -> {t_repo}#{new_seq}"
     return None
 
 
 def _seal_pair(base, anchors):
     sw = _is_suite_switch_target(anchors, _switch_target_obj(base, anchors))
     if sw is not None:
-        return sw
+        return sw[0], sw[1]
     zd = os.path.join(base, "zreflect")
     sp = seal_path(zd)
     cur_file_sha = _sha256_norm_file(sp) or "DELETED"
@@ -658,8 +652,8 @@ def _key_rotate_pair(base, anchors):
     cur_anc = load_anchors(base)
     if not isinstance(anchors, dict) or not isinstance(cur_anc, dict):
         return None, None
-    prev_k = trust_core.anchor_keys_digest(anchors, default_upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO)
-    cur_k = trust_core.anchor_keys_digest(cur_anc, default_upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO)
+    prev_k = trust_core.anchor_keys_digest(anchors)
+    cur_k = trust_core.anchor_keys_digest(cur_anc)
     return (prev_k, cur_k) if prev_k != cur_k else (None, None)
 
 
@@ -717,13 +711,6 @@ def _file_request(base, rel, rname, agent, prev_override=None, target_override=N
     }
 
 
-def _switch_diff_summary(anc, tgt):
-    if not isinstance(tgt, dict):
-        return None
-    _, _, h_repo, old_seq, t_repo, new_seq = suite_switch_pairs(anc, tgt)
-    return f"suite.switch {h_repo}#{old_seq} -> {t_repo}#{new_seq}"
-
-
 def build_requests(changed_paths, root=None, repo_name=None, anchors=None):
     """Build Approver Protocol v2 `POST /requests` payloads for controlled paths."""
     base = root or gate.GATE_REPO
@@ -732,9 +719,9 @@ def build_requests(changed_paths, root=None, repo_name=None, anchors=None):
     agent = os.environ.get("USER", "agent")
     anc = anchors if anchors is not None else (load_anchors(base) or {})
     overrides = _anchored_overrides(base, anc)
-    sw_tgt = _switch_target_obj(base, anc)
-    sw_active = _is_suite_switch_target(anc, sw_tgt) is not None
-    sw_diff = _switch_diff_summary(anc, sw_tgt) if sw_active else None
+    sw_info = _is_suite_switch_target(anc, _switch_target_obj(base, anc))
+    sw_active = sw_info is not None
+    sw_diff = sw_info[2] if sw_info is not None else None
     out = []
     for raw in sorted(set(changed_paths or ())):
         rel = str(raw).replace("\\", "/").lstrip("./")
@@ -884,27 +871,28 @@ def _require_anchors_or_head(base):
 def _verify_seal_attestation(zd, seal_d, contract, *, bundle_path=None, verify_attest_fn=None):
     captured: list[object] = []
     seal_p = seal_path(zd)
-    bdata = load_suite_attestation(zd) if bundle_path else None
+    bundle_data = load_suite_attestation(zd, bundle_path=bundle_path) if bundle_path else None
 
-    def _wrap(sdata, ctr, bd):
-        fn = verify_attest_fn or (
-            lambda _sd, c, _b: verify_gh_attestation(
-                seal_p, repo=c[0], workflow=c[1], source_ref=c[2], bundle_path=bundle_path,
+    def _run_attest(seal_data, contract_tuple, bundle_raw):
+        if verify_attest_fn is not None:
+            ok, out = verify_attest_fn(seal_data, contract_tuple, bundle_raw)
+        else:
+            exp_repo, exp_wf, exp_ref = contract_tuple
+            ok, out = verify_gh_attestation(
+                seal_p, repo=exp_repo, workflow=exp_wf, source_ref=exp_ref, bundle_path=bundle_path,
             )
-        )
-        ok, out = fn(sdata, ctr, bd)
         if ok:
             captured.append(out)
         return ok, out
 
     probs = trust_core.verify_suite_attestation(
-        seal_d, contract, bundle_data=bdata, verify_attest_fn=_wrap,
+        seal_d, contract, bundle_data=bundle_data, verify_attest_fn=_run_attest,
         seal_sha256=_sha256_norm_file(seal_p),
     )
     return probs, (captured[0] if captured else None)
 
 
-def _try_suite_sig_lock(zd, data, anchors, seal_seq, anc_seq, *, verify_attest_fn=None):
+def _try_attest_bundle_lock(zd, data, anchors, seal_seq, anc_seq, *, verify_attest_fn=None):
     bundle_p = os.path.join(zd, ATTEST_BUNDLE_NAME)
     if not os.path.isfile(bundle_p):
         return False, []
@@ -917,33 +905,27 @@ def _try_suite_sig_lock(zd, data, anchors, seal_seq, anc_seq, *, verify_attest_f
     return False, []
 
 
-def verify_suite_switch(dst_anc, seal_d, *, root=None, receipt=None,
+def verify_suite_switch(head_anc, seal_d, *, root=None, receipt=None,
                         target_upstream_workflow=None, target_upstream_ref=None):
     """Verify owner-signed `suite.switch` (plus `key.rotate` if contract changed) for downgrades or switches."""
     rt = root or gate.GATE_REPO
     rec = receipt if receipt is not None else load_receipt(root=rt)
-    rname = (dst_anc or {}).get("repo") or repo_id(rt)
-    pub, pq_pub, revoked = (dst_anc or {}).get("approver_pub"), (dst_anc or {}).get("pq_pub"), (dst_anc or {}).get("revoked_ids") or ()
-    h_repo, h_wf, h_ref = trust_core.upstream_static_contract(dst_anc)
-    t_repo, t_wf, t_ref = _target_contract_from_obj(
-        dict(seal_d or {}, **({
-            k: v for k, v in (("upstream_workflow", target_upstream_workflow), ("upstream_ref", target_upstream_ref)) if v
-        })),
-        (h_repo, h_wf, h_ref),
-    )
-    old_seq = trust_core.safe_int((dst_anc or {}).get("suite_seq"), 0) or 0
-    new_seq = trust_core.safe_int((seal_d or {}).get("suite_seq"), 0) or 0
-    prev_sw = trust_core.suite_switch_digest(h_repo, old_seq, (dst_anc or {}).get("suite_tree_sha256") or "", h_wf, h_ref)
-    cur_sw = trust_core.suite_switch_digest(t_repo, new_seq, (seal_d or {}).get("tree_sha256") or "", t_wf, t_ref)
+    rname = (head_anc or {}).get("repo") or repo_id(rt)
+    pub, pq_pub, revoked = (head_anc or {}).get("approver_pub"), (head_anc or {}).get("pq_pub"), (head_anc or {}).get("revoked_ids") or ()
+    target_obj = dict(seal_d or {}, **{
+        k: v for k, v in (("upstream_workflow", target_upstream_workflow), ("upstream_ref", target_upstream_ref)) if v
+    })
+    h_contract = trust_core.upstream_static_contract(head_anc)
+    t_repo, t_wf, t_ref = _target_contract_from_obj(target_obj, h_contract)
+    prev_sw, cur_sw, _, old_seq, _, new_seq = suite_switch_pairs(head_anc, target_obj)
     probs = []
-    if (t_repo, t_wf, t_ref) != (h_repo, h_wf, h_ref):
-        new_key_anc = dict(dst_anc or {}, upstream_repo=t_repo, upstream_workflow=t_wf, upstream_ref=t_ref)
-        probs += trust_core._eval_key_rotation(
-            dst_anc, new_key_anc, receipt=rec, repo_name=rname, pub=pub, pq_pub=pq_pub,
+    if (t_repo, t_wf, t_ref) != h_contract:
+        new_key_anc = dict(head_anc or {}, upstream_repo=t_repo, upstream_workflow=t_wf, upstream_ref=t_ref)
+        probs += trust_core.eval_key_rotation(
+            head_anc, new_key_anc, receipt=rec, repo_name=rname, pub=pub, pq_pub=pq_pub,
             revoked=revoked, verify_sig_fn=verify_signature,
-            default_upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
         )
-    if (new_seq < old_seq or (t_repo, t_wf, t_ref) != (h_repo, h_wf, h_ref)) and prev_sw != cur_sw:
+    if (new_seq < old_seq or (t_repo, t_wf, t_ref) != h_contract) and prev_sw != cur_sw:
         probs += trust_core.verify_receipt(
             rec, repo_name=rname, action=trust_core.SUITE_SWITCH_ACTION, target=_SEAL_REL,
             prev_sha256=prev_sw, target_sha256=cur_sw, pub_b64=pub, pq_pub=pq_pub,
@@ -963,9 +945,9 @@ def _verify_anchor_lock(rt, zd, data, anchors, receipt, *, auto_sync=False, ref=
         sw_probs = verify_suite_switch(anchors, data, root=rt, receipt=receipt)
         if sw_probs:
             return sw_probs
-    handled, sig_probs = _try_suite_sig_lock(zd, data, anchors, seal_seq, anc_seq, verify_attest_fn=verify_attest_fn)
+    handled, attest_probs = _try_attest_bundle_lock(zd, data, anchors, seal_seq, anc_seq, verify_attest_fn=verify_attest_fn)
     if handled:
-        return sig_probs
+        return attest_probs
     cur_file_sha = _sha256_norm_file(seal_path(zd)) or "DELETED"
     head_file_sha = _head_seal_file_sha(rt, ref=ref)
     if head_file_sha and cur_file_sha != head_file_sha:
@@ -1141,8 +1123,7 @@ def _check_integrity(anchors, root, rec, *, baseline=None, verify_attest_fn=None
     return trust_core.eval_anchors_integrity(
         head, anchors, receipt=rec,
         repo_name=anchors.get("repo") or repo_id(root), verify_sig_fn=verify_signature,
-        suite_principles_md_sha=s_md, disk_questions=disk_q,
-        default_upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO)
+        suite_principles_md_sha=s_md, disk_questions=disk_q)
 
 
 def _run_anchor_gate(root, receipt, auto_sync, eval_fn, *, verify_attest_fn=None):
@@ -1301,7 +1282,7 @@ def _build_anchors(root, pub_b64=None, pq_pub=None, *,
     q_map = {k: _question_snapshot(v) for k, v in sorted(files.items())}
     off_list = sorted(x.strip() for x in (knobs.get("REFLECT_OFF_GATES") or "").split(",") if x.strip())
     seal_d, _ = load_seal(seal_path(os.path.join(root, "zreflect")))
-    def_repo, def_wf, def_ref = pinned_upstream_contract(root)
+    def_repo, def_wf, def_ref = pinned_upstream_contract(root, seal_d=seal_d)
     up_repo, up_wf, up_ref = trust_core.upstream_static_contract({
         "upstream_repo": upstream_repo or def_repo,
         "upstream_workflow": upstream_workflow or (def_wf if not upstream_repo or upstream_repo == def_repo else None),
@@ -1542,14 +1523,6 @@ def _dir_gates(zdir):
     }
 
 
-def _switch_direction(old_up, new_up, old_seq, new_seq):
-    if new_up != old_up:
-        return "switch"
-    if new_seq < old_seq:
-        return "downgrade"
-    return "upgrade" if new_seq > old_seq else "same"
-
-
 def compat_report(src, dst=None):
     """Statelessly compare current `dst` state against target `src` suite (no upgrade history required)."""
     dst_rt = dst or gate.GATE_REPO
@@ -1569,8 +1542,10 @@ def compat_report(src, dst=None):
     )
     carriers = [f"{k}={cfg[k]!r}" for k in retired_knobs if cfg.get(k)]
     off_gates = sorted(dst_anc.get("off_gates") or ())
+    direction = ("switch" if new_up != old_up else
+                 ("downgrade" if new_seq < old_seq else ("upgrade" if new_seq > old_seq else "same")))
     return {
-        "direction": _switch_direction(old_up, new_up, old_seq, new_seq),
+        "direction": direction,
         "from_upstream": old_up,
         "to_upstream": new_up,
         "from_seq": old_seq,
@@ -1768,9 +1743,7 @@ def _is_receipt_landed(body, head_anc, head_seal_sha):
     target = body.get("target") or body.get("target_path") or ""
     tsha = body.get("target_sha256")
     checks = {
-        trust_core.KEY_ROTATE_ACTION: lambda: target == ANCHORS_FILE and trust_core.anchor_keys_digest(
-            head_anc, default_upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-        ) == tsha,
+        trust_core.KEY_ROTATE_ACTION: lambda: target == ANCHORS_FILE and trust_core.anchor_keys_digest(head_anc) == tsha,
         trust_core.SUITE_SWITCH_ACTION: lambda: target == _SEAL_REL and suite_switch_pairs(head_anc, head_anc)[0] == tsha,
         _GATE_OFF: lambda: (head_anc.get("knobs_sha256") == tsha) if target == _KNOBS_JSON else (target in (head_anc.get("off_gates") or ())),
         _SEAL_CORE: lambda: _landed_seal(target, tsha, head_anc, head_seal_sha),
@@ -1784,34 +1757,111 @@ def _is_receipt_landed(body, head_anc, head_seal_sha):
     return bool(fn()) if fn else False
 
 
-def _filter_gc_receipts(items, *, rname, cur_now, head_anc, head_settled, head_seal_sha):
-    kept: list[dict] = []
-    for rec in items:
-        b = trust_core.receipt_body(rec)
-        rec_repo = b.get("repo")
-        exp = trust_core.parse_iso(b.get("expires_at"))
-        if exp is None or exp <= cur_now:
+def _gc_dedup_key(body):
+    return tuple(_bundle_key_part(v) for v in (
+        body.get("repo"), body.get("action"), body.get("target") or body.get("target_path"),
+        body.get("prev_sha256"), body.get("target_sha256"),
+    ))
+
+
+def _upstream_baseline_settled(base, head_anc, head_seal_sha):
+    if not _has_git(base):
+        return True
+    for ref in ("origin/main", "origin/master", "@{upstream}"):
+        chk = _git_run(base, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        if chk is not None and chk.returncode == 0:
+            up_anc, up_err = _baseline_anchors(base, ref=ref)
+            return (
+                not up_err and up_anc is not None
+                and up_anc == head_anc
+                and _head_seal_file_sha(base, ref=ref) == head_seal_sha
+            )
+    return True
+
+
+def _anchor_key_pairs(head_anc, anc):
+    pairs: list[tuple[str, str | None]] = []
+    for src in (head_anc, anc):
+        if not isinstance(src, dict):
             continue
-        if head_settled and rec_repo == rname and _is_receipt_landed(b, head_anc, head_seal_sha):
-            continue
-        kept.append(rec)
-    return kept
+        pub = src.get("approver_pub")
+        if isinstance(pub, str) and pub.strip():
+            pq_raw = src.get("pq_pub")
+            pair: tuple[str, str | None] = (pub, str(pq_raw) if pq_raw else None)
+            if pair not in pairs:
+                pairs.append(pair)
+    return pairs
+
+
+def _receipt_sig_invalid(rec, pub_b64, pq_pub):
+    payload = trust_core.canonical_payload(rec)
+    ok, err = verify_signature(payload, str(rec.get("sig") or ""), pub_b64)
+    if not ok:
+        return err != "crypto_unavailable"
+    if not pq_pub:
+        return False
+    ok_pq, err_pq = verify_signature(payload, str(rec.get("pq_sig") or ""), pq_pub)
+    return not ok_pq and err_pq != "crypto_unavailable"
+
+
+def _should_prune_gc_receipt(rec, *, rname, cur_now, head_anc, prune_landed,
+                             head_seal_sha, revoked_ids, key_pairs):
+    b = trust_core.receipt_body(rec)
+    exp = trust_core.parse_iso(b.get("expires_at"))
+    if exp is None or exp <= cur_now:
+        return True, None
+    if (b.get("repo") != rname
+            or b.get("action") not in trust_core.ACTIVE_RECEIPT_ACTIONS
+            or trust_core.is_revoked(b, revoked_ids) is not None):
+        return True, None
+    if key_pairs and all(_receipt_sig_invalid(rec, pub, pq) for pub, pq in key_pairs):
+        return True, None
+    if prune_landed and _is_receipt_landed(b, head_anc, head_seal_sha):
+        return True, None
+    return False, exp
+
+
+def _filter_gc_receipts(items, *, rname, cur_now, head_anc, prune_landed,
+                        head_seal_sha, revoked_ids=(), key_pairs=()):
+    candidates = []
+    for idx, rec in enumerate(items):
+        prune, exp = _should_prune_gc_receipt(
+            rec, rname=rname, cur_now=cur_now, head_anc=head_anc,
+            prune_landed=prune_landed, head_seal_sha=head_seal_sha,
+            revoked_ids=revoked_ids, key_pairs=key_pairs,
+        )
+        if not prune and exp is not None:
+            candidates.append((exp, idx, rec))
+    best: dict[tuple, tuple] = {}
+    for exp, idx, rec in candidates:
+        key = _gc_dedup_key(trust_core.receipt_body(rec))
+        cur = best.get(key)
+        if cur is None or (exp, -idx) > (cur[0], -cur[1]):
+            best[key] = (exp, idx, rec)
+    ordered = sorted(best.values(), key=lambda entry: entry[1])
+    return [rec for _exp, _idx, rec in ordered]
 
 
 def gc_receipts(root=None, *, now=None):
-    """Prune expired and already-landed receipts from the local bundle."""
+    """Prune dead, invalid, revoked, duplicate, and safely landed receipts from the default local bundle."""
+    if os.environ.get(RECEIPT_ENV):
+        return 0
     base = root or gate.GATE_REPO
-    out_path = os.environ.get(RECEIPT_ENV) or _default_receipt_path(base)
+    out_path = _default_receipt_path(base)
     items = _read_bundle_items(out_path) if os.path.isfile(out_path) else []
     if not items:
         return 0
     cur_now = now or trust_core.datetime.now(trust_core.timezone.utc)
     anc, (head_anc, _) = load_anchors(base), _baseline_anchors(base)
     rname = (anc or {}).get("repo") or (head_anc or {}).get("repo") or repo_id(base)
-    head_settled = bool(head_anc and anc and anc == head_anc)
+    head_seal_sha = _head_seal_file_sha(base) if head_anc else None
+    prune_landed = bool(head_anc and anc and anc == head_anc
+                        and _upstream_baseline_settled(base, head_anc, head_seal_sha))
+    revoked_ids = set((anc or {}).get("revoked_ids") or ()) | set((head_anc or {}).get("revoked_ids") or ())
     kept = _filter_gc_receipts(
         items, rname=rname, cur_now=cur_now, head_anc=head_anc,
-        head_settled=head_settled, head_seal_sha=_head_seal_file_sha(base) if head_settled else None,
+        prune_landed=prune_landed, head_seal_sha=head_seal_sha if prune_landed else None,
+        revoked_ids=revoked_ids, key_pairs=_anchor_key_pairs(head_anc, anc),
     )
     removed = len(items) - len(kept)
     if removed > 0:
@@ -1819,22 +1869,7 @@ def gc_receipts(root=None, *, now=None):
     return removed
 
 
-def _sync_settled(root, *, fetcher=None):
-    try:
-        count, rname, out_path = pull_receipts(root, fetcher=fetcher)
-    except (OSError, ValueError) as exc:
-        return fatal(str(exc))
-    print(M("approval.pulled", count=count, repo=rname, path=out_path))
-    gc_receipts(root)
-    anchors = load_anchors(root)
-    if not anchors:
-        return 2
-    probs = _all_anchor_probs(root, auto_sync=False)
-    if probs:
-        for p in probs:
-            print(p, file=sys.stderr)
-        return 2
-    head, _err = _baseline_anchors(root)
+def _build_synced_anchors(root, anchors, head):
     up_repo, up_wf, up_ref = trust_core.upstream_static_contract(anchors)
     synced = _build_anchors(
         root,
@@ -1849,6 +1884,51 @@ def _sync_settled(root, *, fetcher=None):
     synced["revoked_ids"] = sorted(
         set(anchors.get("revoked_ids") or ()) | set((head or {}).get("revoked_ids") or ())
     )
+    return synced
+
+
+def _head_converge_probs(root, head_anc, synced, rec):
+    zd, data, disk_probs = _load_verified_seal(root, os.path.join(root, "zreflect"))
+    if disk_probs or not data:
+        return disk_probs
+    seal_probs = _verify_anchor_lock(root, zd, data, head_anc, rec, auto_sync=False) if head_anc.get("lock_core") else []
+    return seal_probs + _check_integrity(synced, root, rec, baseline=head_anc)
+
+
+def _try_converge_split_baseline(root, anchors):
+    head_anc, err = _baseline_anchors(root)
+    if err or head_anc is None or anchors == head_anc:
+        return None, None
+    rec = load_receipt(root=root)
+    int_probs = _check_integrity(anchors, root, rec)
+    if int_probs:
+        return None, int_probs
+    synced = _build_synced_anchors(root, anchors, head_anc)
+    conv_probs = _head_converge_probs(root, head_anc, synced, rec)
+    return (None, conv_probs) if conv_probs else (synced, None)
+
+
+def _sync_settled(root, *, fetcher=None):
+    try:
+        count, rname, out_path = pull_receipts(root, fetcher=fetcher)
+    except (OSError, ValueError) as exc:
+        return fatal(str(exc))
+    print(M("approval.pulled", count=count, repo=rname, path=out_path))
+    gc_receipts(root)
+    anchors = load_anchors(root)
+    if not anchors:
+        return 2
+    head, _err = _baseline_anchors(root)
+    probs = _all_anchor_probs(root, auto_sync=False)
+    synced = None
+    if probs:
+        synced, conv_probs = _try_converge_split_baseline(root, anchors)
+        if synced is None:
+            for p in (conv_probs or probs):
+                print(p, file=sys.stderr)
+            return 2
+    else:
+        synced = _build_synced_anchors(root, anchors, head)
     write_anchors(root, synced)
     print(M("approval.anchors_synced", count=len(synced.get("questions") or {})))
     return 0
@@ -1889,7 +1969,7 @@ def _write_stub_oidc_bundle(zd, repo=trust_core.TRUSTED_UPSTREAM_REPO, wf=None,
 
 
 def _offline_oidc_stub(_seal_d, _contract, bundle_data):
-    entries = trust_core._parse_attest_entries(bundle_data)
+    entries = trust_core.parse_attest_entries(bundle_data)
     if not entries:
         return False, "attestation_missing"
     out = []
@@ -3058,6 +3138,162 @@ def _selftest_oidc_gh_cli_and_tampering():
         return cli_ok and [p.code for p in probs_r] == ["approval.scope_mismatch"] and [p.code for p in probs_wf] == ["approval.scope_mismatch"]
 
 
+def _selftest_gc_sign(priv, rec):
+    return {**rec, "sig": base64.b64encode(priv.sign(trust_core.canonical_json(rec))).decode("ascii")}
+
+
+def _selftest_receipt_gc():
+    try:
+        from unittest.mock import patch  # noqa: PLC0415
+
+        from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: PLC0415
+    except ImportError:
+        return True
+    old_k, new_k = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    old_pub = old_k.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode("ascii")
+    new_pub = new_k.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode("ascii")
+    genv = _clean_git_env()
+    with tempfile.TemporaryDirectory() as rt:
+        subprocess.run(["git", "init", "-q", "-b", "main", rt], check=True, env=genv)
+        subprocess.run(["git", "-C", rt, "config", "user.email", "t@e.com"], check=True, env=genv)
+        subprocess.run(["git", "-C", rt, "config", "user.name", "t"], check=True, env=genv)
+        base_anc = {
+            "schema": 2, "repo": _TEST_ORG, "approver_pub": old_pub,
+            "upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO,
+            "upstream_workflow": trust_core.DEFAULT_UPSTREAM_WORKFLOW,
+            "upstream_ref": trust_core.DEFAULT_UPSTREAM_REF,
+            "lock_core": True, "revoked_ids": ["rev1"], "suite_seq": 1, "knobs_sha256": "k0",
+            "questions_dir": "questions", "local_scripts": {}, "off_gates": [],
+            "principles": {}, "questions": {},
+        }
+        write_anchors(rt, base_anc)
+        subprocess.run(["git", "-C", rt, "add", ANCHORS_FILE], check=True, env=genv)
+        subprocess.run(["git", "-C", rt, "commit", "-qm", "base"], check=True, env=genv)
+        head_sha = subprocess.run(["git", "-C", rt, "rev-parse", "HEAD"], capture_output=True, text=True, check=True, env=genv).stdout.strip()
+        subprocess.run(["git", "-C", rt, "update-ref", "refs/remotes/origin/main", head_sha], check=True, env=genv)
+        write_anchors(rt, dict(base_anc, knobs_sha256="k1"))
+        subprocess.run(["git", "-C", rt, "checkout", "-qb", "pr"], check=True, env=genv)
+        subprocess.run(["git", "-C", rt, "add", ANCHORS_FILE], check=True, env=genv)
+        subprocess.run(["git", "-C", rt, "commit", "-qm", "pr-change"], check=True, env=genv)
+        write_anchors(rt, dict(base_anc, approver_pub=new_pub, knobs_sha256="k1"))
+        pr_rec = _selftest_gc_sign(old_k, {
+            "id": "pr-landed", "repo": _TEST_ORG, "action": _GATE_OFF, "target_path": _KNOBS_JSON,
+            "prev_sha256": "k0", "target_sha256": "k1", "expires_at": _EXP_FUTURE,
+        })
+        dup_older = _selftest_gc_sign(new_k, {
+            "id": "dup-old", "repo": _TEST_ORG, "action": "question.modify", "target_path": "questions/1.md",
+            "prev_sha256": "p0", "target_sha256": "t1", "expires_at": "2090-01-01T00:00:00+00:00",
+        })
+        dup_newer = _selftest_gc_sign(new_k, {
+            "id": "dup-new", "repo": _TEST_ORG, "action": "question.modify", "target_path": "questions/1.md",
+            "prev_sha256": "p0", "target_sha256": "t1", "expires_at": "2098-01-01T00:00:00+00:00",
+        })
+        rot_keep = _selftest_gc_sign(old_k, {
+            "id": "rot-oldkey", "repo": _TEST_ORG, "action": "question.create", "target_path": "questions/2.md",
+            "prev_sha256": "NONE", "target_sha256": "t2", "expires_at": _EXP_FUTURE,
+        })
+        retired_act = "suite." + "release"
+        dead_items = [
+            {"id": "ret", "repo": _TEST_ORG, "action": retired_act, "target_path": _SEAL_REL, "prev_sha256": "a", "target_sha256": "b", "expires_at": _EXP_FUTURE},
+            {"id": "wr", "repo": "other/r", "action": _GATE_OFF, "target_path": _KNOBS_JSON, "prev_sha256": "a", "target_sha256": "b", "expires_at": _EXP_FUTURE},
+            _selftest_gc_sign(new_k, {"id": "rev1", "repo": _TEST_ORG, "action": _GATE_OFF, "target_path": _KNOBS_JSON, "prev_sha256": "a", "target_sha256": "c", "expires_at": _EXP_FUTURE}),
+            {**dup_older, "id": "badsig", "sig": "notvalid"},
+        ]
+        bp = _default_receipt_path(rt)
+        _write_json_atomic(bp, {"receipts": [*dead_items, dup_older, dup_newer, rot_keep, pr_rec]})
+        with patch.dict(os.environ, {RECEIPT_ENV: bp}):
+            if gc_receipts(rt) != 0 or len(_read_bundle_items(bp)) != 8:
+                return False
+        gc_receipts(rt)
+        kept_ids = [r.get("id") for r in _read_bundle_items(bp)]
+        if kept_ids != ["dup-new", "rot-oldkey", "pr-landed"]:
+            return False
+        # Also verify committed pr branch without uncommitted ANCHORS still protects pr_rec from premature GC
+        write_anchors(rt, dict(base_anc, knobs_sha256="k1"))
+        gc_receipts(rt)
+        if [r.get("id") for r in _read_bundle_items(bp)] != ["rot-oldkey", "pr-landed"]:
+            return False
+        with patch(f"{__name__}.verify_signature", return_value=(False, "crypto_unavailable")):
+            _write_json_atomic(bp, {"receipts": [dead_items[3]]})
+            if gc_receipts(rt) != 0 or len(_read_bundle_items(bp)) != 1:
+                return False
+        return True
+
+
+def _selftest_split_baseline_convergence():
+    try:
+        from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: PLC0415
+    except ImportError:
+        return True
+    priv = Ed25519PrivateKey.generate()
+    pub = priv.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode("ascii")
+    genv = _clean_git_env()
+    with tempfile.TemporaryDirectory() as rt:
+        subprocess.run(["git", "init", "-q", "-b", "main", rt], check=True, env=genv)
+        subprocess.run(["git", "-C", rt, "config", "user.email", "t@e.com"], check=True, env=genv)
+        subprocess.run(["git", "-C", rt, "config", "user.name", "t"], check=True, env=genv)
+        os.makedirs(os.path.join(rt, "zreflect"))
+        os.makedirs(os.path.join(rt, "questions"))
+        with open(os.path.join(rt, "zreflect", _DOC_NAME), "w", encoding="utf-8") as fh:
+            fh.write("RULES = ()\n")
+        q_rel = "questions/01.md"
+        q_abs = os.path.join(rt, q_rel)
+        q_v1 = "# 1: t\n\n**Status:** ready-for-agent\n\n**Settling:** python3 -c \"0\" -- rc=0 => ok; rc!=0 => fail\n"
+        q_v2 = "# 1: t v2\n\n**Status:** ready-for-agent\n\n**Settling:** python3 -c \"0\" -- rc=0 => ok; rc!=0 => fail\n"
+        q_v3 = "# 1: t v3\n\n**Status:** ready-for-agent\n\n**Settling:** python3 -c \"0\" -- rc=0 => ok; rc!=0 => fail\n"
+        q_v4 = "# 1: t v4\n\n**Status:** ready-for-agent\n\n**Settling:** python3 -c \"0\" -- rc=0 => ok; rc!=0 => fail\n"
+        with open(q_abs, "w", encoding="utf-8") as fh:
+            fh.write(q_v1)
+        reseal([_DOC_REL], force_all=True, root=rt, zdir=os.path.join(rt, "zreflect"))
+        old_repo = gate.GATE_REPO
+        try:
+            gate.GATE_REPO = rt
+            head_anc = _build_anchors(rt, pub_b64=pub)
+            head_anc["repo"] = _TEST_ORG
+            write_anchors(rt, head_anc)
+            subprocess.run(["git", "-C", rt, "add", ANCHORS_FILE, _SEAL_REL, _DOC_REL, q_rel], check=True, env=genv)
+            subprocess.run(["git", "-C", rt, "commit", "-qm", "init"], check=True, env=genv)
+            sha1, sha2, sha3 = trust_core.sha256_text(q_v1), trust_core.sha256_text(q_v2), trust_core.sha256_text(q_v3)
+            r12 = _selftest_gc_sign(priv, {
+                "id": "r-12", "repo": _TEST_ORG, "action": "question.modify", "target_path": q_rel,
+                "prev_sha256": sha1, "target_sha256": sha2, "expires_at": _EXP_FUTURE,
+            })
+            r13 = _selftest_gc_sign(priv, {
+                "id": "r-13", "repo": _TEST_ORG, "action": "question.modify", "target_path": q_rel,
+                "prev_sha256": sha1, "target_sha256": sha3, "expires_at": _EXP_FUTURE,
+            })
+            with open(q_abs, "w", encoding="utf-8") as fh:
+                fh.write(q_v2)
+            if _sync_settled(rt, fetcher=lambda _u, _r: [r12]) != 0:
+                return False
+            # Edit again uncommitted; --submit uses HEAD (sha1 -> sha3), ANCHORS holds mid (sha2)
+            with open(q_abs, "w", encoding="utf-8") as fh:
+                fh.write(q_v3)
+            pull_receipts(rt, fetcher=lambda _u, _r: [r12, r13])
+            if [p.code for p in _all_anchor_probs(rt, auto_sync=False)] != ["approval.hash_mismatch"]:
+                return False
+            if _sync_settled(rt, fetcher=lambda _u, _r: [r12, r13]) != 0:
+                return False
+            if (load_anchors(rt) or {})["questions"][q_rel]["sha256"] != sha3 or _all_anchor_probs(rt, auto_sync=False) != []:
+                return False
+            # Disk tampered without receipt for sha1 -> v4 must still fail closed
+            with open(q_abs, "w", encoding="utf-8") as fh:
+                fh.write(q_v4)
+            if _sync_settled(rt, fetcher=lambda _u, _r: [r12, r13]) != 2:
+                return False
+            # Hand-tampered uncommitted ANCHORS.json must fail closed even when disk receipt r13 is valid
+            with open(q_abs, "w", encoding="utf-8") as fh:
+                fh.write(q_v3)
+            tampered_anc = dict(load_anchors(rt) or {})
+            tampered_anc["questions"] = {q_rel: {**tampered_anc["questions"][q_rel], "sha256": "tampered"}}
+            write_anchors(rt, tampered_anc)
+            return _sync_settled(rt, fetcher=lambda _u, _r: [r13]) == 2
+        finally:
+            gate.GATE_REPO = old_repo
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
@@ -3079,6 +3315,8 @@ def _cases():
         ("★ trust.approved_downgrade_and_switch", _selftest_suite_switch_and_downgrade),
         ("★ trust.stateless_compat_report", _selftest_stateless_compat_report),
         ("★ trust.oidc_three_distro_switch_roundtrip", _selftest_three_distro_switch_roundtrip),
+        ("★ trust.receipt_auto_gc_and_pr_baseline", _selftest_receipt_gc),
+        ("★ trust.split_baseline_convergence", _selftest_split_baseline_convergence),
         ("trust.question_shared_evaluation", _selftest_question_evaluation_shared),
     ]
 

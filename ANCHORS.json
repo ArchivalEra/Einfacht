@@ -3,9 +3,9 @@
   "knobs_sha256": "75fac3e56e35eba8e9a82c77fdbd2dd44194ab3bc0acb8afb05f1de8a18b1f3d",
   "local_scripts": {
     "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
-    "reflect-local/check_skill_sync.py": "9393fd2ff938ab20c0aadf8712dcf58a88a4cf519ab5aada2cf2e2b60137cb24",
+    "reflect-local/check_skill_sync.py": "01d1db4a209d81e578c9066513b3dab36d44c7acc98a1460b737504912aac09f",
     "reflect-local/hook.py": "0c0b7e7d8dd7eec0e493ce2823dfe262e67170009ef8f52d55530f44a949a87c",
-    "reflect-local/principles.json": "41612393ba91aa98c72e0ba80113b9f4953303b18ca029262cab7aba03be8281"
+    "reflect-local/principles.json": "5b389b99b0fba18ba6e41d3499a2730a07b4fd124fec57ca5fac3ff36442a260"
   },
   "lock_core": true,
   "off_gates": [
@@ -21,7 +21,7 @@
   },
   "principles": {
     "no_principles": false,
-    "principles_md_sha256": "0072061b35288751934b78622afecbd18aae03e475a927e698bc89cd8ffafc02"
+    "principles_md_sha256": "bb0e3bdb3809b507e5395853bfa4d5a5cde7b43b0d6104b6c5e9e8178a2a148d"
   },
   "questions": {
     "questions/01-example.md": {
@@ -381,40 +381,40 @@
     "questions/70-v2-naming-and-stale-suite-sig-cleanup.md": {
       "body_sha256": "4d9d96c551c183fef2e940d97730c250fd03eb071ea48c0c4fee30fe3e4fce88",
       "settling": "python3 -c \"import inspect,pathlib,re,sys; sys.path.insert(0,'zreflect'); import trust,trust_core; p=pathlib.Path('reflect-local/principles.json').read_text(encoding='utf-8'); c=pathlib.Path('reflect-local/check_skill_sync.py').read_text(encoding='utf-8'); ok=(not hasattr(trust,'_try_suite_sig_lock') and callable(getattr(trust,'_try_attest_bundle_lock',None)) and 'dst_anc' not in inspect.signature(trust.verify_suite_switch).parameters and 'seal_path' not in inspect.signature(trust.verify_gh_attestation).parameters and 'FBT002' not in inspect.getsource(trust.verify_gh_attestation) and 'seal_and_suite_sig' not in pathlib.Path('zreflect/trust_core.py').read_text(encoding='utf-8') and not re.search(r'SUITE\\.sig(?!\\.jsonl)', p+'\\n'+c)); sys.exit(0 if ok else 1)\" -- rc=0 => v2 OIDC naming, parameters, principles text, and selftest labels match SUITE.sig.jsonl contract cleanly; rc!=0 => stale v1 SUITE.sig names or misleading parameter names remain",
-      "sha256": "ea6dcbbb8929c9770246b54d423a66c7b5278f8abdf10ebb8615ae047c9ddb4c",
-      "status": "ready-for-agent"
+      "sha256": "db39792a1ccc4256b2bf7d18830bdd97b29c4ec60a0d72e231244a094d72134f",
+      "status": "resolved"
     },
     "questions/71-collapse-v2-middle-layers-under-c901.md": {
       "body_sha256": "d4d4887948f48afb72279f3560b818d355fc9a55584261daeb259b1c5e5d54db",
       "settling": "python3 -c \"import inspect,sys; sys.path.insert(0,'zreflect'); import facts,trust,trust_core; ok=(not hasattr(trust,'pinned_upstream_repo') and not hasattr(trust,'_switch_diff_summary') and not hasattr(trust,'_switch_direction') and not hasattr(trust_core,'_verify_sig') and not hasattr(facts,'_doc') and 'default_upstream_repo' not in inspect.signature(trust_core.eval_anchors_integrity).parameters and 'default_upstream_repo' not in inspect.signature(trust_core.anchor_keys_digest).parameters); sys.exit(0 if ok else 1)\" -- rc=0 => redundant pass-throughs and single-use wrapper layers collapsed while keeping C901 within budget; rc!=0 => redundant middle-layer wrappers still present",
-      "sha256": "eb6e4e684b2274799c8f33f1cd127b207d2a7b75bc004487a2a40b3676b54372",
-      "status": "ready-for-agent"
+      "sha256": "f679668bd9e44d7c05fefebf0b9c28124348d342c4a1767ca86bcddf68872524",
+      "status": "resolved"
     },
     "questions/72-fix-select-receipt-shadowing-bug.md": {
       "body_sha256": "dcdc893327f71682370dbb9151f5a6bfe240fc28ad6dcc6568f8ed676141adc4",
       "settling": "python3 -c \"import datetime,sys; sys.path.insert(0,'zreflect'); import trust_core; pub='dGVzdC1wdWI='; exp=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=1)).isoformat(); bad={'action':'question.modify','repo':'o/r','target':'questions/1.md','prev_sha256':'p_old','target_sha256':'t1','expires_at':exp,'id':'r1','sig':'bad'}; good={'action':'question.modify','repo':'o/r','target':'questions/1.md','prev_sha256':'p_cur','target_sha256':'t1','expires_at':exp,'id':'r2','sig':'ok'}; fn=lambda _b,s,_p:(s=='ok',None); probs=trust_core.verify_receipt({'receipts':[bad,good]},repo_name='o/r',action='question.modify',target='questions/1.md',prev_sha256='p_cur',target_sha256='t1',pub_b64=pub,verify_sig_fn=fn); sys.exit(0 if probs==[] else 1)\" -- rc=0 => select_receipt skips mismatched prev_sha256 or invalid candidates so valid receipt later in bundle succeeds; rc!=0 => earlier stale or bad receipt shadows valid receipt",
-      "sha256": "ec7229e0e23837d4a8f15f35d8c6a9f5a71b7dcab87491a3886afc985e711111",
-      "status": "ready-for-agent"
+      "sha256": "6852f071178335a88bb5478421024a54a4ce7a313a32239f1c31b3d62cd00bdc",
+      "status": "resolved"
     },
     "questions/73-safe-auto-gc-for-stale-and-invalid-receipts.md": {
       "body_sha256": "87a94612d9922d1532dfbf2a20d33e6b20e697edc69627aa5792bdb09a2f698c",
       "settling": "python3 -c \"import datetime,json,pathlib,subprocess,tempfile,sys; sys.path.insert(0,'zreflect'); import trust; fut=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=30)).isoformat(); td=tempfile.TemporaryDirectory(); d=td.name; subprocess.run(['git','init','-q',d],check=True); bp=pathlib.Path(d)/'.git'/'einfacht-receipt.json'; anc={'repo':'o/r','approver_pub':'pub','revoked_ids':['rev1'],'questions':{'questions/1.md':{'sha256':'t1'}}}; (pathlib.Path(d)/'ANCHORS.json').write_text(json.dumps(anc),encoding='utf-8'); bp.write_text(json.dumps({'receipts':[{'action':'suite.release','repo':'o/r','target':'zreflect/SEAL.json','prev_sha256':'a','target_sha256':'b','expires_at':4102444800,'id':'old'},{'action':'question.modify','repo':'other/repo','target':'questions/1.md','prev_sha256':'a','target_sha256':'b','expires_at':fut,'id':'wrongrepo'},{'action':'question.modify','repo':'o/r','target':'questions/1.md','prev_sha256':'a','target_sha256':'b','expires_at':fut,'id':'rev1','sig':'s'}]}),encoding='utf-8'); trust.gc_receipts(d); left=json.loads(bp.read_text(encoding='utf-8'))['receipts']; td.cleanup(); sys.exit(0 if left==[] else 1)\" -- rc=0 => gc_receipts prunes retired suite.release, wrong-repo, and revoked receipts automatically; rc!=0 => dead or revoked receipts remain stuck in local bundle",
-      "sha256": "0fefc21377e23e9026d3fdd76b02102321465045ef7a89a1a2bf11d7eaabbbcd",
-      "status": "ready-for-agent"
+      "sha256": "04c0fecf10580c4c3f38071a4c21da8c9abadba3ba1ef43e67639466c7a5857f",
+      "status": "resolved"
     },
     "questions/74-sync-uncommitted-anchors-split-baseline.md": {
       "body_sha256": "6825d1a5ff2b55d6665f172953cdb7fc3c8441e9b5dfceb8adc7d0542b60b743",
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; cases=dict(trust._cases()); fn=next((v for k,v in cases.items() if 'split_baseline' in k or 'uncommitted_anchors' in k),None); sys.exit(0 if callable(fn) and fn() else 1)\" -- rc=0 => split uncommitted ANCHORS.json baseline between --submit and --sync converges cleanly without fallback and passes selftest; rc!=0 => uncommitted ANCHORS.json split baseline remains unhandled or fails selftest",
-      "sha256": "995f536f89e545d899aa6a88588f04890b955fef4c80fd95622384f94cde5e85",
-      "status": "ready-for-agent"
+      "sha256": "cc7d3156ccc99be7ee0a7f37ee1fe5efd125b2bef504589be3204ee97130b803",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 26,
-  "suite_tree_sha256": "ef5beaf2a35bbbeea7afd4d2895a7e655077189662c3edeccbebed40ab687012",
+  "suite_seq": 27,
+  "suite_tree_sha256": "a3dfd2bfab736c30050e2cee28165d32e9ac1f4db973abddf2bc8168f48c0da5",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

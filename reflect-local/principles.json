@@ -6,7 +6,7 @@
   },
   {
     "id": "sig_updates_skill",
-    "text": "Every commit staging `zreflect/SUITE.sig` also stages `skills/einfacht/SKILL.md`.",
+    "text": "Every commit staging `zreflect/SUITE.sig.jsonl` also stages `skills/einfacht/SKILL.md`.",
     "cmd": "python3 reflect-local/check_skill_sync.py"
   }
 ]

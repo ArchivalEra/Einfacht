@@ -4,6 +4,6 @@
 
 **Blocked by:** Q72, Q73
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust; cases=dict(trust._cases()); fn=next((v for k,v in cases.items() if 'split_baseline' in k or 'uncommitted_anchors' in k),None); sys.exit(0 if callable(fn) and fn() else 1)" -- rc=0 => split uncommitted ANCHORS.json baseline between --submit and --sync converges cleanly without fallback and passes selftest; rc!=0 => uncommitted ANCHORS.json split baseline remains unhandled or fails selftest
