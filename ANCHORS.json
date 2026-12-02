@@ -411,8 +411,8 @@
     "questions/75-windows-approver-paths-and-acl-isolation.md": {
       "body_sha256": "5bf4a6da1827c5cb2a6819d879eeeb72cb95e04d13f7f4600a20cbbd77ff5133",
       "settling": "python3 -c \"import os,pathlib,sys; from unittest.mock import patch; sys.path.insert(0,'zreflect'); import trust; has_fn=callable(getattr(trust,'default_system_pub_dir',None)); ok_win=False; ok_app=True; cands=[pathlib.Path(p)/'approver/cli.py' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; app_cli=next((x for x in cands if x.is_file()),None); exec(\\\"with patch.object(os,'name','nt'), patch.dict(os.environ,{'ProgramData':'C:/ProgramData'}): ok_win=has_fn and 'ProgramData' in str(trust.default_system_pub_dir())\\\"); ok_app=('ProgramData' in app_cli.read_text(encoding='utf-8') and 'S-1-5-32-544' in (app_cli.parent/'crypto.py').read_text(encoding='utf-8')) if app_cli else True; sys.exit(0 if has_fn and ok_win and ok_app else 1)\" -- rc=0 => trust.py and approver support Windows ProgramData paths and SID-based NTFS ACL isolation cleanly; rc!=0 => POSIX-only /etc or /var/lib defaults remain unadapted for Windows",
-      "sha256": "0a447d61fc132da4a6bb5451accc5fbb813c057ed369fa4b99bd67b84491a2ca",
-      "status": "ready-for-agent"
+      "sha256": "f71e4e57494e78ee624457cf60b7d83f10173c931fcbc54ac6e879e4a130dc16",
+      "status": "resolved"
     },
     "questions/76-windows-ci-for-approver-and-e2e-integration.md": {
       "body_sha256": "44bed0e9bb43d8b84128f63a6095c93b62fef1e75bd42d5ed0bbb9c89d67206c",
@@ -431,8 +431,8 @@
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 27,
-  "suite_tree_sha256": "a3dfd2bfab736c30050e2cee28165d32e9ac1f4db973abddf2bc8168f48c0da5",
+  "suite_seq": 28,
+  "suite_tree_sha256": "eb87328b0814fa507e39fcc99da5e59627be282cd9e816417b958d7554072600",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

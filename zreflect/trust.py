@@ -33,9 +33,22 @@ APPROVER_PQ_PUB_ENV = "EINFACHT_APPROVER_PQ_PUB"
 UPSTREAM_REPO_ENV = "EINFACHT_UPSTREAM_REPO"
 UPSTREAM_WORKFLOW_ENV = "EINFACHT_UPSTREAM_WORKFLOW"
 UPSTREAM_REF_ENV = "EINFACHT_UPSTREAM_REF"
+def default_system_pub_dir():
+    """Return the system directory holding pinned approver public keys (`%PROGRAMDATA%\\einfacht-approver` on Windows)."""
+    if os.name == "nt":
+        prog = os.environ.get("PROGRAMDATA") or next(
+            (v for k, v in os.environ.items() if k.upper() == "PROGRAMDATA" and v),
+            r"C:\ProgramData",
+        )
+        return os.path.join((prog or r"C:\ProgramData").strip() or r"C:\ProgramData", "einfacht-approver")
+    return "/etc/einfacht-approver"
+
+
 DEFAULT_APPROVER_URL = "http://127.0.0.1:18443"
-SYSTEM_PUB_PATH = "/etc/einfacht-approver/signing_pub.pem"
-SYSTEM_PQ_PUB_PATH = "/etc/einfacht-approver/pq_signing_pub.pem"
+_INIT_SYSTEM_PUB_PATH = os.path.join(default_system_pub_dir(), "signing_pub.pem")
+_INIT_SYSTEM_PQ_PUB_PATH = os.path.join(default_system_pub_dir(), "pq_signing_pub.pem")
+SYSTEM_PUB_PATH = _INIT_SYSTEM_PUB_PATH
+SYSTEM_PQ_PUB_PATH = _INIT_SYSTEM_PQ_PUB_PATH
 _RUFF_TOML = "ruff.toml"
 _RECEIPT_FILE = "einfacht-receipt.json"
 _HEAD_PREFIX = "HEAD:"
@@ -88,14 +101,22 @@ def _resolve_pub_source(env_name, system_path):
     return None
 
 
+def _active_system_pub_path(filename, current, initial):
+    if current != initial:
+        return current
+    return os.path.join(default_system_pub_dir(), filename)
+
+
 def pinned_approver_pub():
     """Return `EINFACHT_APPROVER_PUB`, system-installed approver public key PEM, or pinned key."""
-    return _resolve_pub_source(APPROVER_PUB_ENV, SYSTEM_PUB_PATH) or PINNED_APPROVER_PUB
+    sys_path = _active_system_pub_path("signing_pub.pem", SYSTEM_PUB_PATH, _INIT_SYSTEM_PUB_PATH)
+    return _resolve_pub_source(APPROVER_PUB_ENV, sys_path) or PINNED_APPROVER_PUB
 
 
 def pinned_pq_pub():
     """Return optional `EINFACHT_APPROVER_PQ_PUB` or system-installed PQ public key PEM (else `None`)."""
-    return _resolve_pub_source(APPROVER_PQ_PUB_ENV, SYSTEM_PQ_PUB_PATH)
+    sys_pq_path = _active_system_pub_path("pq_signing_pub.pem", SYSTEM_PQ_PUB_PATH, _INIT_SYSTEM_PQ_PUB_PATH)
+    return _resolve_pub_source(APPROVER_PQ_PUB_ENV, sys_pq_path)
 
 
 def pinned_upstream_contract(root=None, seal_d=None):
@@ -3294,6 +3315,44 @@ def _selftest_split_baseline_convergence():
             gate.GATE_REPO = old_repo
 
 
+def _selftest_windows_system_pub_paths():
+    old_name = os.name
+    old_prog = os.environ.get("PROGRAMDATA")
+    old_pub = os.environ.get(APPROVER_PUB_ENV)
+    old_pq = os.environ.get(APPROVER_PQ_PUB_ENV)
+    try:
+        os.name = "posix"
+        if default_system_pub_dir() != "/etc/einfacht-approver":
+            return False
+        with tempfile.TemporaryDirectory() as td:
+            os.name = "nt"
+            os.environ["PROGRAMDATA"] = td
+            sys_dir = default_system_pub_dir()
+            if "einfacht-approver" not in sys_dir or not sys_dir.startswith(td):
+                return False
+            os.makedirs(sys_dir, exist_ok=True)
+            pub_pem = "-----BEGIN PUBLIC KEY-----\nWINPUB\n-----END PUBLIC KEY-----\n"
+            pq_pem = "-----BEGIN PUBLIC KEY-----\nWINPQPUB\n-----END PUBLIC KEY-----\n"
+            with open(os.path.join(sys_dir, "signing_pub.pem"), "w", encoding="utf-8") as fh:
+                fh.write(pub_pem)
+            with open(os.path.join(sys_dir, "pq_signing_pub.pem"), "w", encoding="utf-8") as fh:
+                fh.write(pq_pem)
+            os.environ.pop(APPROVER_PUB_ENV, None)
+            os.environ.pop(APPROVER_PQ_PUB_ENV, None)
+            if pinned_approver_pub() != pub_pem or pinned_pq_pub() != pq_pem:
+                return False
+            override = "-----BEGIN PUBLIC KEY-----\nENVPUB\n-----END PUBLIC KEY-----\n"
+            os.environ[APPROVER_PUB_ENV] = override
+            return pinned_approver_pub() == override
+    finally:
+        os.name = old_name
+        for k, v in (("PROGRAMDATA", old_prog), (APPROVER_PUB_ENV, old_pub), (APPROVER_PQ_PUB_ENV, old_pq)):
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
@@ -3317,6 +3376,7 @@ def _cases():
         ("★ trust.oidc_three_distro_switch_roundtrip", _selftest_three_distro_switch_roundtrip),
         ("★ trust.receipt_auto_gc_and_pr_baseline", _selftest_receipt_gc),
         ("★ trust.split_baseline_convergence", _selftest_split_baseline_convergence),
+        ("★ trust.windows_system_pub_paths", _selftest_windows_system_pub_paths),
         ("trust.question_shared_evaluation", _selftest_question_evaluation_shared),
     ]
 
@@ -3467,14 +3527,17 @@ def _cmd_keygen(argv):
     except Exception as exc:  # noqa: BLE001
         return fatal(str(exc))
     print(f"trust.keygen_ok(priv={priv_p!r}, pub={pub_p!r}, pub_b64={pub_b64!r})")
+    sys_dir = default_system_pub_dir()
     if pq:
         kdir = os.path.dirname(priv_p)
         pq_priv_p = os.path.join(kdir, "pq_signing_key.pem")
         pq_pub_p = os.path.join(kdir, "pq_signing_pub.pem")
+        sys_pq_p = os.path.join(sys_dir, "pq_signing_pub.pem")
         print(f"trust.keygen_pq_ok(pq_priv={pq_priv_p!r}, pq_pub={pq_pub_p!r})")
-        print(f"  pq) export EINFACHT_APPROVER_PQ_PUB={pq_pub_p} or install at {SYSTEM_PQ_PUB_PATH}")
-    print(f"  1) approver signing key: {priv_p} (keep 0600, out-of-band)")
-    print(f"  2) install pubkey at /etc/einfacht-approver/signing_pub.pem or export EINFACHT_APPROVER_PUB={pub_p}")
+        print(f"  pq) export EINFACHT_APPROVER_PQ_PUB={pq_pub_p} or install at {sys_pq_p}")
+    sys_pub_p = os.path.join(sys_dir, "signing_pub.pem")
+    print(f"  1) approver signing key: {priv_p} (keep 0600 / SYSTEM+Administrators ACL, out-of-band)")
+    print(f"  2) install pubkey at {sys_pub_p} or export EINFACHT_APPROVER_PUB={pub_p}")
     print(f"     (or set PINNED_APPROVER_PUB={pub_b64!r} in zreflect/trust.py and run registry.py --reseal=ALL --force)")
     print("  3) in consumer repo: python3 zreflect/trust.py --init")
     return 0
