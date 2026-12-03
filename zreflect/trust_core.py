@@ -35,7 +35,6 @@ ACTIVE_RECEIPT_ACTIONS = frozenset({
     "question.delete",
 })
 _NON_DELEGABLE_ACTIONS = (KEY_ROTATE_ACTION, SUITE_SWITCH_ACTION)
-CONTROLLED_PREFIXES = ("zreflect/", "reflect-local/", "questions/")
 CONTROLLED_FILES = frozenset({"PRINCIPLES.md", _KNOBS_JSON, "ruff.toml"})
 POLICY_KNOBS = (
     "REFLECT_SECRETS", "REFLECT_INVARIANTS",
@@ -104,41 +103,24 @@ def parse_iso(ts):
         return None
 
 
-_SETTLING_HDR_RE = re.compile(r"(?i)^\*{0,2}(Status|Settling)\*{0,2}\s*:\s*\*{0,2}")
-_FIELD_STOP_RE = re.compile(r"^\s*(?:\*\*)?(?!https?:)[A-Za-z][A-Za-z0-9_-]*(?:\*\*)?\s*:")
-
-
-def strip_status_settling(text):
-    """Strip `Status:` and `Settling:` fields from a question markdown body (column-0 match)."""
-    lines = (text or "").splitlines()
-    out = []
-    skip_cont = False
-    for ln in lines:
-        if _SETTLING_HDR_RE.match(ln):
-            skip_cont = ln.lstrip("*").lower().startswith("settling")
-            continue
-        if skip_cont:
-            if not ln.strip() or ln.lstrip().startswith("#") or _FIELD_STOP_RE.match(ln):
-                skip_cont = False
-            else:
-                continue
-        out.append(ln)
-    return "\n".join(out).strip()
+_NOT_EXISTS = "".join(chr(c) for c in (0x4E0D, 0x5B58, 0x5728))
+NONE_LIKE = (_NOT_EXISTS, "none", "None", "n/a", "N/A")
+_NONE_RE = re.compile(r"(?i)^(?:%s)(?:\s|$|--|—)" % "|".join(re.escape(w) for w in NONE_LIKE))
 
 
 def is_none_like(val):
-    """True when `Settling:` value is empty or `none`."""
-    low = (val or "").strip().lower()
-    return not low or low == "none" or low.startswith(("none ", "none--"))
+    """True when `Settling:` value is empty or matches `NONE_LIKE` (`none` / `n/a` / `不存在`)."""
+    s = (val or "").strip()
+    return not s or bool(_NONE_RE.match(s))
 
 
-def question_snapshot(text, status, settling):
+def question_snapshot(text, status, settling, body=None):
     """Build deterministic snapshot dict for a question file."""
     return {
         "sha256": sha256_text(text),
         "status": (status or "").lower(),
         "settling": settling or "",
-        "body_sha256": sha256_text(strip_status_settling(text)),
+        "body_sha256": sha256_text(text if body is None else body),
     }
 
 
@@ -157,22 +139,22 @@ def _question_transition_exempt(old_status, old_settling, old_body_sha,
     return old_st in _TRIAGE_STATUSES and new_st in _TRIAGE_STATUSES and old_st != new_st
 
 
-def is_legal_settlement(new_status, new_settling, new_text, prev_entry):
+def is_legal_settlement(new_status, new_settling, new_body, prev_entry):
     """True iff question transitioned to `resolved` without altering body or settling."""
     if not isinstance(prev_entry, dict) or (new_status or "").lower() != "resolved":
         return False
     return _question_transition_exempt(
         prev_entry.get("status"), prev_entry.get("settling"), prev_entry.get("body_sha256"),
-        new_status, new_settling, sha256_text(strip_status_settling(new_text)))
+        new_status, new_settling, sha256_text(new_body))
 
 
-def is_legal_status_triage(new_status, new_settling, new_text, prev_entry):
+def is_legal_status_triage(new_status, new_settling, new_body, prev_entry):
     """True iff an open question swaps `ready-for-human` <-> `ready-for-agent` with identical body and settling."""
     if not isinstance(prev_entry, dict) or (new_status or "").lower() not in _TRIAGE_STATUSES:
         return False
     return _question_transition_exempt(
         prev_entry.get("status"), prev_entry.get("settling"), prev_entry.get("body_sha256"),
-        new_status, new_settling, sha256_text(strip_status_settling(new_text)))
+        new_status, new_settling, sha256_text(new_body))
 
 
 def _receipt_items(receipt):
@@ -196,22 +178,6 @@ def _candidate_tier(item, *, repo_name, action, target, prev_sha256, target_sha2
     if prev_sha256 is not None and body.get("prev_sha256") != prev_sha256:
         return 1
     return 0
-
-
-def select_receipt(receipt, *, action, target, target_sha256, repo_name=None, prev_sha256=None):
-    """Pick best matching receipt from a bundle (`{'receipts': [...]}` or list) or single dict."""
-    is_bundle, items = _receipt_items(receipt)
-    if not is_bundle:
-        return receipt
-    matches = sorted(
-        ((t, item) for item in items
-         if (t := _candidate_tier(
-             item, repo_name=repo_name, action=action, target=target,
-             prev_sha256=prev_sha256, target_sha256=target_sha256,
-         )) is not None),
-        key=lambda pair: pair[0],
-    )
-    return matches[0][1] if matches else None
 
 
 TRUSTED_UPSTREAM_REPO = "ArchivalEra/Einfacht"
@@ -1127,8 +1093,6 @@ def _selftest_bundle_candidate_selection():
 def _cases():
     b_sha = sha256_text("Body")
     r_human, r_agent = "ready-for-human", "ready-for-agent"
-    body_h = f"Body\n**Status:** {r_human}\n**Settling:** {_T_CMD}\n"
-    body_a = f"Body\n**Status:** {r_agent}\n**Settling:** {_T_CMD}\n"
     return [
         ("★ trust_core.migrate_4_laws", _selftest_migration),
         ("★ trust_core.static_contract_defaults", _selftest_static_contract),
@@ -1137,19 +1101,19 @@ def _cases():
         ("★ trust_core.anchors_head_integrity", _selftest_anchors_integrity),
         ("★ trust_core.hybrid_pq_dual_sig", _selftest_hybrid_pq),
         ("★ trust_core.legal_settlement",
-         lambda: is_legal_settlement("resolved", _T_CMD, f"Body\n**Status:** resolved\n**Settling:** {_T_CMD}\n",
+         lambda: is_legal_settlement("resolved", _T_CMD, "Body",
                                      {"body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_settlement("resolved", "python3 y", "Body\n**Status:** resolved\n**Settling:** python3 y\n",
-                                     {"body_sha256": b_sha, "settling": _T_CMD})),
+         and not is_legal_settlement("resolved", "python3 y", "Body",
+                                     {"body_sha256": b_sha, "settling": _T_CMD})
+         and is_none_like("n/a -- wait")
+         and is_none_like(_NOT_EXISTS + " -- wait")
+         and not is_none_like("nonexistent.py")),
         ("★ trust_core.status_triage_guard",
-         lambda: is_legal_status_triage(r_human, _T_CMD, body_h, {"status": r_agent, "body_sha256": b_sha, "settling": _T_CMD})
-         and is_legal_status_triage(r_agent, _T_CMD, body_a, {"status": r_human, "body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_status_triage(r_human, _T_CMD, f"Body\n  Status: spoof\n**Status:** {r_human}\n**Settling:** {_T_CMD}\n",
-                                        {"status": r_agent, "body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_status_triage(r_human, _T_CMD, body_h, {"status": r_human, "body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_status_triage(r_agent, _T_CMD, body_a, {"status": "resolved", "body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_status_triage(r_human, _T_CMD, f"Changed\n**Status:** {r_human}\n**Settling:** {_T_CMD}\n",
-                                        {"status": r_agent, "body_sha256": b_sha, "settling": _T_CMD})),
+         lambda: is_legal_status_triage(r_human, _T_CMD, "Body", {"status": r_agent, "body_sha256": b_sha, "settling": _T_CMD})
+         and is_legal_status_triage(r_agent, _T_CMD, "Body", {"status": r_human, "body_sha256": b_sha, "settling": _T_CMD})
+         and not is_legal_status_triage(r_human, _T_CMD, "Body", {"status": r_human, "body_sha256": b_sha, "settling": _T_CMD})
+         and not is_legal_status_triage(r_agent, _T_CMD, "Body", {"status": "resolved", "body_sha256": b_sha, "settling": _T_CMD})
+         and not is_legal_status_triage(r_human, _T_CMD, "Changed", {"status": r_agent, "body_sha256": b_sha, "settling": _T_CMD})),
     ]
 
 

@@ -90,9 +90,10 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
-from gate import finish, main_selftest_or, meta, quote, run_cmd  # noqa: E402
+from gate import main_selftest_or, meta, quote, run_cmd  # noqa: E402
 from i18n import M  # noqa: E402
 
 
@@ -250,34 +251,44 @@ def stamp_problems(spec, runner=None):
 
 
 def run(argv=None):
+    from typing import Any  # noqa: PLC0415
     argv = list(sys.argv[1:] if argv is None else argv)
-    spec, spec_name, rc = gate.load_gate_spec(
+    override = _line_override()
+    branch = current_branch()
+    resolved_line: dict[str, Any] = {}
+
+    def _shape_rc(spec, spec_name):
+        return None if isinstance(spec, dict) else gate.fatal(M("world.spec_shape_bad", name=spec_name))
+
+    def _judge(spec):
+        if "--probe" in argv:
+            raw_stamps = spec.get("stamps")
+            stamps: dict = raw_stamps if isinstance(raw_stamps, dict) else {}
+            for n in sorted(stamps):
+                st_val = stamp_state(n, stamps[n], run_cmd)[0]
+                print(f"world.probe(name={n!r}, state={st_val!r})")
+        probs = spec_problems(spec, branch, override)
+        probs += doc.exec_fields_problems(spec, "stamps", ("cmd",), "world.json")
+        probs += stamp_problems(spec)
+        line, world = resolve_line(spec, branch, override)
+        resolved_line["line"] = line
+        resolved_line["w"] = world if isinstance(world, dict) else {}
+        return probs, []
+
+    return gate.run_spec_gate(
         argv, "REFLECT_WORLD",
         off_msg=lambda _n: M("world.off"),
         missing_msg=lambda _n: M("world.knob_file_missing"),
         broken_msg=lambda n, err: M("world.spec_broken", name=n, error=err),
+        title=M("world.title"),
+        check_shape=_shape_rc,
+        judge=_judge,
+        ok_msg=lambda spec: M(
+            "world.ok", line_name=resolved_line["line"] or "-",
+            container=resolved_line["w"].get("container"),  # type: ignore[union-attr]
+            site=resolved_line["w"].get("site"),            # type: ignore[union-attr]
+            count=len(spec.get("stamps") or {})),
     )
-    if rc is not None:
-        return rc
-    if not isinstance(spec, dict):
-        return gate.fatal(M("world.spec_shape_bad", name=spec_name))
-    override = _line_override()
-    branch = current_branch()
-    if "--probe" in argv:
-        raw_stamps = spec.get("stamps")
-        stamps: dict = raw_stamps if isinstance(raw_stamps, dict) else {}
-        states = {n: stamp_state(n, stamps[n], run_cmd)[0] for n in sorted(stamps)}
-        for n, st_val in states.items():
-            print(f"world.probe(name={n!r}, state={st_val!r})")
-    probs = spec_problems(spec, branch, override)
-    probs += gate.exec_position_problems(spec, "world.json")
-    probs += stamp_problems(spec)
-    line, world = resolve_line(spec, branch, override)
-    w = world if isinstance(world, dict) else {}
-    return finish(M("world.title"), probs,
-                  M("world.ok", line_name=line or "-",
-                    container=w.get("container"), site=w.get("site"),
-                    count=len(spec.get("stamps") or {})))
 
 
 def _cases_fixture():

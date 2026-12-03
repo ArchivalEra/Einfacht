@@ -9,11 +9,11 @@
 
 | key | value | measured at | replay cmd |
 |---|---|---|---|
-| `core_seal` | `d0e39f3362cf3a22...` | 2026-12-03T09:47:43+0800 | `python3 zreflect/registry.py --verify-seal` |
-| `md_files` | **93** | 2026-12-03T09:47:43+0800 | `python3 zreflect/facts.py --count -files .md` |
-| `md_lines` | **2412** | 2026-12-03T09:47:43+0800 | `python3 zreflect/facts.py --count -md` |
-| `py_files` | **47** | 2026-12-03T09:47:43+0800 | `python3 zreflect/facts.py --count -files .py` |
-| `py_lines` | **17666** | 2026-12-03T09:47:43+0800 | `python3 zreflect/facts.py --count -lines .py` |
+| `core_seal` | `98c2bcf03fdb2bcb...` | 2026-12-03T10:49:45+0800 | `python3 zreflect/trust.py --verify-seal` |
+| `md_files` | **83** | 2026-12-03T10:49:45+0800 | `python3 zreflect/facts.py --count -files .md` |
+| `md_lines` | **1799** | 2026-12-03T10:49:45+0800 | `python3 zreflect/facts.py --count -md` |
+| `py_files` | **47** | 2026-12-03T10:49:45+0800 | `python3 zreflect/facts.py --count -files .py` |
+| `py_lines` | **17577** | 2026-12-03T10:49:45+0800 | `python3 zreflect/facts.py --count -lines .py` |
 
 5 facts.
 <!-- /AUTO:FACTS -->
@@ -40,10 +40,9 @@
 | `check_snapshots.py`（module-level snapshot gate） | commit | a mutable global imported across modules is a value copy (stale snapshot): switch to importing the module and reading the attribute | `REFLECT_SNAPSHOT_ROOT` | -- |
 | `check_stale.py`（Stale-assertion gate） | commit | sha provenance / retired names / age check | `REFLECT_DOCS`, `REFLECT_FACTS`, `REFLECT_HISTORY_SECS`, `REFLECT_RETIRED`, `REFLECT_STALE_DAYS` | -- |
 | `check_world.py`（world gate） | commit | declarative validation target: world reconciliation of a multi-line repo's shared validation environment | `REFLECT_WORLD`, `REFLECT_WORLD_LINE` | a single-line repo does not need it: spec not configured => state it is off |
-| `hook.py`（Hook entry） | start-of-work | the single mouth called by other hook systems: commit re-renders, verifies staged READMEs and runs commit+start-of-work gates; --chain/--uninstall | `REFLECT_DOC` | the hook entry is invoked by git, not attached to the pre-commit phase |
 | `check_explain.py`（Comment discipline） | start-of-work | strict: no docstrings; mismatch: explanation chars within AST complexity budget | `REFLECT_COMMENTS` | only disabled when REFLECT_COMMENTS=off is explicitly set |
 | `check_history.py`（History document） | start-of-work | the one carrier where prose is allowed: single file or fold directory must exist and stay off every scan surface | `REFLECT_HISTORY`, `REFLECT_HISTORY_MODE`, `REFLECT_DOCS`, `REFLECT_READMES`, `REFLECT_QUESTIONS`, `REFLECT_FACTS` | a repo that keeps no history document states so by pointing REFLECT_HISTORY at nothing; the exemption then has no subject |
 | `doctor.py`（start-of-work doctor） | start-of-work | process / port liveness (probes things that can die => runs_at=start-of-work, not in pre-commit) | `REFLECT_DOCTOR`, `REFLECT_DOCTOR_TIMEOUT` | this repo has no doctor.json spec: no process/port liveness is checked => state it is off |
 
-20 gates; 13 may be disabled.
+19 gates; 12 may be disabled.
 <!-- /AUTO:GATES -->

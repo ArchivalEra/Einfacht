@@ -3,6 +3,6 @@
   "platforms": ["posix", "windows"],
   "steps": [
     {"argv": ["{python}", "zreflect/trust_core.py", "--selftest"], "contains": ["PASS"]},
-    {"argv": ["{python}", "zreflect/registry.py", "--verify-seal"], "not_contains": ["FATAL", "Traceback"]}
+    {"argv": ["{python}", "zreflect/trust.py", "--verify-seal"], "not_contains": ["FATAL", "Traceback"]}
   ]
 }

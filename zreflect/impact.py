@@ -5,6 +5,7 @@ import fnmatch
 import os
 import subprocess
 import sys
+from typing import Any
 
 import gate
 import knobs
@@ -47,56 +48,41 @@ def _history_knob_path(knob_values, hmode):
 
 
 def _knob_paths(knob_values=None):
-    qdir = _norm(_knob_val("REFLECT_QUESTIONS", knob_values) or "questions").rstrip("/")
     raw_mode = _knob_val("REFLECT_HISTORY_MODE", knob_values).strip().lower()
     hmode = "folder" if raw_mode in knobs.HISTORY_FOLDER_MODES else "file"
     hpath = _history_knob_path(knob_values, hmode)
-    return {
-        "docs": set(_split_list(_knob_val("REFLECT_DOCS", knob_values))),
-        "facts": _norm(_knob_val("REFLECT_FACTS", knob_values) or "FACTS.json"),
-        "readmes": set(_split_list(_knob_val("REFLECT_READMES", knob_values))),
-        "history": hpath,
-        "history_mode": hmode,
-        "history_prefix": (hpath + "/") if hpath else "",
-        "questions_prefix": (qdir + "/") if qdir else "questions/",
-        "secrets": _norm(_knob_val("REFLECT_SECRETS", knob_values) or "secrets.json"),
-        "lint_cfg": _norm(_knob_val("REFLECT_LINT_CONFIG", knob_values) or "ruff.toml"),
-        "invariants": _norm(_knob_val("REFLECT_INVARIANTS", knob_values) or "invariants.json"),
-        "locks": _norm(_knob_val("REFLECT_LOCKS", knob_values) or "upstream-lock.json"),
-        "pins": _norm(_knob_val("REFLECT_PINS", knob_values) or "pins.json"),
-        "ab": _norm(_knob_val("REFLECT_AB", knob_values) or "ab.json"),
-        "world": _norm(_knob_val("REFLECT_WORLD", knob_values) or "world.json"),
-        "doctor": _norm(_knob_val("REFLECT_DOCTOR", knob_values) or "doctor.json"),
-    }
-
-
-def _is_history_rel(rel, kp):
-    return rel == kp["history"] or (kp["history_mode"] == "folder" and kp["history_prefix"] and rel.startswith(kp["history_prefix"]))
+    mapping: dict[str, tuple[str, Any]] = {}
+    for k, (kind, _dflt, _sem) in knobs.REGISTRY.items():
+        if k in ("REFLECT_HISTORY", "REFLECT_HISTORY_MODE"):
+            continue
+        if kind == "list":
+            raw_v = (knob_values.get(k) if knob_values is not None else knobs.raw(k)) if k == "REFLECT_READMES" else None
+            val = _knob_val(k, knob_values) if raw_v is None else raw_v
+            mapping[k] = ("set", set(_split_list(val)))
+        elif kind == "dir":
+            p = _norm(_knob_val(k, knob_values)).rstrip("/")
+            mapping[k] = ("prefix", (p + "/") if p else "")
+        elif kind == "file":
+            mapping[k] = ("exact", _norm(_knob_val(k, knob_values)))
+    mapping["REFLECT_HISTORY"] = ("prefix" if hmode == "folder" else "exact",
+                                  (hpath + "/" if hmode == "folder" and hpath else hpath))
+    mapping["REFLECT_HISTORY_MODE"] = mapping["REFLECT_HISTORY"]
+    return mapping
 
 
 def _matches_knob(rel, gate_knobs, kp):
-    set_knobs = (
-        ("REFLECT_DOCS", kp["docs"]),
-        ("REFLECT_READMES", kp["readmes"]),
-    )
-    eq_knobs = (
-        ("REFLECT_FACTS", kp["facts"]),
-        ("REFLECT_SECRETS", kp["secrets"]),
-        ("REFLECT_LINT_CONFIG", kp["lint_cfg"]),
-        ("REFLECT_INVARIANTS", kp["invariants"]),
-        ("REFLECT_LOCKS", kp["locks"]),
-        ("REFLECT_PINS", kp["pins"]),
-        ("REFLECT_AB", kp["ab"]),
-        ("REFLECT_WORLD", kp["world"]),
-        ("REFLECT_DOCTOR", kp["doctor"]),
-    )
-    if any(k in gate_knobs and rel in paths for k, paths in set_knobs):
-        return True
-    if any(k in gate_knobs and rel == path for k, path in eq_knobs):
-        return True
-    if ("REFLECT_HISTORY" in gate_knobs or "REFLECT_HISTORY_MODE" in gate_knobs) and _is_history_rel(rel, kp):
-        return True
-    return "REFLECT_QUESTIONS" in gate_knobs and rel.startswith(kp["questions_prefix"])
+    for k in gate_knobs:
+        entry = kp.get(k)
+        if not entry:
+            continue
+        mode, val = entry
+        if mode == "set" and rel in val:
+            return True
+        if mode == "exact" and val and rel == val:
+            return True
+        if mode == "prefix" and val and rel.startswith(val):
+            return True
+    return False
 
 
 def _matches_scope(rel, scopes):
@@ -212,15 +198,8 @@ def main(argv):
         return rc
     if "--selftest" in argv:
         return selftest(M("gate.title.registry"), _cases())
-    changed = git_changed_files()
-    import registry  # noqa: PLC0415
-    gs = registry.runnable("commit")
-    plan = affected_plan(changed, gs)
-    print(M("registry.affected_plan", selected=len(plan["selected"]),
-            total=plan["total"], reason=plan["reason"]))
-    for g in plan["selected"]:
-        print("  · %s" % g["file"])
-    return 0
+    print(M("impact.module_only"), file=sys.stderr)
+    return 2
 
 
 MODULE = module_meta("Affected gate selector",

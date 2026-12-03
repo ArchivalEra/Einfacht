@@ -13,7 +13,7 @@ is deliberately **outside the measured surface**.
 repo exists to eliminate. So the exception is guarded from the other side: this
 module proves the history document is **not on any scan surface** --
 
-  * not in `REFLECT_DOCS` (the documents `check_stale` / `check_retractions`
+  * not in `REFLECT_DOCS` (the documents `check_stale` / `check_facts`
     read as living state),
   * not in `REFLECT_READMES` (the trilingual trio),
   * not inside `REFLECT_QUESTIONS` (the question ledger),
@@ -40,7 +40,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate  # noqa: E402
 import knobs  # noqa: E402
-from gate import main_selftest_or, meta, module_meta, off  # noqa: E402
+from gate import main_selftest_or, meta, off  # noqa: E402
 from i18n import M  # noqa: E402
 
 
@@ -268,8 +268,6 @@ GATE = meta("History document",
             off_reason="a repo that keeps no history document states so by "
                        "pointing REFLECT_HISTORY at nothing; the exemption then "
                        "has no subject")
-
-MODULE = module_meta("History document", "the prose carrier and its exemption guard")
 
 
 if __name__ == "__main__":

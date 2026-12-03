@@ -7,6 +7,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import doc  # noqa: E402
 import facts as ledger  # noqa: E402
 import gate  # noqa: E402
 import i18n  # noqa: E402
@@ -24,12 +25,6 @@ _SHAPE_PATTERNS = (
     r"\bHTTP\s+[1-5]\d{2}\b",
     r"https?://[^\s)]+",
 )
-
-
-def rendered_docs():
-    """Docs that are 100% machine-rendered (`STATE.md` and `PRINCIPLES.md` if active)."""
-    import doc  # noqa: PLC0415
-    return [doc.state_name()] + ([doc.PRINCIPLES] if doc.accepts_principles() else [])
 
 
 def _bare_min():
@@ -51,7 +46,7 @@ def _number_lines(doc_text):
 
 def _line_unaccounted(line, lineno, f, bm, known, strip_re, doc_name=_STATE_DOC):
     cleaned = strip_re.sub(" ", line)
-    cites = ledger.CITE_RE.findall(cleaned)
+    cites = doc.CITE_RE.findall(cleaned)
     cited_vals = {
         v for k in cites
         if k in f and isinstance((v := ledger.value_of(f[k])), int) and not isinstance(v, bool)
@@ -70,7 +65,7 @@ def _unaccounted_numbers(f, bm, nlines, doc_name=_STATE_DOC):
     strip_re = re.compile("|".join(_SHAPE_PATTERNS))
     out = []
     for lineno, line in nlines:
-        stripped = ledger.DATED_RECORD.sub(" ", line)
+        stripped = doc.DATED_RECORD.sub(" ", line)
         out.extend(_line_unaccounted(stripped, lineno, f, bm, known, strip_re, doc_name))
     return out
 
@@ -79,7 +74,7 @@ def _cite_problems(doc_or_nlines, f, doc_name=_STATE_DOC):
     nlines = _number_lines(doc_or_nlines) if isinstance(doc_or_nlines, str) else doc_or_nlines
     return [M("facts.missing_key_cite", file=doc_name, line=i, key=k)
             for i, line in nlines
-            for k in ledger.CITE_RE.findall(re.sub(r"`[^`]*`", "", line)) if k not in f]
+            for k in doc.CITE_RE.findall(re.sub(r"`[^`]*`", "", line)) if k not in f]
 
 
 def _copied_fact_problems(f, nlines, bm, doc_name=_STATE_DOC):
@@ -131,7 +126,6 @@ def problems(led, doc_text, bare_min=None, doc_name=_STATE_DOC):
 def _docs_to_scan(argv):
     if argv:
         return [argv[0]]
-    import doc  # noqa: PLC0415
     names = knobs.docs_names()
     if doc.accepts_principles() and doc.PRINCIPLES not in names:
         names.append(doc.PRINCIPLES)
@@ -153,7 +147,7 @@ def _scan_doc_item(doc_name, argv, f, single_doc, homes=()):
         probs += _cite_problems(nlines, f, doc_name)
         probs += _copied_fact_problems(f, nlines, _bare_min(), doc_name)
         probs += _unaccounted_numbers(f, _bare_min(), nlines, doc_name)
-    if os.path.basename(doc_name) in rendered_docs():
+    if os.path.basename(doc_name) in ledger.doc_names():
         probs += hand_written_problems(ledger.prose_of(text), doc_name)
     for name, blocks in homes:
         if name in (doc_name, os.path.basename(doc_name)):

@@ -18,11 +18,31 @@ from i18n import CJK_LO, LINE_BREAKS, M, han  # noqa: E402
 DEFAULT_ROOTS = ("zreflect", "reflect-local")
 KNOB = "REFLECT_I18N_ROOT"
 PINNED_MARK = "PINNED:"
+PROSE_MARKS = ("\u2605", "\u00b7", "\u2139", "\u26a0", "\ufe0f",
+               "\u2192", "\u2190", "\u2194", "\u2026", "\u00a7")
+# PINNED: Criterion vocabulary markers exempted from ASCII-prose check.
+PROSE_EXEMPT = (
+    "历史|退役|留档|曾经的|当年的|当时的|之前那份|此前|当时|收口前",
+    "|已翻案|更正|是错的|误读|推翻|曾写|已作废|不再成立",
+    'heading.startswith("## 附")',
+    "sha|hash|校验|指纹",
+    "for sep in (" + chr(0x3002),
+)
 cjk = han
+
+
+def non_ascii_prose(text):
+    """Return `[(char, offset)]` for non-ASCII chars excluding protocol `PROSE_MARKS`."""
+    return [(c, i) for i, c in enumerate(text or "")
+            if ord(c) > 127 and c not in PROSE_MARKS]
+
+
+def prose_exempt(line):
+    """Return True if source `line` is an exempted protocol/regex line for prose checks."""
+    return any(mark in line for mark in PROSE_EXEMPT)
 
 _EXEMPT_CALLS = ("meta", "module_meta", "Rule", "compile",
                  "startswith", "endswith", "match", "search", "fullmatch", "find")
-_CODE_RE = re.compile(r'M\("([a-z][a-z0-9_.]+)"')
 _SEM_RE = re.compile(r'_Semantic\("([a-z][a-z0-9_.]+)"')
 _SELFTEST_CODE_PREFIXES = ("probe.", "gate.off.body")
 _PH = re.compile(r"%\(([A-Za-z_][A-Za-z0-9_]*)\)"
@@ -201,9 +221,9 @@ def _plain_english_problems(name, src, tree, doc_lines=None, fixture_lines=None,
     exempt_lines = fl | pl | doc_lines
     out = []
     for lineno, line in enumerate(src.splitlines(), 1):
-        if lineno in exempt_lines or line.isascii() or i18n.prose_exempt(line):
+        if lineno in exempt_lines or line.isascii() or prose_exempt(line):
             continue
-        hits = i18n.non_ascii_prose(line)
+        hits = non_ascii_prose(line)
         if hits:
             out.append(M("i18n_cover.non_ascii_prose", file=name, lineno=lineno,
                          chars="".join(sorted({c for c, _ in hits})),
@@ -229,11 +249,21 @@ def _fixture_literal_problems(name, tree, src=None):
             and cjk(n.value) and id(n) not in exempt]
 
 
-def problems(paths):
-    """Audit `[(name, src)]` for bare natural language, non-literal `M()`, and non-ASCII prose."""
+def _extract_codes(tree, src):
+    codes = {
+        node.args[0].value for node in ast.walk(tree)
+        if _is_msg_call(node) and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    }
+    codes |= set(_SEM_RE.findall(src))
+    return {c for c in codes if not any(c.startswith(p) for p in _SELFTEST_CODE_PREFIXES)}
+
+
+def _audit_paths(paths):
     if not paths:
-        return [M("i18n_cover.empty_scan")]
-    out = []
+        return [M("i18n_cover.empty_scan")], set()
+    out, codes = [], set()
     for name, _src in paths:
         if any(b in name for b in LINE_BREAKS):
             out.append(M("i18n_cover.filename_has_line_break",
@@ -251,7 +281,13 @@ def problems(paths):
         out += _fixture_literal_problems(name, tree, src=src)
         out += _non_literal_code_problems(name, tree, fixture_lines=fix_lines, pinned_lines=pin_lines)
         out += _plain_english_problems(name, src, tree, doc_lines=doc_lines, fixture_lines=fix_lines, pinned_lines=pin_lines)
-    return out
+        codes |= _extract_codes(tree, src)
+    return out, codes
+
+
+def problems(paths):
+    """Audit `[(name, src)]` for bare natural language, non-literal `M()`, and non-ASCII prose."""
+    return _audit_paths(paths)[0]
 
 
 def used_codes(paths=None):
@@ -261,19 +297,7 @@ def used_codes(paths=None):
         hooks_dir = os.path.join(gate.tool_repo(), "reflect-local")
         if os.path.isdir(hooks_dir):
             paths += list(gate.py_sources(hooks_dir))
-    out = set()
-    for _name, src in paths:
-        try:
-            tree = ast.parse(src)
-        except SyntaxError:
-            continue
-        for node in ast.walk(tree):
-            if (_is_msg_call(node) and node.args
-                    and isinstance(node.args[0], ast.Constant)
-                    and isinstance(node.args[0].value, str)):
-                out.add(node.args[0].value)
-        out |= set(_SEM_RE.findall(src))
-    return {c for c in out if not any(c.startswith(p) for p in _SELFTEST_CODE_PREFIXES)}
+    return _audit_paths(paths)[1]
 
 
 def _load_tables(langs, load):
@@ -395,10 +419,10 @@ def run(argv=None):
         paths.extend(found)
     if not paths:
         return fatal(M("i18n_cover.scan_empty_dir", root=", ".join(roots)))
-    probs = problems(paths)
+    probs, codes = _audit_paths(paths)
     if not configured:
         probs += pack_sync_problems()
-        probs += pack_coverage_problems(used_codes())
+        probs += pack_coverage_problems(codes)
     return finish(M("i18n_cover.title"), probs, M("i18n_cover.ok", files=len(paths)))
 
 

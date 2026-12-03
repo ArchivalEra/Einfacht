@@ -7,6 +7,6 @@
 
 **Blocked by:** [questions/78-purify-layer0-to-layer2-seams.md](78-purify-layer0-to-layer2-seams.md), [questions/79-unify-question-parser-and-check-consumers.md](79-unify-question-parser-and-check-consumers.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import ast,os,sys; hk=open('reflect-local/hook.py',encoding='utf-8').read(); both=[f for f in os.listdir('zreflect') if f.endswith('.py') and {'GATE','MODULE'}<={t.id for s in ast.parse(open(os.path.join('zreflect',f),encoding='utf-8').read()).body if isinstance(s,ast.Assign) for t in s.targets if isinstance(t,ast.Name)}]; d_src=open('zreflect/doc.py',encoding='utf-8').read(); f_src=open('zreflect/facts.py',encoding='utf-8').read(); r_src=open('zreflect/registry.py',encoding='utf-8').read(); t_src=open('zreflect/trust.py',encoding='utf-8').read(); tc_src=open('zreflect/trust_core.py',encoding='utf-8').read(); ok=('GATE =' not in hk and not both and 'def enforced_by(' not in d_src and 'fixture_env' not in f_src and 'FIXTURE_RENAMES' not in r_src and 'ed25519_verify' not in t_src and 'def sha256_file(' not in t_src and 'def select_receipt(' not in tc_src); sys.exit(0 if ok else 1)" && python3 zreflect/registry.py --run commit && python3 zreflect/examples.py --all && python3 zreflect/harness.py -- rc=0 => platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass; rc!=0 => role overlap, dual declarations, or dead helpers remain

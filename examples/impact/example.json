@@ -3,6 +3,6 @@
   "platforms": ["posix", "windows"],
   "steps": [
     {"argv": ["{python}", "zreflect/impact.py", "--selftest"], "contains": ["PASS"]},
-    {"argv": ["{python}", "zreflect/impact.py"], "contains": ["registry.affected_plan"]}
+    {"argv": ["{python}", "zreflect/registry.py", "--affected-plan"], "contains": ["registry.affected_plan"]}
   ]
 }

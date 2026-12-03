@@ -76,12 +76,49 @@ def _tail(text, n=5):
     return [all_lines[0], all_lines[1], "...", *all_lines[-(n - 2):]]
 
 
+FIXTURE_RENAMES = {
+    "FACTS.json": "LEDGER.json",
+    "STATE.md": "NOTES.md",
+    "questions": "cases",
+    "README.md": "R1.md",
+    "README.zh.md": "R2.md",
+    "README.de.md": "R3.md",
+    "HISTORY.md": "PAST.md",
+}
+RENAMED_DEFAULTS = tuple(FIXTURE_RENAMES)
+
+
 def _has_summary(text):
+    import i18n  # noqa: PLC0415
     for ln in (text or "").splitlines():
-        m = re.fullmatch(r"=== (\d+) PASS / (\d+) FAIL ===", ln.strip())
-        if m and int(m.group(1)) >= 1 and int(m.group(2)) == 0:
+        s = ln.strip()
+        if i18n.is_summary(s):
+            parts = s.split()
+            if int(parts[1]) >= 1 and int(parts[4]) == 0:
+                return True
+    return False
+
+
+def _knob_default_set(kind, dflt):
+    if kind == "list":
+        return {x.strip() for x in dflt.split(",")}
+    return {dflt} if dflt else set()
+
+
+def _touches_renamed(g):
+    import knobs  # noqa: PLC0415
+    renamed = set(RENAMED_DEFAULTS)
+    for k in g["knobs"]:
+        kind, dflt, _ = knobs.REGISTRY.get(k, ("", "", ""))
+        if _knob_default_set(kind, dflt) & renamed:
             return True
     return False
+
+
+def red_need(gs):
+    """Return basenames of gates that must fail under default filenames when renamed."""
+    return sorted(os.path.basename(g["file"]) for g in gs
+                  if g["name_dependent"] and _touches_renamed(g))
 
 
 def _derive_listing(repo):
@@ -97,23 +134,22 @@ def _ok_msg(path, out):
     return str(M("harness.gate_ok", file=path, summary=summary))
 
 
-def _check_one_gate(repo, rel):
-    """Run one gate's selftest. Returns `(passed?, list of output lines)`."""
-    g = os.path.join(repo, rel)
-    if not os.path.isfile(g):
+def _run_selftest_target(repo, rel, *, cmd=None, check_advert=False, env=None):
+    """Run one gate/plugin/module selftest; return `(passed?, lines)`."""
+    f = os.path.join(repo, rel)
+    if not os.path.isfile(f):
         return False, [str(M("harness.missing_file", file=rel))]
-    try:
-        text = open(g, encoding="utf-8", errors="replace").read()
-    except OSError:
-        text = ""
-    if not ADVERT.search(text):
-        return False, [str(M("harness.no_selftest_entry", file=rel))]
-    env = dict(os.environ)
-    env["GATE_REPO"] = repo
-    rc, out = _run([sys.executable, g, "--selftest"], cwd=repo, env=env)
+    if check_advert:
+        try:
+            text = open(f, encoding="utf-8", errors="replace").read()
+        except OSError:
+            text = ""
+        if not ADVERT.search(text):
+            return False, [str(M("harness.no_selftest_entry", file=rel))]
+    argv = cmd or [sys.executable, f, "--selftest"]
+    rc, out = _run(argv, cwd=repo, env=env)
     if rc != 0:
-        return False, ([str(M("harness.selftest_failed", file=rel))]
-                       + ["      " + ln for ln in _tail(out)])
+        return False, [str(M("harness.selftest_failed", file=rel))] + ["      " + ln for ln in _tail(out)]
     if not _has_summary(out):
         return False, [str(M("harness.no_machine_summary", file=rel))]
     return True, [_ok_msg(rel, out)]
@@ -135,7 +171,8 @@ def run_gates(repo, listing=None):
         bad += 1
     import concurrent.futures  # noqa: PLC0415
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 4, max(1, len(listing)))) as pool:
-        results = list(pool.map(lambda r: _check_one_gate(repo, r), listing))
+        env = {**os.environ, "GATE_REPO": repo}
+        results = list(pool.map(lambda r: _run_selftest_target(repo, r, check_advert=True, env=env), listing))
     for passed, out in results:
         lines += out
         n += 1
@@ -160,39 +197,15 @@ def run_plugins(repo):
     lines = []
     bad = 0
     for p in names:
-        ok, out_lines = _one_plugin(repo, p)
+        f = os.path.join(repo, p)
+        cmd = ["sh", f, "--selftest"] if p.endswith(".sh") else [sys.executable, f, "--selftest"]
+        ok, out_lines = _run_selftest_target(repo, p, cmd=cmd)
         lines += out_lines
         bad += 0 if ok else 1
     if not names:
         lines.append(str(M("harness.no_plugins")))
         return False, lines
     return bad == 0, lines
-
-
-def _one_plugin(repo, p):
-    """Run one plugin's selftest, return `(passed?, output lines)`. Each of the four failure modes is its own tier."""
-    f = os.path.join(repo, p)
-    if not os.path.isfile(f):
-        return False, [str(M("harness.missing_file", file=p))]
-    cmd = ["sh", f, "--selftest"] if p.endswith(".sh") else \
-          [sys.executable, f, "--selftest"]
-    rc, out = _run(cmd, cwd=repo)
-    if rc != 0:
-        return False, ([str(M("harness.selftest_failed", file=p))]
-                       + ["      " + ln for ln in _tail(out)])
-    if not _has_summary(out):
-        return False, [str(M("harness.no_machine_summary", file=p))]
-    return True, [_ok_msg(p, out)]
-
-
-def _run_one_module(repo, m):
-    f = os.path.join(repo, m)
-    rc, out = _run([sys.executable, f, "--selftest"], cwd=repo)
-    if rc != 0:
-        return False, [str(M("harness.selftest_failed", file=m))] + ["      " + ln for ln in _tail(out)]
-    if not _has_summary(out):
-        return False, [str(M("harness.no_machine_summary", file=m))]
-    return True, [_ok_msg(m, out)]
 
 
 _LANG_INVARIANT_MODULES = frozenset({"facts.py", "trust.py"})
@@ -216,7 +229,7 @@ def run_modules(repo, *, lang_smoke=False):
     targets = [m for m in mods if m not in gates
                and (not lang_smoke or os.path.basename(m) not in _LANG_INVARIANT_MODULES)]
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 4, max(1, len(targets)))) as pool:
-        results = list(pool.map(lambda m: _run_one_module(repo, m), targets))
+        results = list(pool.map(lambda m: _run_selftest_target(repo, m), targets))
     for ok, mod_lines in results:
         n += 1
         lines += mod_lines
@@ -244,9 +257,8 @@ def _configurable_fixture(repo, tmp, registry):
     Returns `(env, gates)` -- `env` is the environment with renamed knobs,
     `gates` is the list to run.
     """
-    fr = getattr(registry, "FIXTURE_RENAMES", {})
-    fx_facts = fr.get("FACTS.json", "LEDGER.json")
-    fx_doc = fr.get("STATE.md", "NOTES.md")
+    fx_facts = FIXTURE_RENAMES["FACTS.json"]
+    fx_doc = FIXTURE_RENAMES["STATE.md"]
 
     open(os.path.join(tmp, "a.py"), "w", encoding="utf-8").write("x = 1\n")
     # Machine block markers must be **placed by hand once first** (block not
@@ -258,7 +270,7 @@ def _configurable_fixture(repo, tmp, registry):
     open(os.path.join(tmp, "AGENTS.md"), "w", encoding="utf-8").write(
         "# AGENTS\n\nsee `zreflect/doc.py` (`doc.RULES`); state: `%s`.\n\n"
         "```bash\npython3 zreflect/registry.py --run commit\n```\n" % fx_doc)
-    fx_hist = fr.get("HISTORY.md", "PAST.md")
+    fx_hist = FIXTURE_RENAMES["HISTORY.md"]
     open(os.path.join(tmp, fx_hist), "w", encoding="utf-8").write(
         "# PAST\n\n> how we got here; deliberately off every scan surface.\n")
     os.makedirs(os.path.join(tmp, "cases"), exist_ok=True)
@@ -310,7 +322,7 @@ def _renamed_all_green(repo, gates, env):
 
 
 def _default_names_go_red(repo, gates, tmp):
-    """Under default names, the gates named by `--red-need` **must go red**. Returns `(ok, the ones that didn't)`.
+    """Under default names, the runnable name-dependent gates **must go red**. Returns `(ok, the ones that didn't)`.
 
     ⚠️ The environment must be **clean**: give it only `GATE_REPO`, no renamed
     knobs -- the fixture's `env` still runs renamed, and this criterion cannot
@@ -328,8 +340,8 @@ def _default_names_go_red(repo, gates, tmp):
                 red.add(os.path.basename(rel))
     import registry  # noqa: PLC0415
     gs, _ = registry.gates(os.path.join(repo, "zreflect"))
-    red_need = registry.red_need(gs)
-    return red_need, [b for b in red_need if b not in red]
+    need = red_need(gs)
+    return need, [b for b in need if b not in red]
 
 
 def _configurable_impl(repo, tmp, registry):
@@ -344,13 +356,19 @@ def _configurable_impl(repo, tmp, registry):
     if not gates:
         lines.append(str(M("harness.no_gates_in_fixture")))
         return False, lines
+    gs, _ = registry.gates(os.path.join(repo, "zreflect"))
+    wrong_nd = [g["file"] for g in gs if g["name_dependent"] and not _touches_renamed(g)]
+    for wf in wrong_nd:
+        lines.append(str(M("registry.name_dependent_wrong", file=wf)))
+    if wrong_nd:
+        return False, lines
 
     ok, bad = _renamed_all_green(repo, gates, env)
     for rel, detail in bad:
         lines.append(str(M("harness.rename_failed", file=rel, detail=detail)))
 
-    red_need, not_red = _default_names_go_red(repo, gates, tmp)
-    if not red_need:
+    needed_red, not_red = _default_names_go_red(repo, gates, tmp)
+    if not needed_red:
         lines.append(str(M("harness.empty_red_list")))
         return False, lines
     for b in not_red:
@@ -363,7 +381,7 @@ def _configurable_impl(repo, tmp, registry):
         return False, lines
     lines.append(str(M("harness.configurable_ok",
                        ok=ok, total=len(gates),
-                       red=", ".join(red_need))))
+                       red=", ".join(needed_red))))
     return True, lines
 
 
@@ -402,9 +420,9 @@ ZERO_LANG_PROBES: tuple = (
     #     the language would make `--check` never converge) => permanent CJK
     #     leak report.
     #
-    # `registry --red-need` is a pure filename list: zero configuration
+    # `registry --all-runnable` is a pure filename list: zero configuration
     # dependency, zero natural language.
-    ("zreflect/registry.py", ["--red-need"]),
+    ("zreflect/registry.py", ["--all-runnable"]),
     ("zreflect/knobs.py", ["--list"]),
 )
 
@@ -546,6 +564,9 @@ def _cases():
         # The summary-line criterion itself has teeth (criterion lives in machine.is_summary)
         ("★ harness.summary_shape_can_red", lambda: _summary_shape_ok()),
         ("★ harness.affected_uses_impact_plan", lambda: _affected_plan_wired_ok()),
+        ("★ harness.name_dependent_wrong",
+         lambda: not _touches_renamed({"knobs": ("REFLECT_AB",)})
+         and _touches_renamed({"knobs": ("REFLECT_FACTS",)})),
     ]
 
 

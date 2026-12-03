@@ -21,7 +21,7 @@ jobs:
       - name: Verify suite seal integrity before attesting
         run: |
           python -m pip install --quiet cryptography
-          python zreflect/registry.py --verify-seal
+          python zreflect/trust.py --verify-seal
       - name: Attest zreflect/SEAL.json with GitHub OIDC
         uses: actions/attest-build-provenance@v2
         with:

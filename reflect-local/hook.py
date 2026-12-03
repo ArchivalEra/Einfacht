@@ -35,7 +35,7 @@ TOOL_REPO = _find_tool_repo(HERE)
 sys.path.insert(0, os.path.join(TOOL_REPO, "zreflect"))
 
 import knobs  # noqa: E402
-from gate import activate_or_fatal, meta  # noqa: E402
+from gate import activate_or_fatal  # noqa: E402
 from i18n import M  # noqa: E402
 
 PHASES = ("commit",)
@@ -91,7 +91,7 @@ def _check_staged_readmes(repo, staged):
 
 def _commit_readmes_together(repo):
     """Verify staged commits updating any README update all declared READMEs together."""
-    off = {os.path.basename(x.strip()) for x in (knobs.get("REFLECT_OFF_GATES", root=repo) or "").split(",") if x.strip()}
+    off = {os.path.basename(x) for x in knobs.off_gates(repo)}
     if "check_readme_sync.py" in off:
         return False
     readmes = set(knobs.readme_names(repo))
@@ -463,16 +463,6 @@ def _main(argv):
         from gate import selftest  # noqa: PLC0415
         return selftest(M("gate.title.hookgate"), _cases())
     return _run_cli(argv)
-
-
-GATE = meta(
-    "Hook entry",
-    "the single mouth called by other hook systems: commit re-renders, verifies staged READMEs "
-    "and runs commit+start-of-work gates; --chain/--uninstall",
-    knobs=("REFLECT_DOC",),
-    runs_at="start-of-work",
-    off_reason="the hook entry is invoked by git, not attached to the pre-commit phase",
-)
 
 
 if __name__ == "__main__":

@@ -32,12 +32,11 @@ default 2 seconds): connect against a dead port waits until the end of
 time -- that is the probe's own failure mode and must be decoupled from
 the thing being probed (the same lesson as "probes stay off the boot path").
 
-**Not wired into pre-commit** (the issue says so): it checks **things that
-die**, the wrong frequency for a commit hook, and it would slow every
-commit. So this file is **not** a `check_*.py` -- the discovery roster
-(`for g in zreflect/check_*.py`) never scans it, and pre-commit doesn't
-run it; `gates-selftest.sh` names it once to prove it can go red (same
-plugin pattern as einfacht-env.sh). Run by hand before work starts:
+**Not wired into pre-commit**: it checks **things that die**, the wrong
+frequency for a commit hook, and it would slow every commit. So it declares
+`GATE = meta(..., runs_at="start-of-work")` -- discovered by `registry.gates()`
+and executed via `registry.py --run start-of-work` (never excluded via filename
+globbing), or run by hand before work starts:
 
     python3 zreflect/doctor.py
 

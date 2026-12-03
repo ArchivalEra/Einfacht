@@ -10,6 +10,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
 import facts as ledger_mod  # noqa: E402
+import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
 from gate import (  # noqa: E402
@@ -21,12 +22,10 @@ from gate import (  # noqa: E402
     off,
     quote,
     repo,
-    run_cmd_cached,
     timeout_with_status,
 )
 from i18n import Catalog, M, bind, load_pack  # noqa: E402
 
-_DEPTH_ENV = "EINFACHT_REPLAY_DEPTH"
 _MAX_DEPTH = 3
 
 
@@ -62,7 +61,7 @@ def has_unprotected_bare_pipe(cmd):
     return "|" in stripped and not _PIPE_GUARD_RE.search(cmd or "")
 
 
-def _replay_one(k, raw_entry, run, seconds, out, stats, cache, rule_keys=()):
+def _replay_one(k, raw_entry, run, seconds, out, stats, rule_keys=()):
     entry = raw_entry if isinstance(raw_entry, dict) else {"value": raw_entry}
     cmd = str(entry.get("cmd") or "").strip()
     if entry.get("replay") is False:
@@ -75,9 +74,7 @@ def _replay_one(k, raw_entry, run, seconds, out, stats, cache, rule_keys=()):
         out.append(M("replay.bare_pipe_unprotected", key=k, command=cmd))
         return
     stats["attempts"] += 1
-    if cmd not in cache:
-        cache[cmd] = run(cmd)
-    rc, stdout = cache[cmd]
+    rc, stdout = run(cmd)
     if rc is None:
         out.append(M("replay.timeout", key=k, seconds=seconds, command=cmd))
         return
@@ -89,12 +86,12 @@ def _replay_one(k, raw_entry, run, seconds, out, stats, cache, rule_keys=()):
     _judge_ok(k, entry, cmd, stdout, out, stats, rule_keys=rule_keys)
 
 
-def _probe_one(key, raw_entry, run, seconds, out, stats, gate_mod):
+def _probe_one(key, raw_entry, run, seconds, out, stats):
     entry = raw_entry if isinstance(raw_entry, dict) else {"value": raw_entry}
     if "calibrate" not in entry:
         return
     probe = str(entry.get("calibrate") or "").strip()
-    if not probe or gate_mod.prose_in_exec_problems("facts/%s" % key, "calibrate", probe):
+    if not probe or doc.prose_in_exec_problems("facts/%s" % key, "calibrate", probe):
         out.append(M("replay.calibrate_command_failed", key=key, return_code=2, command=probe))
         return
     if entry.get("calibrate_expect") is None:
@@ -115,60 +112,63 @@ def _probe_one(key, raw_entry, run, seconds, out, stats, gate_mod):
 
 
 def _run_probes(f, run, seconds, out, stats):
-    import gate  # noqa: PLC0415
     for key in sorted(f):
-        _probe_one(key, f[key], run, seconds, out, stats, gate)
+        _probe_one(key, f[key], run, seconds, out, stats)
 
 
-def _prewarm_cmds(f, run):
-    import concurrent.futures  # noqa: PLC0415
-
-    import gate  # noqa: PLC0415
-    pending, seen = [], set()
+def _collect_replay_cmds(f):
+    out = []
     for k in sorted(f):
         entry = f[k] if isinstance(f[k], dict) else {"value": f[k]}
         cmd = str(entry.get("cmd") or "").strip()
-        if entry.get("replay") is False or not cmd or has_unprotected_bare_pipe(cmd) or cmd in seen:
-            continue
-        seen.add(cmd)
-        if gate._inproc_suite_argv(cmd) is None:
-            pending.append(cmd)
-    if len(pending) <= 1:
-        return {}
-    workers = min(8, os.cpu_count() or 4, len(pending))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        return dict(zip(pending, pool.map(run, pending), strict=True))
+        if entry.get("replay") is not False and cmd and not has_unprotected_bare_pipe(cmd):
+            out.append(cmd)
+    return out
+
+
+def _dedup_runner(fn):
+    seen: dict[str, tuple[int | None, str]] = {}
+
+    def _run(cmd):
+        if cmd not in seen:
+            seen[cmd] = fn(cmd)
+        return seen[cmd]
+
+    return _run
+
+
+def _replay_body(f, rule_keys, run, prewarm):
+    stats: dict[str, Any] = {
+        "ok": 0, "attempts": 0, "ran": 0, "calibrate_attempts": 0, "calibrated": 0,
+        "problems": [],
+    }
+    out: list[i18n.Message] = []
+    if prewarm:
+        gate.prewarm_cmds(_collect_replay_cmds(f))
+    seconds = default_timeout()
+    for k in sorted(f):
+        _replay_one(k, f[k], run, seconds, out, stats, rule_keys=rule_keys)
+    if stats["attempts"] and stats["ran"] == 0:
+        out.append(M("replay.none_ran", attempts=stats["attempts"]))
+    _run_probes(f, run, seconds, out, stats)
+    stats["problems"] = out
+    return stats
 
 
 def replay_all(ledger, runner=None, *, include_principles=False):
     """Replay ledger entries and optionally active rules, deduplicating commands."""
     f, rule_keys = ledger_mod.facts_with_principles(ledger, include_principles=include_principles)
     if runner is None:
-        try:
-            depth = int(os.environ.get(_DEPTH_ENV, "0") or 0)
-        except ValueError:
-            depth = 0
+        depth = gate.trusted_replay_depth()
         if depth < 0 or depth >= _MAX_DEPTH:
             return {"problems": [M("replay.too_deep", depth=depth, limit=_MAX_DEPTH)],
                     "ok": 0, "attempts": 0, "ran": 0, "calibrate_attempts": 0, "calibrated": 0}
-    run = runner or run_cmd_cached
-    stats: dict[str, Any] = {
-        "ok": 0, "attempts": 0, "ran": 0, "calibrate_attempts": 0, "calibrated": 0,
-        "problems": [],
-    }
     if not f:
-        stats["problems"] = [M("replay.empty_ledger")]
-        return stats
-    out: list[i18n.Message] = []
-    cache: dict[str, tuple[int | None, str]] = _prewarm_cmds(f, run) if runner is None else {}
-    seconds = default_timeout()
-    for k in sorted(f):
-        _replay_one(k, f[k], run, seconds, out, stats, cache, rule_keys=rule_keys)
-    if stats["attempts"] and stats["ran"] == 0:
-        out.append(M("replay.none_ran", attempts=stats["attempts"]))
-    _run_probes(f, run, seconds, out, stats)
-    stats["problems"] = out
-    return stats
+        return {"problems": [M("replay.empty_ledger")],
+                "ok": 0, "attempts": 0, "ran": 0, "calibrate_attempts": 0, "calibrated": 0}
+    if runner is None:
+        return gate.with_run_cache(lambda: _replay_body(f, rule_keys, gate.run_cmd_cached, True))
+    return _replay_body(f, rule_keys, _dedup_runner(runner), False)
 
 
 def run(argv):
@@ -204,7 +204,7 @@ def _selftest_principles_loaded_once():
           patch.object(trust, "check_knobs_anchor", return_value=[]),
           patch.object(os.path, "exists", return_value=True),
           patch.object(ledger_mod, "load_or_fatal", return_value={"facts": {}}),
-          patch.object(sys.modules[__name__], "run_cmd_cached", return_value=(0, "measured"))):
+          patch.object(sys.modules[__name__].gate, "run_cmd_cached", return_value=(0, "measured"))):
         return run([]) == 0 and load.call_count == 1
 
 

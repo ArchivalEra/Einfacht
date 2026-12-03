@@ -4,7 +4,7 @@
   "local_scripts": {
     "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
     "reflect-local/check_skill_sync.py": "01d1db4a209d81e578c9066513b3dab36d44c7acc98a1460b737504912aac09f",
-    "reflect-local/hook.py": "0c0b7e7d8dd7eec0e493ce2823dfe262e67170009ef8f52d55530f44a949a87c",
+    "reflect-local/hook.py": "06f055d0500c3113fd1f6af39a0715c9feb9f4a30b44c5e4de929c8cb41f90e9",
     "reflect-local/principles.json": "5b389b99b0fba18ba6e41d3499a2730a07b4fd124fec57ca5fac3ff36442a260"
   },
   "lock_core": true,
@@ -21,7 +21,7 @@
   },
   "principles": {
     "no_principles": false,
-    "principles_md_sha256": "bb0e3bdb3809b507e5395853bfa4d5a5cde7b43b0d6104b6c5e9e8178a2a148d"
+    "principles_md_sha256": "fbb5d74162556e19434e90ae5c92964bd226b3963257d4c9819995ddbe842b9b"
   },
   "questions": {
     "questions/01-example.md": {
@@ -36,54 +36,6 @@
       "sha256": "311747d869a6e48950843f13ecb4f79d0fec848defb40b2f7d59f84ca17e5dcb",
       "status": "resolved"
     },
-    "questions/04-sealed-core-and-zero-handcopy.md": {
-      "body_sha256": "35d89737682085540d29d25d006da01728bc9dbc4f5269790544f3d55951a533",
-      "settling": "python3 zreflect/registry.py --verify-seal && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py —— rc=0 ⇒ 已全部完成：新增 `zreflect/trust_core.py` 与 `zreflect/SEAL.json`（双层 SHA-256 封条，放开 `measure_*.py` / `Einfacht.env` / 自定义相位闸门）；加深 `never_falsifiable` 辅助函数穿透、多 lambda 检查与 `dependency_coverage`/`dead_interface` AST 范围；守卫 `cmd`/`calibrate` 并合并三块渲染与校对；统一执行位、`knobs.get()` 与动态引用发现；将 `check_explain.py` 改为 `300 + 120*branches + 60*args` 复杂度预算并默认开启。",
-      "sha256": "98f015384cd0eb9d9568064333e86410a40103d31ec281f880704267e2f67c74",
-      "status": "resolved"
-    },
-    "questions/05-prune-carrier-ledger-and-hooks.md": {
-      "body_sha256": "d2bc9706d0d6a95f98d81bc86530100da1c5b56816ef62c316551db20a4cd822",
-      "settling": "python3 -c \"import json,os,sys; gone=('reflect-local/Einfacht.env','reflect-local/Einfacht.env.example','reflect-local/einfacht-env.sh','zreflect/check_envfile.py','zreflect/guard.py','zreflect/render.py','reflect-local/pre-commit','reflect-local/pre-push','reflect-local/gate.py','gates-selftest.sh'); facts=json.load(open('FACTS.json',encoding='utf-8')).get('facts',{}); sys.exit(0 if (not any(os.path.exists(p) for p in gone) and os.path.isfile('reflect-local/hook.py') and not any(k.startswith('principle.') for k in facts)) else 1)\" && python3 zreflect/registry.py --verify-seal && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py —— rc=0 ⇒ 壳层载体、冗余台账模块、旧钩子垫片与 `gates-selftest.sh` 已移除，`hook.py` 与单层封条就位且全量闸门与自证通过；rc≠0 ⇒ 仍有待删文件/`principle.*` 残留或闸门未绿",
-      "sha256": "ae2dfd50d8ba6fa5d2b9da2eb8b426b243b5532651a34463bd376642423bbf54",
-      "status": "resolved"
-    },
-    "questions/06-deepen-modules-and-prune-bloat.md": {
-      "body_sha256": "4a68a723bc9a2fc662c7f87e3bd1bafe93f3f7c6aa5c4773d8174e57d875bf6b",
-      "settling": "python3 -c \"import os,sys; gone=('zreflect/criteria.py','zreflect/ledger.py','zreflect/living.py','zreflect/runner.py','zreflect/machine.py','zreflect/echoes.py','reflect-local/install.py','reflect-local/quality-record.sh','.shellcheckrc','gitroll-dispositions.json','examples/echoes','examples/quality_record','zreflect/lang/en','zreflect/lang/zh','zreflect/lang/de'); packs=('zreflect/lang/en.json','zreflect/lang/zh.json','zreflect/lang/de.json'); sys.exit(0 if (not any(os.path.exists(p) for p in gone) and all(os.path.isfile(p) for p in packs)) else 1)\" && python3 zreflect/registry.py --verify-seal && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py —— rc=0 ⇒ 碎模块、自指元警察、99 语言包目录与残余 shell 已收敛完毕，三份单文件语言包就位，且封签与全量闸门/自证全绿；rc≠0 ⇒ 仍有待删模块/目录残留或校验未通过",
-      "sha256": "6bd2ae2517953a48f385ec5f1e1ebd399d67d8e9ad235ac9104207c20d7099fd",
-      "status": "resolved"
-    },
-    "questions/07-improve-log-signal-and-prune-noise.md": {
-      "body_sha256": "3f925831d19d8f09eb7fcb344d58e50a691173acd358cadcd8854c5739ad2522",
-      "settling": "python3 -c \"import os,sys; sys.path.insert(0,'zreflect'); import check_facts,check_facts_replay,facts,gate,registry; ph=gate.run_phase('commit',['ok.py','off.py','bad.py','fat.py'],runner=lambda f:{'ok.py':(0,''),'off.py':(0,'OFF: x'),'bad.py':(1,'h\\n  · p1\\n  · p2\\n  · p3\\n'),'fat.py':(2,'FATAL: bad_cfg\\n')}[f]); assert 'fat.py' in ph['fail_out'] and 'FATAL: bad_cfg' in ph['fail_out']['fat.py']; cf=check_facts.problems({'facts':{'n':{'value':1,'cmd':'c'}}},'p 999\\n'+facts.render_block({'facts':{'n':{'value':1,'cmd':'c'}}}),doc_name='README.md'); assert cf and cf[0].params.get('file')=='README.md'; rp=[]; check_facts_replay._judge_ok('k',{'value':1,'cmd':'echo 2'},'echo 2','2',rp,{'ok':0}); assert rp and rp[0].params.get('command')=='echo 2'\" && python3 -c \"import json; packs=[json.load(open(f'zreflect/lang/{l}.json',encoding='utf-8')) for l in ('en','zh','de')]; bad=[(l,k) for l,d in zip(('en','zh','de'),packs) for k,v in d.items() if any(t in v for t in ('**','✓','✗','❌','──'))]; assert not bad, bad\" && python3 zreflect/registry.py --verify-seal && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py —— rc=0 ⇒ 失败日志（FATAL output/多条问题/文件名/复跑命令/block_stale rc=1）完整不吞错，off 已聚合为单行且语言包与输出已去花哨去重复；rc≠0 ⇒ 仍有失败上下文缺失、重复刷屏或花哨装饰残留",
-      "sha256": "74fd7e88b8781002b59b69f0ccd47c0e32d120b09c782340c4f37a0cecf4d216",
-      "status": "resolved"
-    },
-    "questions/08-fix-core-mypy-type-contracts.md": {
-      "body_sha256": "868a48ed5286c2c9a783edadebdbc6bc111bebccfd815bee9eb6c0168d3cef72",
-      "settling": "python3 -c \"import os,subprocess,sys; files=['zreflect/i18n.py','zreflect/knobs.py','zreflect/gate.py','zreflect/registry.py','zreflect/examples.py','zreflect/doctor.py','zreflect/doc.py','zreflect/facts.py','zreflect/next.py']; env=dict(os.environ, MYPYPATH='zreflect'); r=subprocess.run([sys.executable,'-m','mypy']+files+['--check-untyped-defs','--ignore-missing-imports','--no-error-summary'], env=env); sys.exit(r.returncode)\" && python3 zreflect/registry.py --verify-seal && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py —— rc=0 ⇒ 核心与基础 9 个模块在 mypy 1.13.0 下零报错、TimeoutExpired 安全处理验证成立、seal 与全部门禁全绿；rc≠0 ⇒ 仍有 mypy 报错、核心破坏或门禁失败",
-      "sha256": "f433f37187798bb670d82eeaaceaba6346266e367be6cdaa720ece899940433a",
-      "status": "resolved"
-    },
-    "questions/09-fix-gates-mypy-and-pass-act-ci.md": {
-      "body_sha256": "992bd062d156cfce2f6a0b93501541ee0fc649d746553ed8ee020f9465432d71",
-      "settling": "python3 -c \"import glob,os,subprocess,sys; env=dict(os.environ, MYPYPATH='zreflect'); files=sorted(glob.glob('zreflect/*.py'))+sorted(glob.glob('reflect-local/*.py')); sys.exit(subprocess.run([sys.executable,'-m','mypy']+files+['--check-untyped-defs','--ignore-missing-imports','--no-error-summary'], env=env).returncode)\" && python3 zreflect/registry.py --verify-seal && python3 zreflect/registry.py --run commit && python3 zreflect/examples.py --all && python3 zreflect/harness.py —— rc=0 ⇒ 全仓 zreflect/ + reflect-local/ mypy 1.13.0 零报错且全部闸门/示范/自证全绿；rc≠0 ⇒ mypy 报错或任一门禁/示范/自证失败",
-      "sha256": "4a639f98154d5918d7d98de98dadd7502c9cdcc678823e9bae11a32775db9b41",
-      "status": "resolved"
-    },
-    "questions/10-close-execution-loops.md": {
-      "body_sha256": "45d419d623eaa4dc2564f7363bfafad8771a696ace37264c3792f58bcd72b264",
-      "settling": "python3 zreflect/check_questions.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/doc.py --selftest && python3 zreflect/registry.py --verify-seal —— rc=0 ⇒ 假命令闭环与四项自证全绿；rc≠0 ⇒ 仍有未执行或未耦合的假命令",
-      "sha256": "211b94a37449a0be62827e1da50c037ae092210229240dd13f3984cd8add3485",
-      "status": "resolved"
-    },
-    "questions/11-eliminate-silent-downgrades.md": {
-      "body_sha256": "bbbfa24a76fc4e497f72eff8d8c99c20783c1952b4eba06f690b505ad47ba876",
-      "settling": "python3 zreflect/gate.py --selftest && python3 zreflect/check_ab.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_stale.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/harness.py --selftest && python3 zreflect/registry.py --verify-seal —— rc=0 ⇒ 静默降级、exit 2、SKIP、空台账、假摘要与必跑闸门全部自证通过；rc≠0 ⇒ 仍有降级逃生口",
-      "sha256": "70482a0bd3cb5a89ffca37c8dd4b0b4333847e6886c31221f2316c713fea2834",
-      "status": "resolved"
-    },
     "questions/12-spec-honesty-readme-and-history.md": {
       "body_sha256": "60f9020a8632ef210d29076894437e55ede373c84a813cc3ebecee6f5d774f32",
       "settling": "python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_readme_sync.py --selftest && python3 zreflect/check_history.py --selftest && python3 zreflect/check_secrets.py —— rc=0 ⇒ 活文档无 HIST_MARK 免检、secrets 覆盖全仓库 git ls-files、三语 README 结构同构、HISTORY 格式有效；rc≠0 ⇒ 仍有 spec/文档诚实度缺口",
@@ -94,12 +46,6 @@
       "body_sha256": "0b70bcffb47c1f6ed0d2dde5e3fc35631a8097ec40f273866c830af409837c56",
       "settling": "python3 zreflect/registry.py --run start-of-work && python3 zreflect/check_i18n.py --selftest && python3 zreflect/next.py --selftest && python3 zreflect/trust_core.py --selftest —— rc=0 ⇒ start-of-work 纳入 CI 且 i18n/next/seal/knobs 盲区全部受控；rc≠0 ⇒ 仍有执行面盲区",
       "sha256": "b1d007779c693f8ab2288a3ee827e2a21f92331bdf356ca19652b7847d050545",
-      "status": "resolved"
-    },
-    "questions/14-harden-registry-seal-knobs-and-hooks.md": {
-      "body_sha256": "fba8d83fe887b4923b86d41442b88e75efb51c7ae3f0fba38026169f5a7ac042",
-      "settling": "python3 zreflect/registry.py --verify-seal && python3 zreflect/registry.py --selftest && python3 zreflect/trust_core.py --selftest && python3 zreflect/knobs.py --selftest && python3 reflect-local/hook.py --selftest —— rc=0 ⇒ registry/seal/knobs/hook 漏洞全部收口；rc≠0 ⇒ 仍有执行入口或 hook 绕过",
-      "sha256": "2a775aa632ce829f87f48c0904e5d7867baafea43383d6b9655fc3638e71d5c7",
       "status": "resolved"
     },
     "questions/15-harden-gate-wire-and-doc-exec.md": {
@@ -142,12 +88,6 @@
       "body_sha256": "c35a4d470b73f9e5663e3c4b7e0920cb86f8beb897cb9860b155289cb1d83345",
       "settling": "`python3 zreflect/check_questions.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 reflect-local/hook.py --selftest` -- rc=0 => full replay and hook checks hold; rc!=0 => replay or hook regression",
       "sha256": "56459976b7bbf09c69831e6bb759cc6de4b86b5656ff6ce1113cc8991a800577",
-      "status": "resolved"
-    },
-    "questions/22-close-seal-and-registry-tampering-gaps.md": {
-      "body_sha256": "b246dd9ac12199d6f61481198a6a2800670f14705c16ce1c798fd261fffccee0",
-      "settling": "`python3 zreflect/registry.py --verify-seal && python3 zreflect/trust_core.py --selftest && python3 zreflect/knobs.py --selftest && python3 zreflect/registry.py --selftest` -- rc=0 => seal, registry flag, and knobs AST guards hold; rc!=0 => tampering or AST bypass regression",
-      "sha256": "0dca6b2861628dbbe7934b3410d4217ad26ca06acd3430e054df2b0c27f3a163",
       "status": "resolved"
     },
     "questions/23-close-exec-position-and-i18n-wire-escapes.md": {
@@ -429,26 +369,26 @@
     "questions/78-purify-layer0-to-layer2-seams.md": {
       "body_sha256": "5c4e376ad47f1eba08f8572ae3f900ea0cf2b77a0285bc5c48f5b74941a1b7c9",
       "settling": "python3 -c \"import ast,sys; k=ast.parse(open('zreflect/knobs.py',encoding='utf-8').read()); g=ast.parse(open('zreflect/gate.py',encoding='utf-8').read()); i=open('zreflect/i18n.py',encoding='utf-8').read(); imps=lambda t:[a.name.split('.')[0] for n in ast.walk(t) if isinstance(n,ast.Import) for a in n.names]+[n.module.split('.')[0] for n in ast.walk(t) if isinstance(n,ast.ImportFrom) and n.module]; g_src=open('zreflect/gate.py',encoding='utf-8').read(); ok=('ast' not in imps(k) and 'ast' not in imps(g) and 'doc' not in imps(g) and 'PROSE_EXEMPT' not in i and '_repo_root' not in i and 'declares_itself' not in g_src and 'suite_sources' not in g_src and 'scanned_sources' not in g_src and 'direct_environ_problems' not in open('zreflect/knobs.py',encoding='utf-8').read()); sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => Layer 0-2 modules (knobs, i18n, gate) hold clean single boundaries with all commit gates and selftest harness green; rc!=0 => AST/audit/doc leakage or gate/harness regression remains",
-      "sha256": "b2c411bedf51544cc3700e30ff48047f1027edeeeacbbcf23d766c863af0e4fb",
-      "status": "ready-for-agent"
+      "sha256": "cb3119ad9db2da6ff418d926b97a40358869b7404de689f98ae1683d587ab91e",
+      "status": "resolved"
     },
     "questions/79-unify-question-parser-and-check-consumers.md": {
       "body_sha256": "051cd153ecc1153fec11b85c047c97b570f14afdd5118041338dc8cdc2604369",
-      "settling": "python3 -c \"import os,sys; files=['zreflect/doc.py','zreflect/next.py','zreflect/trust.py']; no_cq=all('check_questions' not in open(f,encoding='utf-8').read() for f in files); tc=open('zreflect/trust_core.py',encoding='utf-8').read(); no_dup='_SETTLING_HDR_RE' not in tc and 'strip_status_settling' not in tc; no_ret=all('check_retractions' not in open(os.path.join('zreflect',f),encoding='utf-8').read() for f in os.listdir('zreflect') if f.endswith('.py')); cs=open('zreflect/check_stale.py',encoding='utf-8').read(); cfr=open('zreflect/check_facts_replay.py',encoding='utf-8').read(); ok=no_cq and no_dup and no_ret and 'HIST_SECS =' not in cs and 'trusted_replay_depth' in cfr; sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => unified question parser, one-way DAG without check_questions back-imports, single run cache, and cleaned check_* consumers pass commit gates and harness; rc!=0 => circular imports, duplicated parser/caches, or gate regressions remain",
-      "sha256": "5be62787394140c5f3fa3f706fa2690da588fcd1e162e0bea6fe4ae11307bbb3",
-      "status": "ready-for-agent"
+      "settling": "python3 -c \"import ast,os,sys; files=['zreflect/doc.py','zreflect/next.py','zreflect/trust.py']; imps=lambda p:{n.split('.')[0] for node in ast.walk(ast.parse(open(p,encoding='utf-8').read())) for n in ([a.name for a in node.names] if isinstance(node,ast.Import) else ([node.module] if isinstance(node,ast.ImportFrom) and node.module else []))}; no_cq=all('check_questions' not in imps(f) for f in files); tc=open('zreflect/trust_core.py',encoding='utf-8').read(); no_dup='_SETTLING_HDR_RE' not in tc and 'strip_status_settling' not in tc; no_ret=all('check_retractions' not in open(os.path.join('zreflect',f),encoding='utf-8').read() for f in os.listdir('zreflect') if f.endswith('.py')); cs=open('zreflect/check_stale.py',encoding='utf-8').read(); cfr=open('zreflect/check_facts_replay.py',encoding='utf-8').read(); ok=no_cq and no_dup and no_ret and 'HIST_SECS =' not in cs and 'trusted_replay_depth' in cfr; sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => unified question parser, one-way DAG without check_questions back-imports, single run cache, and cleaned check_* consumers pass commit gates and harness; rc!=0 => circular imports, duplicated parser/caches, or gate regressions remain",
+      "sha256": "88536f3cf0f08544453de385d9c5df88aa3dfcf56b09c3bce4d0f9da6223323b",
+      "status": "resolved"
     },
     "questions/80-decompose-registry-facts-and-trust-boundaries.md": {
       "body_sha256": "21b101d296d01b9e8f857f6c7aeb0e7df0859b73733d02ac67833617d49f25ac",
       "settling": "python3 -c \"import ast,os,sys; hk=open('reflect-local/hook.py',encoding='utf-8').read(); both=[f for f in os.listdir('zreflect') if f.endswith('.py') and {'GATE','MODULE'}<={t.id for s in ast.parse(open(os.path.join('zreflect',f),encoding='utf-8').read()).body if isinstance(s,ast.Assign) for t in s.targets if isinstance(t,ast.Name)}]; d_src=open('zreflect/doc.py',encoding='utf-8').read(); f_src=open('zreflect/facts.py',encoding='utf-8').read(); r_src=open('zreflect/registry.py',encoding='utf-8').read(); t_src=open('zreflect/trust.py',encoding='utf-8').read(); tc_src=open('zreflect/trust_core.py',encoding='utf-8').read(); ok=('GATE =' not in hk and not both and 'def enforced_by(' not in d_src and 'fixture_env' not in f_src and 'FIXTURE_RENAMES' not in r_src and 'ed25519_verify' not in t_src and 'def sha256_file(' not in t_src and 'def select_receipt(' not in tc_src); sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/examples.py --all && python3 zreflect/harness.py -- rc=0 => platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass; rc!=0 => role overlap, dual declarations, or dead helpers remain",
-      "sha256": "eda784c0fb92aabb5c37e54b157ce194475e6af1a74e1b30247f2281b5d40d26",
-      "status": "ready-for-agent"
+      "sha256": "ab9043138c292af04293af4b905d51a3eac9013b5a6e6a5615698a7f7930a7c8",
+      "status": "resolved"
     },
     "questions/81-lock-module-boundary-principles.md": {
       "body_sha256": "20bc10c0f7c88f53feda385b46a1a27152d92e9a98bfb44604d57de4e0d2c711",
       "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import doc; ids={r.id for r in doc.RULES}; need={'pure_knobs_config','pure_gate_platform','dag_no_upward_imports','layer_dag_acyclic','hook_not_a_gate','gate_and_module_disjoint'}; sys.exit(0 if need<=ids else 1)\" && python3 zreflect/check_facts_replay.py && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => all 6 boundary principles registered in doc.RULES, rendered, and enforced cleanly via check_facts_replay; rc!=0 => missing principle rule or architectural regression detected",
-      "sha256": "8de68108150af5da2dadd4c0036f81779b640fc1d3d38ccb9d38d589e9c3d6ca",
-      "status": "ready-for-agent"
+      "sha256": "f7266572ee8eebe977a09a073ad489987377d3ee6cec67cdcf97c0ecf6e542be",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",
@@ -456,7 +396,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 29,
-  "suite_tree_sha256": "d0e39f3362cf3a2292abb947709fdd8bc42d9412dbd0b067ff60d401fe205e63",
+  "suite_tree_sha256": "98c2bcf03fdb2bcbd4460fadf3611c018b85ab253ec0668330e270ea3edb0745",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

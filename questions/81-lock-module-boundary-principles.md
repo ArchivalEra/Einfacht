@@ -10,6 +10,6 @@
 
 **Blocked by:** [questions/78-purify-layer0-to-layer2-seams.md](78-purify-layer0-to-layer2-seams.md), [questions/79-unify-question-parser-and-check-consumers.md](79-unify-question-parser-and-check-consumers.md), [questions/80-decompose-registry-facts-and-trust-boundaries.md](80-decompose-registry-facts-and-trust-boundaries.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import doc; ids={r.id for r in doc.RULES}; need={'pure_knobs_config','pure_gate_platform','dag_no_upward_imports','layer_dag_acyclic','hook_not_a_gate','gate_and_module_disjoint'}; sys.exit(0 if need<=ids else 1)" && python3 zreflect/check_facts_replay.py && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => all 6 boundary principles registered in doc.RULES, rendered, and enforced cleanly via check_facts_replay; rc!=0 => missing principle rule or architectural regression detected
