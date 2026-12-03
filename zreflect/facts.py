@@ -882,10 +882,30 @@ def _unwritable_doc_ok(state_path):
         return write_doc("STATE.md", {"facts": {"a": 1}}) == 2
 
 
+def _write_mini_collector(d):
+    rl = os.path.join(d, "reflect-local")
+    os.makedirs(rl, exist_ok=True)
+    with open(os.path.join(rl, "measure_mini.py"), "w", encoding="utf-8") as fh:
+        fh.write('def measure():\n    return {"n": {"value": 1, "cmd": "echo 1", "source": "mini"}}\n')
+
+
 def _inproc_bootstrap_ok(d):
     import contextlib  # noqa: PLC0415
     import io  # noqa: PLC0415
     subprocess.run(["git", "init", "-q", d], check=True, capture_output=True)
+    _write_mini_collector(d)
+    old_mod = os.environ.get("REFLECT_MEASURE_MODULE")
+    os.environ["REFLECT_MEASURE_MODULE"] = "measure_mini"
+    try:
+        return _inproc_bootstrap_checks(d, contextlib, io)
+    finally:
+        if old_mod is None:
+            os.environ.pop("REFLECT_MEASURE_MODULE", None)
+        else:
+            os.environ["REFLECT_MEASURE_MODULE"] = old_mod
+
+
+def _inproc_bootstrap_checks(d, contextlib, io):
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         if cmd_init([]) != 0 or measure(["--accept-changes"]) != 0:
             return False

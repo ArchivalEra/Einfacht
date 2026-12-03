@@ -304,6 +304,34 @@ def _check_one_question(name, text, chk, runner, verify, cache, cache_lock):
     return []
 
 
+_REENTRANT_SUB = ("check_questions", "check_retractions", "registry.py", "harness.py", "examples.py --")
+
+
+def _collect_prewarm_subs(ordered, targets, chk, cache):
+    subs, seen = [], set()
+    for name, text in ordered:
+        sv = field(text, "Settling") if (name in targets and status_of(text) == "resolved") else ""
+        bad = _status_problems(name, text) or _parallel_problems(name, text) or field(text, "Parallel") == "false"
+        if not sv or _is_none_like(sv) or bad or _check_settler_exec(name, sv, chk):
+            continue
+        for sub in _split_and_chain(_settling_cmd(sv)):
+            if sub not in seen and sub not in cache and not any(tok in sub for tok in _REENTRANT_SUB):
+                seen.add(sub)
+                subs.append(sub)
+    return subs
+
+
+def _prewarm_questions(ordered, targets, chk, cache):
+    import concurrent.futures  # noqa: PLC0415
+    subs = _collect_prewarm_subs(ordered, targets, chk, cache)
+    if len(subs) <= 1:
+        return
+    workers = min(8, os.cpu_count() or 4, len(subs))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        for sub, res in zip(subs, pool.map(gate.run_cmd_cached, subs), strict=True):
+            cache[sub] = res
+
+
 def problems(files, exists=None, runner=None, verify_resolved=False):
     """Return the problem list (pure function: the selftest needs that)."""
     import concurrent.futures  # noqa: PLC0415
@@ -315,7 +343,10 @@ def problems(files, exists=None, runner=None, verify_resolved=False):
     cache: dict[str, tuple[int | None, str]] = {}
     cache_lock = threading.Lock()
     ordered = sorted(files.items())
-    par_items = [(n, t) for n, t in ordered if is_parallel(t) and runner is None and n in targets]
+    if runner is None and len(targets) > 1:
+        _prewarm_questions(ordered, targets, chk, cache)
+    par_items = [(n, t) for n, t in ordered if is_parallel(t) and runner is None and n in targets
+                 and not any(tok in _settling_cmd(field(t, "Settling") or "") for tok in _REENTRANT_SUB)]
     par_results: dict[str, list] = {}
     if par_items:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(par_items))) as pool:

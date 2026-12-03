@@ -109,10 +109,10 @@ jobs:
       # 而 `next.section_budget_holds` 在**任何**语言包下都红（它拿当前包的
       # 渲染结果去匹配 null 包的 code）—— 零包时恰好绿，所以本地与 CI
       # 都没抓到。装了包的用户一跑 harness 就红。
-      - name: 全量自证（装语言包：en / zh / de）
+      - name: 语言包端到端自证（en / zh / de）
         run: |
           for lang in en zh de; do
             echo "--- REFLECT_LANG=$lang"
-            REFLECT_LANG=$lang python zreflect/harness.py
+            REFLECT_LANG=$lang python zreflect/harness.py --lang-smoke
           done
         shell: bash

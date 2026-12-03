@@ -195,7 +195,10 @@ def _run_one_module(repo, m):
     return True, [_ok_msg(m, out)]
 
 
-def run_modules(repo):
+_LANG_INVARIANT_MODULES = frozenset({"facts.py", "trust.py"})
+
+
+def run_modules(repo, *, lang_smoke=False):
     """Platform modules' selftests (set difference: gates' selftests already ran in `run_gates`)."""
     import registry  # noqa: PLC0415
     z = os.path.join(repo, "zreflect")
@@ -210,7 +213,8 @@ def run_modules(repo):
     lines = []
     n = bad = 0
     import concurrent.futures  # noqa: PLC0415
-    targets = [m for m in mods if m not in gates]
+    targets = [m for m in mods if m not in gates
+               and (not lang_smoke or os.path.basename(m) not in _LANG_INVARIANT_MODULES)]
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 4, max(1, len(targets)))) as pool:
         results = list(pool.map(lambda m: _run_one_module(repo, m), targets))
     for ok, mod_lines in results:
@@ -476,6 +480,10 @@ def main(argv):
     repo = HERE
     if "--selftest" in argv:
         return _selftest()
+    if "--lang-smoke" in argv:
+        rc = _section("harness.heading", lambda: run_gates(repo))
+        rc = rc or _section("harness.plugins_heading", lambda: run_plugins(repo))
+        return rc or _section("harness.modules_heading", lambda: run_modules(repo, lang_smoke=True))
     if "--affected" in argv:
         rc, full = _run_affected_gates(repo)
         if not full:

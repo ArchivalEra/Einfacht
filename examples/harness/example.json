@@ -2,6 +2,6 @@
   "description": "Every gate first proves it can go red: the three-tier harness that refutes a decoration",
   "platforms": ["posix", "windows"],
   "steps": [
-    {"argv": ["{python}", "zreflect/harness.py"], "contains": ["harness"], "timeout": 600}
+    {"argv": ["{python}", "zreflect/harness.py", "--selftest"], "contains": ["0 FAIL"], "not_contains": ["Traceback"]}
   ]
 }

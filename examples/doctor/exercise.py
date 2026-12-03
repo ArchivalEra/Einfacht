@@ -30,13 +30,14 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def run(spec, expect):
+def run(spec, expect, *extra_args, expect_in=""):
     Path("doctor.json").write_text(json.dumps(spec), encoding="utf-8")
-    proc = subprocess.run([sys.executable, "zreflect/doctor.py"], check=False,
+    proc = subprocess.run([sys.executable, "zreflect/doctor.py", *extra_args], check=False,
                           capture_output=True, text=True, encoding="utf-8")
-    if proc.returncode != expect:
+    out = proc.stdout + proc.stderr
+    if proc.returncode != expect or (expect_in and expect_in not in out):
         print("unexpected rc %d (expected %d): %s"
-              % (proc.returncode, expect, proc.stdout + proc.stderr),
+              % (proc.returncode, expect, out),
               file=sys.stderr)
         raise SystemExit(1)
 
@@ -56,11 +57,13 @@ try:
          "why": "experiment-exclusive port must stay free"},
     ]}
     run(alive, 0)
+    run(alive, 0, "--probe", expect_in="state='ok'")
 
     wrong_status = {"checks": [
         {"kind": "http", "url": url, "expect_status": 201,
          "why": "demonstrate a status mismatch"}]}
     run(wrong_status, 1)
+    run(wrong_status, 1, "--probe", expect_in="state='failed'")
 
     occupied = {"checks": [
         {"kind": "port-free", "port": server.server_port,

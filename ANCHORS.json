@@ -425,14 +425,38 @@
       "settling": "python3 -c \"import pathlib,sys; docs=[pathlib.Path(f).read_text(encoding='utf-8') for f in ('README.md','README.zh.md','README.de.md')]; ok=all(('ProgramData' in d or 'Windows' in d) and 'NTFS' in d for d in docs); sys.exit(0 if ok else 1)\" && python3 zreflect/check_readme_sync.py -- rc=0 => trilingual READMEs document verified Windows NTFS/ProgramData Approver deployment in sync; rc!=0 => trilingual Windows deployment docs not yet added",
       "sha256": "33b06e2b1d292af32df51ba53f76fdb4d7575f1a1c8dcdaa8881a23366454209",
       "status": "resolved"
+    },
+    "questions/78-purify-layer0-to-layer2-seams.md": {
+      "body_sha256": "5c4e376ad47f1eba08f8572ae3f900ea0cf2b77a0285bc5c48f5b74941a1b7c9",
+      "settling": "python3 -c \"import ast,sys; k=ast.parse(open('zreflect/knobs.py',encoding='utf-8').read()); g=ast.parse(open('zreflect/gate.py',encoding='utf-8').read()); i=open('zreflect/i18n.py',encoding='utf-8').read(); imps=lambda t:[a.name.split('.')[0] for n in ast.walk(t) if isinstance(n,ast.Import) for a in n.names]+[n.module.split('.')[0] for n in ast.walk(t) if isinstance(n,ast.ImportFrom) and n.module]; g_src=open('zreflect/gate.py',encoding='utf-8').read(); ok=('ast' not in imps(k) and 'ast' not in imps(g) and 'doc' not in imps(g) and 'PROSE_EXEMPT' not in i and '_repo_root' not in i and 'declares_itself' not in g_src and 'suite_sources' not in g_src and 'scanned_sources' not in g_src and 'direct_environ_problems' not in open('zreflect/knobs.py',encoding='utf-8').read()); sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => Layer 0-2 modules (knobs, i18n, gate) hold clean single boundaries with all commit gates and selftest harness green; rc!=0 => AST/audit/doc leakage or gate/harness regression remains",
+      "sha256": "b2c411bedf51544cc3700e30ff48047f1027edeeeacbbcf23d766c863af0e4fb",
+      "status": "ready-for-agent"
+    },
+    "questions/79-unify-question-parser-and-check-consumers.md": {
+      "body_sha256": "051cd153ecc1153fec11b85c047c97b570f14afdd5118041338dc8cdc2604369",
+      "settling": "python3 -c \"import os,sys; files=['zreflect/doc.py','zreflect/next.py','zreflect/trust.py']; no_cq=all('check_questions' not in open(f,encoding='utf-8').read() for f in files); tc=open('zreflect/trust_core.py',encoding='utf-8').read(); no_dup='_SETTLING_HDR_RE' not in tc and 'strip_status_settling' not in tc; no_ret=all('check_retractions' not in open(os.path.join('zreflect',f),encoding='utf-8').read() for f in os.listdir('zreflect') if f.endswith('.py')); cs=open('zreflect/check_stale.py',encoding='utf-8').read(); cfr=open('zreflect/check_facts_replay.py',encoding='utf-8').read(); ok=no_cq and no_dup and no_ret and 'HIST_SECS =' not in cs and 'trusted_replay_depth' in cfr; sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => unified question parser, one-way DAG without check_questions back-imports, single run cache, and cleaned check_* consumers pass commit gates and harness; rc!=0 => circular imports, duplicated parser/caches, or gate regressions remain",
+      "sha256": "5be62787394140c5f3fa3f706fa2690da588fcd1e162e0bea6fe4ae11307bbb3",
+      "status": "ready-for-agent"
+    },
+    "questions/80-decompose-registry-facts-and-trust-boundaries.md": {
+      "body_sha256": "21b101d296d01b9e8f857f6c7aeb0e7df0859b73733d02ac67833617d49f25ac",
+      "settling": "python3 -c \"import ast,os,sys; hk=open('reflect-local/hook.py',encoding='utf-8').read(); both=[f for f in os.listdir('zreflect') if f.endswith('.py') and {'GATE','MODULE'}<={t.id for s in ast.parse(open(os.path.join('zreflect',f),encoding='utf-8').read()).body if isinstance(s,ast.Assign) for t in s.targets if isinstance(t,ast.Name)}]; d_src=open('zreflect/doc.py',encoding='utf-8').read(); f_src=open('zreflect/facts.py',encoding='utf-8').read(); r_src=open('zreflect/registry.py',encoding='utf-8').read(); t_src=open('zreflect/trust.py',encoding='utf-8').read(); tc_src=open('zreflect/trust_core.py',encoding='utf-8').read(); ok=('GATE =' not in hk and not both and 'def enforced_by(' not in d_src and 'fixture_env' not in f_src and 'FIXTURE_RENAMES' not in r_src and 'ed25519_verify' not in t_src and 'def sha256_file(' not in t_src and 'def select_receipt(' not in tc_src); sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/examples.py --all && python3 zreflect/harness.py -- rc=0 => platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass; rc!=0 => role overlap, dual declarations, or dead helpers remain",
+      "sha256": "eda784c0fb92aabb5c37e54b157ce194475e6af1a74e1b30247f2281b5d40d26",
+      "status": "ready-for-agent"
+    },
+    "questions/81-lock-module-boundary-principles.md": {
+      "body_sha256": "20bc10c0f7c88f53feda385b46a1a27152d92e9a98bfb44604d57de4e0d2c711",
+      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import doc; ids={r.id for r in doc.RULES}; need={'pure_knobs_config','pure_gate_platform','dag_no_upward_imports','layer_dag_acyclic','hook_not_a_gate','gate_and_module_disjoint'}; sys.exit(0 if need<=ids else 1)\" && python3 zreflect/check_facts_replay.py && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => all 6 boundary principles registered in doc.RULES, rendered, and enforced cleanly via check_facts_replay; rc!=0 => missing principle rule or architectural regression detected",
+      "sha256": "8de68108150af5da2dadd4c0036f81779b640fc1d3d38ccb9d38d589e9c3d6ca",
+      "status": "ready-for-agent"
     }
   },
   "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 28,
-  "suite_tree_sha256": "eb87328b0814fa507e39fcc99da5e59627be282cd9e816417b958d7554072600",
+  "suite_seq": 29,
+  "suite_tree_sha256": "d0e39f3362cf3a2292abb947709fdd8bc42d9412dbd0b067ff60d401fe205e63",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

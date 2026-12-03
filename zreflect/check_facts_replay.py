@@ -120,6 +120,26 @@ def _run_probes(f, run, seconds, out, stats):
         _probe_one(key, f[key], run, seconds, out, stats, gate)
 
 
+def _prewarm_cmds(f, run):
+    import concurrent.futures  # noqa: PLC0415
+
+    import gate  # noqa: PLC0415
+    pending, seen = [], set()
+    for k in sorted(f):
+        entry = f[k] if isinstance(f[k], dict) else {"value": f[k]}
+        cmd = str(entry.get("cmd") or "").strip()
+        if entry.get("replay") is False or not cmd or has_unprotected_bare_pipe(cmd) or cmd in seen:
+            continue
+        seen.add(cmd)
+        if gate._inproc_suite_argv(cmd) is None:
+            pending.append(cmd)
+    if len(pending) <= 1:
+        return {}
+    workers = min(8, os.cpu_count() or 4, len(pending))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        return dict(zip(pending, pool.map(run, pending), strict=True))
+
+
 def replay_all(ledger, runner=None, *, include_principles=False):
     """Replay ledger entries and optionally active rules, deduplicating commands."""
     f, rule_keys = ledger_mod.facts_with_principles(ledger, include_principles=include_principles)
@@ -140,7 +160,7 @@ def replay_all(ledger, runner=None, *, include_principles=False):
         stats["problems"] = [M("replay.empty_ledger")]
         return stats
     out: list[i18n.Message] = []
-    cache: dict[str, tuple[int | None, str]] = {}
+    cache: dict[str, tuple[int | None, str]] = _prewarm_cmds(f, run) if runner is None else {}
     seconds = default_timeout()
     for k in sorted(f):
         _replay_one(k, f[k], run, seconds, out, stats, cache, rule_keys=rule_keys)

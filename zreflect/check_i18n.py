@@ -69,16 +69,12 @@ def _docstring_both(tree):
     for node in ast.walk(tree):
         if not isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
-        d = ast.get_docstring(node, clean=False)
-        if not d:
+        if not node.body:
             continue
-        for n in ast.walk(node):
-            if isinstance(n, ast.Constant) and n.value == d:
-                nodes.add(id(n))
-                break
         stmt = node.body[0]
-        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
             first = stmt.value
+            nodes.add(id(first))
             lines.update(range(first.lineno, (first.end_lineno or first.lineno) + 1))
     return nodes, lines
 
@@ -121,12 +117,16 @@ def _exempt_ids(tree, name, src):
     return out
 
 
-def _bare_text_problems(name, tree, src):
+def _bare_text_problems(name, tree, src, doc_nodes=None, fixture_lines=None):
+    if not cjk(src) and not any(e in src for e in ("\\u", "\\U", "\\N")):
+        return []
     out = []
-    doc_nodes, _ = _docstring_both(tree)
+    if doc_nodes is None:
+        doc_nodes, _ = _docstring_both(tree)
     msg_consts = _msg_consts(tree)
     exempt = _exempt_ids(tree, name, src)
-    fixture_lines = _fixture_scope_lines(tree)
+    if fixture_lines is None:
+        fixture_lines = _fixture_scope_lines(tree)
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
             continue
@@ -140,8 +140,10 @@ def _bare_text_problems(name, tree, src):
     return out
 
 
-def _non_literal_code_problems(name, tree):
-    exempt = _fixture_scope_lines(tree) | _pinned_lines(tree)
+def _non_literal_code_problems(name, tree, fixture_lines=None, pinned_lines=None):
+    fl = _fixture_scope_lines(tree) if fixture_lines is None else fixture_lines
+    pl = _pinned_lines(tree) if pinned_lines is None else pinned_lines
+    exempt = fl | pl
     out = []
     for node in ast.walk(tree):
         if not _is_msg_call(node) or not node.args or node.lineno in exempt:
@@ -191,12 +193,15 @@ def _pinned_lines(tree):
     return spans
 
 
-def _plain_english_problems(name, src, tree):
-    _, doc_lines = _docstring_both(tree)
-    exempt_lines = _fixture_scope_lines(tree) | _pinned_lines(tree) | doc_lines
+def _plain_english_problems(name, src, tree, doc_lines=None, fixture_lines=None, pinned_lines=None):
+    if doc_lines is None:
+        _, doc_lines = _docstring_both(tree)
+    fl = _fixture_scope_lines(tree) if fixture_lines is None else fixture_lines
+    pl = _pinned_lines(tree) if pinned_lines is None else pinned_lines
+    exempt_lines = fl | pl | doc_lines
     out = []
     for lineno, line in enumerate(src.splitlines(), 1):
-        if lineno in exempt_lines or i18n.prose_exempt(line):
+        if lineno in exempt_lines or line.isascii() or i18n.prose_exempt(line):
             continue
         hits = i18n.non_ascii_prose(line)
         if hits:
@@ -206,7 +211,9 @@ def _plain_english_problems(name, src, tree):
     return out
 
 
-def _fixture_literal_problems(name, tree):
+def _fixture_literal_problems(name, tree, src=None):
+    if src is not None and not cjk(src) and not any(e in src for e in ("\\u", "\\U", "\\N")):
+        return []
     bodies = _cases_scope(tree)
     if not bodies:
         return []
@@ -237,10 +244,13 @@ def problems(paths):
         except SyntaxError as e:
             out.append(M("i18n_cover.parse_error", file=name, error=e))
             continue
-        out += _bare_text_problems(name, tree, src)
-        out += _fixture_literal_problems(name, tree)
-        out += _non_literal_code_problems(name, tree)
-        out += _plain_english_problems(name, src, tree)
+        doc_nodes, doc_lines = _docstring_both(tree)
+        fix_lines = _fixture_scope_lines(tree)
+        pin_lines = _pinned_lines(tree)
+        out += _bare_text_problems(name, tree, src, doc_nodes=doc_nodes, fixture_lines=fix_lines)
+        out += _fixture_literal_problems(name, tree, src=src)
+        out += _non_literal_code_problems(name, tree, fixture_lines=fix_lines, pinned_lines=pin_lines)
+        out += _plain_english_problems(name, src, tree, doc_lines=doc_lines, fixture_lines=fix_lines, pinned_lines=pin_lines)
     return out
 
 
