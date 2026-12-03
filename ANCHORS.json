@@ -17,7 +17,7 @@
     "doctor.py"
   ],
   "policy_files": {
-    "secrets.json": "62016ed8490098ff4569a77d3fe7f3d43910b385c9cb8bd4c810e4a9937c4799"
+    "secrets.json": "fd3863d8c3b9c4232a6f8be4f5330716e161adc6819748460b54dbaf15fa0b91"
   },
   "principles": {
     "no_principles": false,
@@ -395,8 +395,8 @@
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 30,
-  "suite_tree_sha256": "fb520fb80fe4a3f1cb027df44e2a61b77af049633bdbb7a439cdb4f79cb513aa",
+  "suite_seq": 31,
+  "suite_tree_sha256": "8dfc822d7abb16a0602206ba60c6a5beeda1409b40e0eb5b37ab82344f94691e",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

@@ -42,7 +42,7 @@ Am `2026-09-26` noch als hausinternes „Faktensystem“ in `Octave-Full-Wasm` b
 ## Repository-Karte
 
 - **Lebende Dokumente & Aufgaben**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)
-- **Single-Origin-Spezifikation**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **Beispiele**: [examples/README.md](examples/README.md) · **i18n**: [docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)
+- **Single-Origin-Spezifikation**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **Beispiele**: [examples/README.md](examples/README.md)
 - **Externe PRs**: Autor-E-Mail im selben PR in `ALLOW` unter [reflect-local/authors.py](reflect-local/authors.py) ergänzen (nur repo-lokal, nicht im Consumer-Install); [secrets.json](secrets.json) enthält nur Scan-Pfade/Ausnahmen, keine Zugangsdaten.
 
 ## Lizenz

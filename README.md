@@ -42,7 +42,7 @@ Born on `2026-09-26` as an internal "fact system" inside `Octave-Full-Wasm`, spl
 ## Repository map
 
 - **Live docs & tasks**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)
-- **Single-origin operator spec**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **Examples**: [examples/README.md](examples/README.md) · **i18n**: [docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)
+- **Single-origin operator spec**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **Examples**: [examples/README.md](examples/README.md)
 - **External PRs**: Add your commit email to `ALLOW` in [reflect-local/authors.py](reflect-local/authors.py) (repo-local; omitted from consumer installs); [secrets.json](secrets.json) lists scan paths/allowlists only, zero credentials.
 
 ## License

@@ -42,7 +42,7 @@ Einfacht 把仓库事实拆成**状态**（`STATE.md`）、**原则**（`PRINCIP
 ## 仓库文件地图
 
 - **核心载体与入口**：[STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)
-- **唯一操作规范**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **运行示范**：[examples/README.md](examples/README.md) · **语言包**：[docs/LANG-PACK-GLOSSARY.md](docs/LANG-PACK-GLOSSARY.md)
+- **唯一操作规范**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **运行示范**：[examples/README.md](examples/README.md)
 - **外部 PR 协作者**：提交 PR 时请同批将作者邮箱加入 [reflect-local/authors.py](reflect-local/authors.py) 的 `ALLOW`（仅属本仓，不会装入消费仓）；[secrets.json](secrets.json) 仅记录扫描路径与豁免理由，不含任何凭证。
 
 ## 开源协议

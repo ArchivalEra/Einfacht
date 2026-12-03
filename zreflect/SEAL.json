@@ -85,13 +85,13 @@
    "file_sha256": "2f9ca251f76c6ffd973ffcb57ab5f8340a764284215d1bc67dba497446d574a5"
   },
   "zreflect/lang/de.json": {
-   "file_sha256": "d721715bc18637f468dd276deb9daa0269eb1863adf1fd61ee1c0def5b3d06a1"
+   "file_sha256": "968fe424393339ce317d62c3634f5af9411e24793af38aa7a3d481b4995722d4"
   },
   "zreflect/lang/en.json": {
-   "file_sha256": "1f9dee091b9a32405e545a9601c34efd085fe6dede63053f65f186c6d38d4ca3"
+   "file_sha256": "743e0c70429310991097a2eda483cdad69cc500cad8bb4f437d47251bdca9f1f"
   },
   "zreflect/lang/zh.json": {
-   "file_sha256": "084944a1c6f369af6446e5553b4a8de27f77521467fe2c07a6b5e067825ea65b"
+   "file_sha256": "ee979da14b74136dd400324711303097e7a04324a7a139ea54bb860d336d42cb"
   },
   "zreflect/next.py": {
    "file_sha256": "cd3f9a8b225be141147ffe938fbc92827722b5451d68759070eca43ff8225dec"
@@ -107,7 +107,7 @@
   }
  },
  "schema": 2,
- "suite_seq": 30,
- "tree_sha256": "fb520fb80fe4a3f1cb027df44e2a61b77af049633bdbb7a439cdb4f79cb513aa",
+ "suite_seq": 31,
+ "tree_sha256": "8dfc822d7abb16a0602206ba60c6a5beeda1409b40e0eb5b37ab82344f94691e",
  "upstream_repo": "ArchivalEra/Einfacht"
 }

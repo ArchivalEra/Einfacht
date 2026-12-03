@@ -19,7 +19,6 @@
 !/HISTORY.md
 !/knobs.json
 !/icon.svg
-!/retractions.json
 !/secrets.json
 !/ruff.toml
 
@@ -28,7 +27,6 @@
 !/reflect-local/
 !/questions/
 !/skills/
-!/docs/
 !/examples/
 !/.github/
 
