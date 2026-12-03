@@ -27,6 +27,18 @@ Einfacht 把仓库事实拆成**状态**（`STATE.md`）、**原则**（`PRINCIP
 
 配套带外审批后端见 [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver)（计划迁入 `ArchivalEra/Einfacht-Approver`）：POSIX 以 `root` 运行，Windows 以 `SYSTEM` / 管理员运行并将 `%ProgramData%\einfacht-approver\{config,state}` 用 `icacls` 锁定为 **NTFS** 私有 ACL（`--harden-win-acl`）；运行期仅依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
 
+## 演进历程（2026-09-26 → 2026-12-03）
+
+`2026-09-26` 起步时还只是 `Octave-Full-Wasm` 内部的一套“事实系统”土特产，`2026-09-27` 摘出独立维护（`zcode-reflect` `v0.1.0`）；随后经历功能扩张带来的“无限腐烂”，最终收敛到模块职责刚性隔离、高性能执行与零密钥 OIDC 自由发版（完整背景见 [HISTORY.md](HISTORY.md)）：
+
+| 阶段 | 关键演进 | 收口结果 |
+|---|---|---|
+| `2026-09-26`–`2026-10-01` | 事实系统 → 独立立规（`v0.1.0` → `Einfacht`） | `2026-09-26` 作为 `Octave-Full-Wasm` 事实系统起步，`2026-09-27` 拆库独立维护（`v0.1.0`）；确立 `FACTS.json` / `STATE.md`、`Settling:` 悬案结算、红绿 `--selftest` 框架，并于 `2026-10-01` 更名与确立三语 README 同构校验。 |
+| `2026-10-02`–`2026-11-20` | 快速膨胀与架构腐烂 | 可插拔闸门族、钩子垫片、Trust v1 与多语言小分片叠加出跨层循环依赖、透传中间层与分钟级提交拖慢。 |
+| `2026-10-07`–`2026-12-02` | 深化与铁腕裁剪 | 彻底清除旧 shell 垫片、语言包碎片及碎模块（`criteria`/`ledger`/`living`/`runner`/`machine`/`echoes`），收拢为单一旋钮表、AST 发现名录、`impact.py` 范围筛选、`check_layers`（`2026-12-02`）、`check_explain` 与单源 [`SKILL.md`](skills/einfacht/SKILL.md)。 |
+| `2026-11-21`–`2026-12-02` | Trust v2 与自由发版 | 拆分纯验签代数（`trust_core.py`）与适配层（`trust.py`），将 Ed25519 + ML-DSA-65 签批隔离进外部 `Einfacht-Approver`，上游切换为无密钥 GitHub Actions OIDC 证明发版（`attest-suite.yml`、`--upgrade`、`suite.switch`）。 |
+| `2026-12-03` | 单向分层与极速 CI | 用 [`PRINCIPLES.md`](PRINCIPLES.md) 新增 6 条 AST 原则锁死单向分层 DAG（`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`），归档过时里程碑，全量 CI 降至 Linux 约 4 分钟 / Windows 约 7 分钟。 |
+
 ## 仓库文件地图
 
 - **核心载体与入口**：[STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)

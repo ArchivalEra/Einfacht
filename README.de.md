@@ -27,6 +27,18 @@ Mensch und Coding-Agent teilen sich genau eine Quelle — [skills/einfacht/SKILL
 
 Für Out-of-Band-Signaturen läuft [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) (geplanter Umzug nach `ArchivalEra/Einfacht-Approver`) unter POSIX als `root` bzw. unter Windows als `SYSTEM`/Administrator mit `%ProgramData%\einfacht-approver\{config,state}`, abgesichert über `icacls` **NTFS**-ACLs (`--harden-win-acl`); einzige Laufzeitabhängigkeit ist unverändertes, nicht mitgeliefertes `cryptography` (optional: `ruff`, `mypy`).
 
+## Entwicklungspfad (2026-09-26 bis 2026-12-03)
+
+Am `2026-09-26` noch als hausinternes „Faktensystem“ in `Octave-Full-Wasm` begonnen, am `2026-09-27` zur eigenständigen Pflege ausgegliedert (`zcode-reflect` `v0.1.0`), danach über strukturelle Aufblähung („unendliche Fäulnis“) hin zu strikt getrennten Modulgrenzen, schneller Ausführung und schlüssellosen OIDC-Releases gereift (Hintergründe in [HISTORY.md](HISTORY.md)):
+
+| Zeitraum | Meilenstein | Ergebnis |
+|---|---|---|
+| `2026-09-26`–`2026-10-01` | Faktensystem -> Eigenständig (`v0.1.0` -> `Einfacht`) | Start am `2026-09-26` als `Octave-Full-Wasm`-Faktensystem, Ausgliederung am `2026-09-27` (`v0.1.0`); Trennung von Fakten (`FACTS.json` / `STATE.md`), `Settling:`-Aufgaben, Red-First-`--selftest`-Harness und dreisprachige README-Prüfung (`2026-10-01`). |
+| `2026-10-02`–`2026-11-20` | Schnelles Wachstum & Drift | Plug-in-Tore, Hook-Shims, Trust v1 und fragmentierte Sprachpakete führten zu Zyklen, Durchreich-Schichten und langsamen Commits. |
+| `2026-10-07`–`2026-12-02` | Vertiefung & Bereinigung | Shell-Shims, Paket-Fragmente und Kleinstmodule (`criteria`, `ledger`, `living`, `runner`, `machine`, `echoes`) entfernt; Bündelung auf `knobs.REGISTRY`, AST-Erkennung, `impact.py`, `check_layers` (`2026-12-02`), `check_explain` und [`SKILL.md`](skills/einfacht/SKILL.md). |
+| `2026-11-21`–`2026-12-02` | Trust v2 & OIDC-Release | Reine Verifikationsalgebra (`trust_core.py`) von Adaptern (`trust.py`) getrennt, Ed25519 + ML-DSA-65 an `Einfacht-Approver` ausgelagert und Upstream-Releases auf GitHub Actions OIDC (`attest-suite.yml`, `--upgrade`, `suite.switch`) umgestellt. |
+| `2026-12-03` | Strikter Schichten-DAG & CI | Einweg-Hierarchie (`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`) über 6 AST-Regeln in [`PRINCIPLES.md`](PRINCIPLES.md) festgezogen, veraltete Meilensteine archiviert; CI auf ~4 Min. (Linux) / ~7 Min. (Windows) beschleunigt. |
+
 ## Repository-Karte
 
 - **Lebende Dokumente & Aufgaben**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)

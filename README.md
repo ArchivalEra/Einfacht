@@ -27,6 +27,18 @@ Human readers and coding agents share one single-origin manual — [skills/einfa
 
 For out-of-band signing, run [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) (planned transfer to `ArchivalEra/Einfacht-Approver`) as `root` on POSIX or as `SYSTEM` / Administrator on Windows with `%ProgramData%\einfacht-approver\{config,state}` isolated via `icacls` **NTFS** ACLs (`--harden-win-acl`); runtime third-party dependency is unmodified, unbundled `cryptography` (optional static checks: `ruff`, `mypy`).
 
+## Evolution (2026-09-26 to 2026-12-03)
+
+Born on `2026-09-26` as an internal "fact system" inside `Octave-Full-Wasm`, split out into a standalone repository on `2026-09-27` (`zcode-reflect` `v0.1.0`), then pushed through structural sprawl ("infinite rot") back to strict, machine-enforced module boundaries and keyless OIDC releases (full background in [HISTORY.md](HISTORY.md)):
+
+| Window | Milestone | Outcome |
+|---|---|---|
+| `2026-09-26`–`2026-10-01` | Fact System -> Standalone (`v0.1.0` -> `Einfacht`) | Started as `Octave-Full-Wasm`'s local fact system (`2026-09-26`), split into a standalone repo (`2026-09-27`, `v0.1.0`), established `FACTS.json` / `STATE.md`, `Settling:` questions, red-first `--selftest` harness, and trilingual README sync (`2026-10-01`). |
+| `2026-10-02`–`2026-11-20` | Rapid growth & sprawl | Pluggable gates, hooks, Trust v1 helpers, and fragmented packs introduced circular imports, wrapper seams, and slow multi-minute commits. |
+| `2026-10-07`–`2026-12-02` | Deepening & pruning | Removed shell shims, fragmented packs, and micro-modules (`criteria`, `ledger`, `living`, `runner`, `machine`, `echoes`); consolidated `knobs.REGISTRY`, AST gate discovery, `impact.py` scopes, `check_layers` (`2026-12-02`), `check_explain`, and [`SKILL.md`](skills/einfacht/SKILL.md). |
+| `2026-11-21`–`2026-12-02` | Trust v2 & OIDC release | Isolated pure algebra (`trust_core.py`) from adapters (`trust.py`), moved out-of-band signing (Ed25519 + ML-DSA-65) to `Einfacht-Approver`, and enabled keyless GitHub Actions OIDC releases (`attest-suite.yml`, `--upgrade`, `suite.switch`). |
+| `2026-12-03` | Strict layer DAG & fast CI | Enforced one-way tiers (`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`) with 6 AST principles in [`PRINCIPLES.md`](PRINCIPLES.md), archived obsolete milestones, and cut CI to ~4m on Linux / ~7m on Windows. |
+
 ## Repository map
 
 - **Live docs & tasks**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)
