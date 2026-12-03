@@ -475,6 +475,10 @@ def _migrated_upstream_fields(raw, upstream_repo, upstream_workflow, upstream_re
     )
 
 
+def _is_valid_hash_map(val):
+    return isinstance(val, dict) and all(isinstance(k, str) and k and isinstance(v, str) and v for k, v in val.items())
+
+
 def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=None,
                     upstream_repo=None, upstream_workflow=None, upstream_ref=None,
                     allow_switch=False):
@@ -482,6 +486,9 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
     new_seq, probs = _validate_migrate_header(raw, suite_seq, allow_switch=allow_switch)
     if probs or new_seq is None:
         return None, probs
+    pf = raw.get("policy_files")
+    if "policy_files" in raw and pf is not None and not _is_valid_hash_map(pf):
+        return None, [M("approval.anchors_broken")]
     out = {
         "schema": ANCHOR_SCHEMA,
         "repo": raw["repo"],
@@ -497,6 +504,8 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
         "principles": clean_principles(raw.get("principles")),
         "questions": {k: dict(v) for k, v in sorted((raw.get("questions") or {}).items())},
     }
+    if isinstance(pf, dict):
+        out["policy_files"] = {k: pf[k] for k in sorted(pf)}
     if raw.get("pq_pub"):
         out["pq_pub"] = raw["pq_pub"]
     up_repo, up_wf, up_ref = _migrated_upstream_fields(
@@ -647,9 +656,11 @@ def eval_question_entry(rel, prev, cur, *, receipt, repo_name, pub, revoked, ver
 def eval_policy_files(expected_map, actual_map, *, receipt, repo_name, pub_b64,
                       pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
     """Verify active policy JSONs (`secrets.json`, `invariants.json`, `right.json`, etc.) against `ANCHORS.json`."""
+    exp = {} if expected_map is None else expected_map
+    act = {} if actual_map is None else actual_map
+    if not _is_valid_hash_map(exp) or not _is_valid_hash_map(act):
+        return [M("approval.anchors_broken")]
     out = []
-    exp = expected_map or {}
-    act = actual_map or {}
     for rel in sorted(set(exp) | set(act)):
         prev_sha = exp.get(rel, "NONE")
         cur_sha = act.get(rel, "DELETED")
@@ -779,7 +790,7 @@ def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, ver
                                    pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
                                    suite_principles_md_sha=suite_principles_md_sha)
     if "policy_files" in head_anchors or "policy_files" in cur_anchors:
-        out += eval_policy_files(head_anchors.get("policy_files") or {}, cur_anchors.get("policy_files") or {},
+        out += eval_policy_files(head_anchors.get("policy_files"), cur_anchors.get("policy_files"),
                                  receipt=receipt, repo_name=repo_name, pub_b64=pub, pq_pub=pq_pub,
                                  revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
     out += _eval_questions_anchor(head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
@@ -806,12 +817,14 @@ def _selftest_migration():
         "questions_dir": "questions",
         "custom_scripts": {"reflect-local/measure_app.py": "bbb"},
         "off_gates": ["check_ab.py"],
+        "policy_files": {"secrets.json": "sss"},
         "principles": {"doc_py_sha256": "ccc", "principles_md_sha256": "ddd", "no_principles": False},
         "questions": {_T_Q: {"sha256": "eee", "status": "resolved", "settling": _T_CMD, "body_sha256": "fff"}},
     }
     m1, p1 = migrate_anchors(v1, local_scripts={"reflect-local/hook.py": "hhh"}, suite_seq=2, suite_tree_sha="ttt")
     if (p1 or not m1 or m1["schema"] != 2 or m1["suite_seq"] != 2
             or "doc_py_sha256" in m1["principles"]
+            or m1.get("policy_files") != {"secrets.json": "sss"}
             or set(m1["local_scripts"]) != {"reflect-local/measure_app.py", "reflect-local/hook.py"}):
         return False
     m2, p2 = migrate_anchors(m1)
@@ -829,8 +842,9 @@ def _selftest_migration():
             or m_sw.get("upstream_workflow") != "fork/a/.github/workflows/attest-suite.yml"
             or any(k.startswith("upstream_") and k.endswith("_pub") for k in m_sw)):
         return False
+    bad_pf, p_pf = migrate_anchors({"schema": 2, "repo": _T_ORG, "approver_pub": "PUB", "policy_files": ["secrets.json"]})
     bad, p_bad = migrate_anchors({"schema": 1})
-    return bad is None and bool(p_bad) and p_bad[0].code == _T_BROKEN
+    return bad is None and bad_pf is None and bool(p_bad) and bool(p_pf) and p_bad[0].code == _T_BROKEN and p_pf[0].code == _T_BROKEN
 
 
 def _selftest_receipt_checks(ok_sig):

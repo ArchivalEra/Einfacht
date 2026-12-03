@@ -33,6 +33,8 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
   ```bash
   python3 zreflect/trust.py --check-upgrade <path-to-Einfacht>   # stateless compat report + retired hints
   python3 zreflect/trust.py --upgrade <path-to-Einfacht>
+  # Bridging from a v1 (`sig19`/`sig20`) repo where old `trust.py` lacks OIDC: run the target suite's `trust.py` directly from the consumer repo (or pass `--repo <dst>`):
+  python3 <path-to-Einfacht>/zreflect/trust.py --upgrade <path-to-Einfacht>
   ```
   Same-upstream forward upgrades (`new_seq >= old_seq`) verify `<suite>/zreflect/SEAL.json` automatically via `gh attestation verify` (preferring offline `<suite>/zreflect/SUITE.sig.jsonl` when present, or live GitHub lookup when omitted) pinned to `ANCHORS.json`'s static contract: `upstream_repo` (default `ArchivalEra/Einfacht`), `upstream_workflow` (default `<repo>/.github/workflows/attest-suite.yml`), and `upstream_ref` (default `refs/heads/main`, configurable via `EINFACHT_UPSTREAM_WORKFLOW` / `EINFACHT_UPSTREAM_REF`), requiring `github-hosted` runner provenance. Arbitrarily switching versions, branches, or distros (downgrades `new_seq < old_seq`, or changing `upstream_repo` / `upstream_workflow` / `upstream_ref`) requires an owner-signed non-delegable `suite.switch` receipt alongside valid target GitHub OIDC attestation. `--upgrade` atomically swaps `zreflect/` + `ruff.toml`, emits non-blocking retired gate/knob hints (`format_compat_hints`), preserves `reflect-local/`, cleans stale `pre-push` wrappers and `doc_py_sha256`, refreshes `FACTS.json` / `STATE.md` / `PRINCIPLES.md` / `hook.py --chain`, writes target `SUITE.sig.jsonl` when present, and updates `ANCHORS.json` with zero upgrade history table.
 
