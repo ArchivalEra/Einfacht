@@ -773,25 +773,48 @@ def _approver_json(url, path, payload=None, *, timeout=3.0):
         return None, str(exc)
 
 
-def _post_auto_sync(url, payload, out_path):
-    resp, err = _approver_json(url, "/requests", payload, timeout=1.5)
-    if err or resp is None:
-        print("  · %s (%s)" % (err, payload["target_path"]), file=sys.stderr)
-        return False
+def _apply_sync_response(resp, target_path, url, out_path):
     if resp.get("receipt"):
         _save_receipts_to_bundle([resp["receipt"]], out_path)
         return True
     if resp.get("status") == "pending":
         print(M("approval.request_submitted",
                 id=resp.get("display_id") or resp.get("id", ""),
-                status="pending", action=payload["action"],
-                target=payload["target_path"], url=url))
+                status="pending", action=resp.get("action", ""),
+                target=target_path, url=url))
     elif resp.get("status") in ("denied", "rejected_duplicate"):
         label = resp.get("display_id") or resp.get("id", "")
         reason = resp.get("deny_reason") or resp.get("status")
-        print("  · %s" % M("approval.request_denied", id=label, target=payload["target_path"], reason=reason),
+        print("  · %s" % M("approval.request_denied", id=label, target=target_path, reason=reason),
               file=sys.stderr)
     return False
+
+
+def _post_auto_sync(url, payload, out_path):
+    resp, err = _approver_json(url, "/requests", payload, timeout=1.5)
+    if err or resp is None:
+        print("  · %s (%s)" % (err, payload["target_path"]), file=sys.stderr)
+        return False
+    return _apply_sync_response({**resp, "action": resp.get("action") or payload["action"]},
+                                payload["target_path"], url, out_path)
+
+
+def _reconcile_requests(url, rname, reqs, out_path, *, allow_offline=False):
+    resp, err = _approver_json(url, "/requests/reconcile", {"repo": rname, "items": reqs}, timeout=3.0)
+    if err and err.startswith("HTTP 404:"):
+        synced = False
+        for payload in reqs:
+            synced = _post_auto_sync(url, payload, out_path) or synced
+        return synced
+    if err or resp is None:
+        if not allow_offline:
+            print("  · %s (%s)" % (err, rname), file=sys.stderr)
+        return False
+    synced = False
+    for item in resp.get("results") or ():
+        if isinstance(item, dict):
+            synced = _apply_sync_response(item, item.get("target_path", ""), url, out_path) or synced
+    return synced
 
 
 def _http_err_detail(exc):
@@ -803,7 +826,7 @@ def _http_err_detail(exc):
         return str(exc.reason or exc)
 
 
-def _auto_sync_for_probs(base, anchors, probs):
+def _auto_sync_for_probs(base, anchors, probs, *, reconcile=False):
     if not _has_git(base):
         return False
     if not (anchors.get("approver_pub") or "").strip():
@@ -815,10 +838,13 @@ def _auto_sync_for_probs(base, anchors, probs):
     if not targets:
         return False
     head_anc, _ = _baseline_anchors(base)
-    reqs = build_requests(targets, root=base, repo_name=anchors.get("repo") or repo_id(base),
-                          anchors=head_anc or anchors)
+    rname = anchors.get("repo") or repo_id(base)
+    reqs = build_requests(targets, root=base, repo_name=rname, anchors=head_anc or anchors)
     url = (os.environ.get(APPROVER_URL_ENV) or DEFAULT_APPROVER_URL).rstrip("/")
     out_path = os.environ.get(RECEIPT_ENV) or _default_receipt_path(base)
+    has_broken = any(getattr(p, "code", "") in ("approval.anchors_broken", "trust.suite_downgrade") for p in probs)
+    if reconcile and not has_broken:
+        return _reconcile_requests(url, rname, reqs, out_path)
     synced = False
     for payload in reqs:
         synced = _post_auto_sync(url, payload, out_path) or synced
@@ -3341,6 +3367,69 @@ def _selftest_windows_system_pub_paths():
                 os.environ[k] = v
 
 
+def _init_reconcile_repo(rt, genv):
+    subprocess.run(["git", "init", "-q", rt], check=True, env=genv)
+    subprocess.run(["git", "-C", rt, "config", "user.email", "t@e.com"], check=True, env=genv)
+    subprocess.run(["git", "-C", rt, "config", "user.name", "t"], check=True, env=genv)
+    os.makedirs(os.path.join(rt, "zreflect"))
+    with open(os.path.join(rt, "zreflect", "a.py"), "w", encoding="utf-8") as fh:
+        fh.write("x = 1\n")
+    tree, _ = reseal(["zreflect/a.py"], force_all=True, root=rt, zdir=os.path.join(rt, "zreflect"))
+    write_anchors(rt, {
+        "schema": 2, "repo": _TEST_ORG, "approver_pub": "PUB", "lock_core": True,
+        "revoked_ids": [], "suite_seq": 1, "suite_tree_sha256": tree,
+        "knobs_sha256": "NONE", "questions_dir": "questions", "local_scripts": {},
+        "off_gates": [], "principles": {}, "questions": {},
+    })
+    subprocess.run(["git", "-C", rt, "add", ANCHORS_FILE, _SEAL_REL, "zreflect/a.py"], check=True, env=genv)
+    subprocess.run(["git", "-C", rt, "commit", "-qm", "init"], check=True, env=genv)
+
+
+def _selftest_submit_reconcile():
+    genv = _clean_git_env()
+    with tempfile.TemporaryDirectory() as rt:
+        _init_reconcile_repo(rt, genv)
+        calls: list[tuple[str, dict | None]] = []
+        orig_json = globals()["_approver_json"]
+
+        def _mock_404(_u, path, payload=None, *, timeout=3.0):
+            calls.append((path, payload))
+            if path == "/requests/reconcile":
+                return None, "HTTP 404: not_found"
+            return {"id": "req-fb", "status": "pending", "action": (payload or {}).get("action", "")}, None
+
+        def _mock_rec(_u, path, payload=None, *, timeout=3.0):
+            calls.append((path, payload))
+            if path == "/requests/reconcile" and isinstance(payload, dict):
+                return {"results": [{"id": "req-1", "status": "pending", **it} for it in payload.get("items", [])]}, None
+            return {}, None
+
+        old_repo = gate.GATE_REPO
+        try:
+            gate.GATE_REPO = rt
+            globals()["_approver_json"] = _mock_rec
+            if _cmd_submit([]) != 0 or calls != [("/requests/reconcile", {"repo": _TEST_ORG, "items": []})]:
+                return False
+            calls.clear()
+            write_anchors(rt, {"schema": 2, "repo": "other/repo", "approver_pub": "PUB", "lock_core": True})
+            if _cmd_submit([]) == 0 or calls:
+                return False
+            write_anchors(rt, {
+                "schema": 2, "repo": _TEST_ORG, "approver_pub": "PUB", "lock_core": True,
+                "revoked_ids": [], "suite_seq": 1, "suite_tree_sha256": "0" * 64,
+                "knobs_sha256": "NONE", "questions_dir": "questions", "local_scripts": {},
+                "off_gates": ["check_ab.py"], "principles": {}, "questions": {},
+            })
+            if _cmd_submit([]) != 1 or not calls or calls[0][0] != "/requests/reconcile" or not (calls[0][1] or {}).get("items"):
+                return False
+            calls.clear()
+            globals()["_approver_json"] = _mock_404
+            return _cmd_submit([]) == 1 and [c[0] for c in calls] == ["/requests/reconcile", "/requests", "/requests"]
+        finally:
+            globals()["_approver_json"] = orig_json
+            gate.GATE_REPO = old_repo
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
@@ -3365,6 +3454,7 @@ def _cases():
         ("★ trust.receipt_auto_gc_and_pr_baseline", _selftest_receipt_gc),
         ("★ trust.split_baseline_convergence", _selftest_split_baseline_convergence),
         ("★ trust.windows_system_pub_paths", _selftest_windows_system_pub_paths),
+        ("★ trust.submit_reconcile_and_fallback", _selftest_submit_reconcile),
         ("trust.question_shared_evaluation", _selftest_question_evaluation_shared),
     ]
 
@@ -3426,6 +3516,15 @@ def pull_receipts(root=None, *, fetcher=None):
     return len(recs), rname, out_path
 
 
+def _reconcile_clean_repo(base):
+    anc = load_anchors(base) or {}
+    if not (_has_git(base) and (anc.get("approver_pub") or "").strip()):
+        return
+    url = (os.environ.get(APPROVER_URL_ENV) or DEFAULT_APPROVER_URL).rstrip("/")
+    out_path = os.environ.get(RECEIPT_ENV) or _default_receipt_path(base)
+    _reconcile_requests(url, anc.get("repo") or repo_id(base), [], out_path, allow_offline=True)
+
+
 def _cmd_submit(_argv):
     base = gate.GATE_REPO
     _zd, data, disk_probs = _load_verified_seal(base)
@@ -3433,9 +3532,10 @@ def _cmd_submit(_argv):
         return _fail_probs(disk_probs)
     probs = _all_anchor_probs(base, auto_sync=False)
     if not probs:
+        _reconcile_clean_repo(base)
         print(M("approval.no_controlled_changes"))
         return 0
-    _auto_sync_for_probs(base, load_anchors(base) or {}, probs)
+    _auto_sync_for_probs(base, load_anchors(base) or {}, probs, reconcile=True)
     rem = _all_anchor_probs(base, auto_sync=False)
     if rem:
         return _fail_probs(rem)
