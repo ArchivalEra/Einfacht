@@ -147,7 +147,7 @@ def _scan_doc_item(doc_name, argv, f, single_doc, homes=()):
         probs += _cite_problems(nlines, f, doc_name)
         probs += _copied_fact_problems(f, nlines, _bare_min(), doc_name)
         probs += _unaccounted_numbers(f, _bare_min(), nlines, doc_name)
-    if os.path.basename(doc_name) in ledger.doc_names():
+    if doc_name in ledger.doc_names() or os.path.basename(doc_name) in ledger.doc_names():
         probs += hand_written_problems(ledger.prose_of(text), doc_name)
     for name, blocks in homes:
         if name in (doc_name, os.path.basename(doc_name)):

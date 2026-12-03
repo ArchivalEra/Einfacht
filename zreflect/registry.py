@@ -226,6 +226,9 @@ def enforced_by(script):
     if res["off"]:
         print("off_gate=%s" % script)
         return 1
+    if res["skipped"]:
+        print("skipped_gate=%s" % script)
+        return 1
     if res["failed"] or res["fatal"] or res["error"]:
         print("failed_gate=%s" % script)
         return 1
@@ -345,23 +348,6 @@ def _select_affected(gs, argv):
     return plan["selected"]
 
 
-def _run_with_cache(phase, gs):
-    import time  # noqa: PLC0415
-    total, idx = len(gs), 0
-
-    def _step(f):
-        nonlocal idx
-        idx += 1
-        t0 = time.monotonic()
-        rc, out = gate.default_runner(f)
-        print("  [%d/%d] %s (%.1fs)" % (idx, total, f, time.monotonic() - t0),
-              file=sys.stderr, flush=True)
-        return rc, out
-
-    runner = _step if gate._INPROC_CACHE is None else None
-    return gate.with_run_cache(lambda: gate.run_phase(phase, gs, runner=runner))
-
-
 def _emit_run_result(phase, res):
     print(M("registry.phase_summary", phase=phase, ran=res["ran"], off=res["off"],
             failed=res["failed"], fatal=res.get("fatal", 0), error=res.get("error", 0)))
@@ -404,7 +390,7 @@ def _main_run(argv):
         selected = _select_affected(phase_gs, argv)
         if not selected:
             return 0
-        return _emit_run_result(phase, _run_with_cache(phase, selected))
+        return _emit_run_result(phase, gate.run_phase(phase, selected))
 
     return gate.with_run_cache(_run_all)
 
@@ -494,15 +480,29 @@ def main(argv):
 
 
 def _enforced_by_off_ok():
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
     saved = os.environ.get("REFLECT_COMMENTS")
     os.environ["REFLECT_COMMENTS"] = "off"
     try:
-        return enforced_by("check_explain.py") == 1
+        with contextlib.redirect_stdout(io.StringIO()):
+            return enforced_by("check_explain.py") == 1
     finally:
         if saved is None:
             os.environ.pop("REFLECT_COMMENTS", None)
         else:
             os.environ["REFLECT_COMMENTS"] = saved
+
+
+def _enforced_by_skipped_ok():
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    from unittest.mock import patch  # noqa: PLC0415
+    buf = io.StringIO()
+    skipped = {"ran": 0, "off": 0, "skipped": 1, "failed": 0, "fatal": 0, "error": 0,
+               "off_list": [], "skip_list": ["check_facts.py"], "fail_list": [], "fatal_list": [], "error_list": [], "fail_out": {}}
+    with patch.object(gate, "run_phase", return_value=skipped), contextlib.redirect_stdout(buf):
+        return enforced_by("check_facts.py") == 1 and "skipped_gate=" in buf.getvalue()
 
 
 def _cases():
@@ -541,9 +541,17 @@ def _cases():
         ("★ registry.off_policy_rejects_core_and_undeclared", lambda: _off_policy_ok()),
         ("★ registry.bad_flags_and_missing_run_phase_fail",
          lambda: main(["--run"]) == 2 and main(["--runnable", "--badflag"]) == 2),
-        ("★ doc.enforced_by_missing_fails", lambda: enforced_by("check_nope_xyz.py") == 1),
-        ("★ doc.enforced_by_off_fails", lambda: _enforced_by_off_ok()),
+        ("★ registry.enforced_by_missing_fails", lambda: _quiet_call(lambda: enforced_by("check_nope_xyz.py") == 1)),
+        ("★ registry.enforced_by_off_fails", lambda: _enforced_by_off_ok()),
+        ("★ registry.enforced_by_skipped_fails", lambda: _enforced_by_skipped_ok()),
     ]
+
+
+def _quiet_call(fn):
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    with contextlib.redirect_stdout(io.StringIO()):
+        return fn()
 
 
 def _off_policy_ok():

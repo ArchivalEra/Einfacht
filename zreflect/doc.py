@@ -263,7 +263,22 @@ _LAYER_RANK = {
     "knobs": 0, "i18n": 1, "gate": 2,
     "trust_core": 3, "impact": 3, "doc": 4,
     "trust": 5, "next": 5, "registry": 6, "facts": 7,
+    "harness": 8, "examples": 8,
 }
+
+
+def _imp_mod(name):
+    parts = name.split(".")
+    return parts[1] if parts[0] == "zreflect" and len(parts) > 1 else parts[0]
+
+
+def _is_test_or_main(node):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return node.name.startswith(("_case", "_selftest")) or node.name.endswith(("_case", "_cases"))
+    if isinstance(node, ast.If) and isinstance(node.test, ast.Compare):
+        txt = ast.unparse(node.test)
+        return "__name__" in txt and ("'__main__'" in txt or '"__main__"' in txt)
+    return False
 
 
 def _ast_imports(path, *, prod_only=False):
@@ -273,16 +288,15 @@ def _ast_imports(path, *, prod_only=False):
     stack: list[ast.AST] = [tree]
     while stack:
         node = stack.pop()
-        if prod_only and isinstance(node, ast.FunctionDef) and (
-            node.name.startswith(("_case", "_selftest")) or node.name.endswith(("_case", "_cases"))
-        ):
-            continue
-        if prod_only and isinstance(node, ast.If) and isinstance(node.test, ast.Compare) and ast.unparse(node.test).startswith("__name__ =="):
+        if prod_only and _is_test_or_main(node):
             continue
         if isinstance(node, ast.Import):
-            out.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            out.add(node.module.split(".")[0])
+            out.update(_imp_mod(a.name) for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.module in (None, "zreflect"):
+                out.update(_imp_mod(a.name) for a in node.names)
+            else:
+                out.add(_imp_mod(node.module))
         stack.extend(ast.iter_child_nodes(node))
     return out
 
@@ -290,7 +304,13 @@ def _ast_imports(path, *, prod_only=False):
 def _top_assigns(path):
     with open(path, encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
-    return {t.id for st in tree.body if isinstance(st, ast.Assign) for t in st.targets if isinstance(t, ast.Name)}
+    out: set[str] = set()
+    for st in tree.body:
+        if isinstance(st, ast.Assign):
+            out.update(t.id for t in st.targets if isinstance(t, ast.Name))
+        elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name):
+            out.add(st.target.id)
+    return out
 
 
 def _import_boundary_problems(kind, zdir):
@@ -649,14 +669,15 @@ def _boundary_principles_ok():
         os.makedirs(zd)
         os.makedirs(ld)
         for fn, src in {
-            "knobs.py": "import ast\n",
-            "gate.py": "import check_lint\n",
-            "trust.py": "import facts\n",
-            "both.py": "GATE = 1\nMODULE = 1\n",
+            "knobs.py": "from zreflect import ast\n",
+            "gate.py": "from . import check_lint\n",
+            "trust.py": "import zreflect.facts\n",
+            "doc.py": "import harness\n",
+            "both.py": "GATE: dict = {}\nMODULE = 1\n",
         }.items():
             open(os.path.join(zd, fn), "w", encoding="utf-8").write(src)
-        open(os.path.join(ld, "hook.py"), "w", encoding="utf-8").write("GATE = 1\n")
-        return all(boundary_problems(k, root=rt) for k in kinds)
+        open(os.path.join(ld, "hook.py"), "w", encoding="utf-8").write("GATE: int = 1\n")
+        return all(boundary_problems(k, root=rt) for k in kinds) and len(boundary_problems("layer_dag_acyclic", root=rt)) >= 2
 
 
 def _cases():

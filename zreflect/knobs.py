@@ -13,11 +13,15 @@ class _RawMsg:
         self.params = params
 
     def __str__(self):
-        return f"{self.code}({self.params!r})" if self.params else self.code
+        if not self.params:
+            return self.code
+        flat = ", ".join(f"{k}={str(v).replace(chr(13), ' ').replace(chr(10), ' ')!r}"
+                         for k, v in sorted(self.params.items()))
+        return f"{self.code}({flat})"
 
 
 def _msg_fn():
-    mod = sys.modules.get("i18n")
+    mod = sys.modules.get("i18n") or sys.modules.get("zreflect.i18n")
     return getattr(mod, "M", _RawMsg) if mod is not None else _RawMsg
 
 
@@ -95,7 +99,7 @@ def repo_root(root=None):
     """Return explicit `root`, live `gate.GATE_REPO`, `GATE_REPO` env, or tool repo root."""
     if root:
         return root
-    g = sys.modules.get("gate")
+    g = sys.modules.get("gate") or sys.modules.get("zreflect.gate")
     if g is not None and getattr(g, "GATE_REPO", None):
         return g.GATE_REPO
     return os.environ.get("GATE_REPO") or _tool_root()
@@ -378,6 +382,7 @@ def _cases():
          and isinstance(history_secs(), tuple)
          and history_mode() == "file"
          and history_target_name() == REGISTRY["REFLECT_HISTORY"][1]
+         and "\n" not in str(_RawMsg("c", err="a\nb"))
          and len(knobs_table().splitlines()) > 10),
     ]
 

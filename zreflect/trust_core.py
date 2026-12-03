@@ -114,13 +114,13 @@ def is_none_like(val):
     return not s or bool(_NONE_RE.match(s))
 
 
-def question_snapshot(text, status, settling, body=None):
+def question_snapshot(text, status, settling, body):
     """Build deterministic snapshot dict for a question file."""
     return {
         "sha256": sha256_text(text),
         "status": (status or "").lower(),
         "settling": settling or "",
-        "body_sha256": sha256_text(text if body is None else body),
+        "body_sha256": sha256_text(body),
     }
 
 

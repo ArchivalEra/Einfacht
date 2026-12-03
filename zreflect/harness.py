@@ -217,7 +217,7 @@ def run_modules(repo, *, lang_smoke=False):
     z = os.path.join(repo, "zreflect")
     _, undeclared = registry.modules(z)
     if undeclared:
-        return False, [str(M("registry.undeclared_module", file=u)) for u in undeclared]
+        return False, [str(M("registry.undeclared_module", files=", ".join(undeclared)))]
     mods, missing = registry.selftest_modules(z)
     if missing:
         return False, [str(M("harness.no_selftest_entry", file=m)) for m in missing]
@@ -563,6 +563,7 @@ def _cases():
          lambda: not _fixture({}, listing=[])[0]),
         # The summary-line criterion itself has teeth (criterion lives in machine.is_summary)
         ("★ harness.summary_shape_can_red", lambda: _summary_shape_ok()),
+        ("★ harness.undeclared_module_reported_cleanly", _undeclared_module_ok),
         ("★ harness.affected_uses_impact_plan", lambda: _affected_plan_wired_ok()),
         ("★ harness.name_dependent_wrong",
          lambda: not _touches_renamed({"knobs": ("REFLECT_AB",)})
@@ -602,6 +603,18 @@ def _affected_plan_wired_ok():
     fb_ok = (rc_fb == 0 and rg2.call_count == 1 and rp2.call_count == 1
              and rm2.call_count == 1 and rc2.call_count == 1 and rz2.call_count == 1)
     return sel_ok and fb_ok
+
+
+def _undeclared_module_ok():
+    import tempfile  # noqa: PLC0415
+    d = tempfile.mkdtemp()
+    try:
+        os.makedirs(os.path.join(d, "zreflect"))
+        open(os.path.join(d, "zreflect", "stray.py"), "w", encoding="utf-8").write("x = 1\n")
+        ok, lines = run_modules(d)
+        return not ok and any("stray.py" in ln for ln in lines)
+    finally:
+        shutil.rmtree(d, True)
 
 
 def _summary_shape_ok():

@@ -200,19 +200,7 @@ def _settler_failed(name, cmd, rc, out):
 
 def _check_one_question(name, text, chk, runner, verify):
     out = _status_problems(name, text) + _parallel_problems(name, text)
-    if out or not verify:
-        return out + _settling_problems(name, text, chk, runner=runner, verify_resolved=False)
-    sv = doc.question_field(text, "Settling")
-    if not sv or trust_core.is_none_like(sv) or doc.status_of(text) != "resolved":
-        return _settling_problems(name, text, chk, runner=runner, verify_resolved=False)
-    pre = _check_settler_exec(name, sv, chk)
-    if pre:
-        return pre
-    cmd = doc.settling_cmd(sv)
-    rc, cmd_out = _run_cached(cmd, runner)
-    if rc != 0:
-        return [_settler_failed(name, cmd, rc, cmd_out)]
-    return []
+    return out + _settling_problems(name, text, chk, runner=runner, verify_resolved=verify and not out)
 
 
 _REENTRANT_SUB = ("check_questions", "registry.py", "harness.py", "examples.py --")

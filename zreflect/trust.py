@@ -6,7 +6,6 @@ import base64
 import importlib.util
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -198,23 +197,6 @@ def verify_signature(payload_bytes, sig_b64, pub_key):
         return False, "signature_invalid"
 
 
-_GATE_DECL_RE = re.compile(r"^GATE\s*=\s*(?:gate\.)?meta\(", re.M)
-
-
-def _is_gate_script(path):
-    if not os.path.isfile(path) or not path.endswith(".py"):
-        return False
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            return bool(_GATE_DECL_RE.search(fh.read()))
-    except OSError:
-        return False
-
-
-# ---------------------------------------------------------------------------
-# Port 2: Filesystem (hashes, SEAL.json, ANCHORS.json, reflect-local/)
-# ---------------------------------------------------------------------------
-
 def _sha256_norm_file(path):
     if not os.path.isfile(path):
         return None
@@ -393,9 +375,10 @@ def is_sealed_target(path, root=None, zdir=None):
 
 def _repo_dir_knob(knob, root=None, *, allow_env=False):
     default = knobs.REGISTRY[knob][1]
+    if allow_env:
+        return (knobs.get(knob, root) or default).strip("/\\") or default
     cfg = (knobs.repo_config(root) if root else None) or {}
-    raw = str(cfg.get(knob) or (knobs.get(knob, root) if allow_env else "") or default).strip()
-    return raw.strip("/\\") or default
+    return (str(cfg.get(knob) or "").strip() or default).strip("/\\") or default
 
 
 def local_dir_name(root=None):
@@ -596,8 +579,8 @@ def _symbolic_request(rel, rname, agent, base=None):
             "diff_summary": "REFLECT_NO_PRINCIPLES: false -> true",
         }
     if "/" not in rel and rel.endswith(".py") and (
-        (base and _is_gate_script(os.path.join(base, "zreflect", rel)))
-        or _is_gate_script(os.path.join(gate.zdir(), rel))
+        (base and gate.is_gate_file(os.path.join(base, "zreflect", rel)))
+        or gate.is_gate_file(os.path.join(gate.zdir(), rel))
     ):
         return {
             "repo": rname, "agent_id": agent, "action": _GATE_OFF,
@@ -1175,7 +1158,7 @@ def _run_anchor_gate(root, receipt, auto_sync, eval_fn, *, verify_attest_fn=None
 
 def _anchor_memo_key(tag, root):
     base = root or gate.GATE_REPO
-    r_env = tuple(sorted((k, v) for k, v in os.environ.items() if k.startswith("REFLECT_")))
+    r_env = tuple(sorted((k, v) for k, v in os.environ.items() if k.startswith(("REFLECT_", "EINFACHT_"))))
     return f"{tag}|{os.path.abspath(base)}|{r_env!r}"
 
 
@@ -1529,7 +1512,7 @@ def _src_registry_knobs(src_z):
 def _dir_gates(zdir):
     if not os.path.isdir(zdir):
         return set()
-    return {f for f in os.listdir(zdir) if _is_gate_script(os.path.join(zdir, f))}
+    return {f for f in os.listdir(zdir) if gate.is_gate_file(os.path.join(zdir, f))}
 
 
 def compat_report(src, dst=None):
@@ -2399,6 +2382,19 @@ def _selftest_cli_flows():
             return False
         if [r["action"] for r in build_requests(["doctor.py"], root=sub, repo_name="r/x")] != [_GATE_OFF]:
             return False
+        open(os.path.join(sub, _KNOBS_JSON), "w", encoding="utf-8").write('{"REFLECT_LOCAL_DIR": "cfg-local"}\n')
+        saved_ldir = os.environ.pop("REFLECT_LOCAL_DIR", None)
+        try:
+            if local_dir_name(sub) != "cfg-local":
+                return False
+            os.environ["REFLECT_LOCAL_DIR"] = "env-local"
+            if local_dir_name(sub) != "env-local":
+                return False
+        finally:
+            if saved_ldir is None:
+                os.environ.pop("REFLECT_LOCAL_DIR", None)
+            else:
+                os.environ["REFLECT_LOCAL_DIR"] = saved_ldir
         out_b = os.path.join(sub, ".git", _RECEIPT_FILE)
         r_new = {"payload": {"repo": "r/x", "action": _SEAL_CORE, "target_path": "x", "prev_sha256": "p1", "target_sha256": "t2", "id": "rec-new"}, "sig": "s2"}
         r_old = {"payload": {"repo": "r/x", "action": _SEAL_CORE, "target_path": "x", "prev_sha256": "p0", "target_sha256": "t1", "id": "rec-old"}, "sig": "s1"}
@@ -3562,7 +3558,17 @@ def _cmd_reseal(argv):
     return 0
 
 
+_TRUST_FLAGS = frozenset({
+    "--verify-seal", "--verify-pr-base", "--init", "--keygen", "--pq",
+    "--sync", "--submit", "--migrate", "--upgrade", "--upstream-workflow",
+    "--upstream-ref", "--check-upgrade", "--force", "--bump-seq", "--selftest",
+})
+
+
 def _main_cli(argv):
+    for a in argv:
+        if a.startswith("-") and not a.startswith("--reseal=") and a not in _TRUST_FLAGS:
+            return fatal(M("registry.unknown_flag", flag=a))
     if any(a.startswith("--reseal=") for a in argv):
         return _cmd_reseal(argv)
     from typing import Any  # noqa: PLC0415

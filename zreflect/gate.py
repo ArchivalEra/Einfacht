@@ -342,10 +342,12 @@ _INPROC_DATA: dict[str, Any] | None = None
 _INPROC_DEPTH = 0
 _INPROC_LOCK = threading.RLock()
 _CACHE_MUTEX = threading.Lock()
+_MEMO_LOCK = threading.RLock()
 _INFLIGHT: dict[str, threading.Event] = {}
 _RO_REGISTRY_ARGS = (["--run", "commit"], ["--run", "commit", "--all"],
                      ["--gates"], ["--all-runnable"], ["--affected-plan"])
 _SHELL_META = frozenset("&|;><$`\n")
+_HEAVY_TOKENS = ("--selftest", "harness.py", "examples.py", "-m mypy")
 _GATE_DECL_RE = re.compile(r"^GATE\s*=\s*(?:gate\.)?meta\(", re.M)
 
 
@@ -365,28 +367,37 @@ def with_run_cache(fn):
 
 def inproc_memo(key, fn):
     """Memoize zero-arg `fn()` in `_INPROC_DATA` when active under `with_run_cache`."""
-    if _INPROC_DATA is None:
-        return fn()
-    if key not in _INPROC_DATA:
-        _INPROC_DATA[key] = fn()
-    return _INPROC_DATA[key]
+    with _MEMO_LOCK:
+        if _INPROC_DATA is None:
+            return fn()
+        if key not in _INPROC_DATA:
+            _INPROC_DATA[key] = fn()
+        return _INPROC_DATA[key]
 
 
 def _sealed_files(root, zdir_p=None):
-    seal_p = os.path.join(zdir_p or zdir(), "SEAL.json")
-    try:
-        with open(seal_p, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, ValueError):
-        return ()
-    files = data.get("files") if isinstance(data, dict) else None
-    if not isinstance(files, dict):
-        return ()
+    zd = zdir_p or zdir()
     rt = os.path.realpath(root or tool_repo())
-    return {os.path.realpath(os.path.join(rt, rel)) for rel in files}
+    seal_p = os.path.join(zd, "SEAL.json")
+
+    def _load():
+        try:
+            with open(seal_p, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return ()
+        files = data.get("files") if isinstance(data, dict) else None
+        if not isinstance(files, dict):
+            return ()
+        return frozenset(os.path.realpath(os.path.join(rt, rel)) for rel in files)
+
+    return inproc_memo(f"sealed_files|{rt}|{os.path.realpath(seal_p)}", _load)
 
 
-def _is_gate_file(path):
+def is_gate_file(path):
+    """True iff `.py` file declares `GATE = meta(...)`."""
+    if not os.path.isfile(path) or not path.endswith(".py"):
+        return False
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
             return bool(_GATE_DECL_RE.search(fh.read()))
@@ -402,7 +413,7 @@ def _is_ro_suite_call(rel, extra):
     if extra == ["--selftest"]:
         return base not in ("harness.py", "examples.py", "facts.py")
     if not extra:
-        return _is_gate_file(full)
+        return is_gate_file(full)
     if base == "facts.py":
         return extra[:1] in (["--check"], ["--count"])
     if base == "trust.py":
@@ -451,17 +462,17 @@ def _run_inproc_script(script_path, extra_args, bump_depth=True):
     import contextlib  # noqa: PLC0415
     import io  # noqa: PLC0415
     global _INPROC_DEPTH
-    prev_depth = _INPROC_DEPTH
-    if bump_depth:
-        _INPROC_DEPTH = prev_depth + 1
-    try:
-        with _INPROC_LOCK:
+    with _INPROC_LOCK:
+        prev_depth = _INPROC_DEPTH
+        if bump_depth:
+            _INPROC_DEPTH = prev_depth + 1
+        try:
             buf = io.StringIO()
-            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            with i18n.bind(i18n._DEFAULT[0]), contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
                 rc = _exec_inproc_target(script_path, extra_args)
             return rc, buf.getvalue()
-    finally:
-        _INPROC_DEPTH = prev_depth
+        finally:
+            _INPROC_DEPTH = prev_depth
 
 
 def _cache_key(cmd):
@@ -497,8 +508,11 @@ def run_cmd_cached(cmd, timeout=None, bump_depth=True):
         return hit
     try:
         target = _inproc_suite_argv(cmd) if timeout is None else None
+        eff_t = timeout
+        if target is None and timeout is None and any(tok in cmd for tok in _HEAVY_TOKENS):
+            eff_t = max(default_timeout(), 30.0)
         res = (_run_inproc_script(target[0], target[1], bump_depth=bump_depth)
-               if target else run_cmd(cmd, timeout=timeout))
+               if target else run_cmd(cmd, timeout=eff_t))
         with _CACHE_MUTEX:
             if _INPROC_CACHE is not None:
                 _INPROC_CACHE[key] = res
@@ -509,7 +523,7 @@ def run_cmd_cached(cmd, timeout=None, bump_depth=True):
         ev.set()
 
 
-def prewarm_cmds(cmds, max_workers=8):
+def prewarm_cmds(cmds, max_workers=4):
     """Concurrently prewarm independent external commands into `run_cmd_cached`."""
     if _INPROC_CACHE is None:
         return
@@ -525,8 +539,9 @@ def prewarm_cmds(cmds, max_workers=8):
     if len(pending) <= 1:
         return
     workers = min(max_workers, os.cpu_count() or 4, len(pending))
+    t_out = max(default_timeout(), 30.0)
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        list(pool.map(run_cmd_cached, pending))
+        list(pool.map(lambda c: run_cmd_cached(c, timeout=t_out), pending))
 
 
 def meta(name, desc, knobs=(), name_dependent=False, runs_at="commit", off_reason=None, scopes=()):
@@ -731,7 +746,14 @@ def _case_inproc_selftest_and_hmac():
     def _inner():
         a = run_cmd_cached("echo inproc_once")
         b = run_cmd_cached("echo inproc_once")
-        return a == (0, "inproc_once\n") and a == b
+        n = 0
+
+        def _bump():
+            nonlocal n
+            n += 1
+            return n
+
+        return a == (0, "inproc_once\n") and a == b and inproc_memo("k", _bump) == 1 and inproc_memo("k", _bump) == 1
 
     return with_run_cache(_inner)
 

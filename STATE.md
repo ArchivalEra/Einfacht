@@ -9,11 +9,11 @@
 
 | key | value | measured at | replay cmd |
 |---|---|---|---|
-| `core_seal` | `98c2bcf03fdb2bcb...` | 2026-12-03T10:49:45+0800 | `python3 zreflect/trust.py --verify-seal` |
-| `md_files` | **83** | 2026-12-03T10:49:45+0800 | `python3 zreflect/facts.py --count -files .md` |
-| `md_lines` | **1799** | 2026-12-03T10:49:45+0800 | `python3 zreflect/facts.py --count -md` |
-| `py_files` | **47** | 2026-12-03T10:49:45+0800 | `python3 zreflect/facts.py --count -files .py` |
-| `py_lines` | **17577** | 2026-12-03T10:49:45+0800 | `python3 zreflect/facts.py --count -lines .py` |
+| `core_seal` | `5fddffee86d5488a...` | 2026-12-03T11:13:53+0800 | `python3 zreflect/trust.py --verify-seal` |
+| `md_files` | **83** | 2026-12-03T11:13:53+0800 | `python3 zreflect/facts.py --count -files .md` |
+| `md_lines` | **1799** | 2026-12-03T11:13:53+0800 | `python3 zreflect/facts.py --count -md` |
+| `py_files` | **47** | 2026-12-03T11:13:53+0800 | `python3 zreflect/facts.py --count -files .py` |
+| `py_lines` | **17640** | 2026-12-03T11:13:53+0800 | `python3 zreflect/facts.py --count -lines .py` |
 
 5 facts.
 <!-- /AUTO:FACTS -->
