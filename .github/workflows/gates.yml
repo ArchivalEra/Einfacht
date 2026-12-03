@@ -55,11 +55,11 @@ jobs:
           # （`Could not find a part of the path 'D:\dev\null'`），
           # 实测 CI 的 Windows 腿就是这么红的。输出本来就不长，留着。
           gh --version
-          python zreflect/trust.py --verify-seal
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-            python zreflect/trust.py --verify-pr-base "origin/${{ github.base_ref }}"
+            python -c "import io,os,subprocess,sys,tarfile,tempfile; base='origin/${{ github.base_ref }}'; td=tempfile.mkdtemp(prefix='base-suite-'); raw=subprocess.check_output(['git','archive',base,'zreflect','ruff.toml']); tarfile.open(fileobj=io.BytesIO(raw)).extractall(td); env=dict(os.environ,GATE_REPO=os.getcwd()); sys.exit(subprocess.run([sys.executable,os.path.join(td,'zreflect','trust.py'),'--verify-pr-base',base],env=env).returncode)"
           fi
+          python zreflect/trust.py --verify-seal
           python zreflect/registry.py --gates
           python zreflect/registry.py --selftest-modules
           # 不给文档名 ⇒ 查全部有机器块的文档（STATE + PRINCIPLES）

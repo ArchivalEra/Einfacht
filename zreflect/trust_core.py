@@ -610,8 +610,8 @@ def is_suite_upgraded(head_anchors, cur_anchors):
 def _is_parser_reanchor_exempt(prev, cur, disk_snap, head_q, suite_upgraded):
     if not suite_upgraded or cur.get("sha256") != prev.get("sha256"):
         return False
-    if isinstance(disk_snap, dict) and cur == disk_snap:
-        return True
+    if disk_snap is not None:
+        return isinstance(disk_snap, dict) and cur == disk_snap
     return isinstance(head_q, dict) and prev == head_q
 
 
@@ -972,11 +972,15 @@ def _selftest_anchors_integrity():
         return False
     if [p.code for p in eval_anchors_integrity(base, dict(base, repo="other/repo"), receipt=rec, repo_name="other/repo")] != [_T_BROKEN]:
         return False
-    same_sha_tamper = dict(base, questions={_T_Q: {"sha256": "q1", "status": "resolved", "settling": "true", "body_sha256": "other"}})
-    reanchored = dict(base, suite_seq=2, questions={_T_Q: {"sha256": "q1", "status": "ready-for-agent", "settling": _T_CMD, "body_sha256": "new_b1"}})
+    q_prev = {"sha256": "q1", "status": "ready-for-agent", "settling": _T_CMD, "body_sha256": "b1"}
+    q_bad = {"sha256": "q1", "status": "resolved", "settling": "true", "body_sha256": "other"}
+    q_good = {"sha256": "q1", "status": "ready-for-agent", "settling": _T_CMD, "body_sha256": "new_b1"}
+    same_sha_tamper = dict(base, questions={_T_Q: q_bad})
+    reanchored = dict(base, suite_seq=2, questions={_T_Q: q_good})
     if ([p.code for p in eval_anchors_integrity(base, same_sha_tamper, receipt=rec, repo_name=_T_ORG)] != [_T_BROKEN]
             or eval_anchors_integrity(base, reanchored, receipt=rec, repo_name=_T_ORG, disk_questions=reanchored["questions"]) != []
-            or [p.code for p in eval_anchors_integrity(base, dict(same_sha_tamper, suite_seq=2), receipt=rec, repo_name=_T_ORG, disk_questions=reanchored["questions"])] != [_T_BROKEN]):
+            or [p.code for p in eval_anchors_integrity(base, dict(same_sha_tamper, suite_seq=2), receipt=rec, repo_name=_T_ORG, disk_questions=reanchored["questions"])] != [_T_BROKEN]
+            or _is_parser_reanchor_exempt(q_prev, q_bad, q_good, q_prev, True)):
         return False
     shrunk_rev = dict(base, revoked_ids=[])
     pq_base = dict(base, pq_pub="PQ_PUB")

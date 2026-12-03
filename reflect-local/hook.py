@@ -128,12 +128,26 @@ def _stage_rendered_docs(repo, doc):
     return False
 
 
+def _partial_staged_paths(repo):
+    rc1, s_out = _git(repo, "diff", "--cached", "--name-only", "-z")
+    rc2, u_out = _git(repo, "diff", "--name-only", "-z")
+    if rc1 != 0 or rc2 != 0:
+        return ["<git-diff-failed>"]
+    staged = {p for p in (s_out or "").split("\0") if p}
+    unstaged = {p for p in (u_out or "").split("\0") if p}
+    return sorted(staged & unstaged)
+
+
 def _prepare(repo, doc):
     """Render and stage machine-block docs before running commit gates."""
     facts = os.path.join(repo, "zreflect", "facts.py")
     unstaged, facts_rel = _has_unstaged_facts(repo)
     if unstaged:
         print(str(M("hookgate.unstaged_facts", path=facts_rel)), file=sys.stderr)
+        return True
+    partial = _partial_staged_paths(repo)
+    if partial:
+        print("unstaged index/worktree mismatch on staged file(s): " + ", ".join(partial), file=sys.stderr)
         return True
     if os.path.isfile(os.path.join(repo, doc)):
         rc, out = _sh([sys.executable, facts, "--render-doc"], cwd=repo)
@@ -356,6 +370,21 @@ def _t_unstaged(d):
     return (not clean) and dirty
 
 
+def _t_partial_staged(d):
+    _git(d, "config", "user.email", "a@b")
+    _git(d, "config", "user.name", "a")
+    fp = os.path.join(d, "q.txt")
+    open(fp, "w", encoding="utf-8").write("v1\n")
+    _git(d, "add", "q.txt")
+    _git(d, "commit", "-q", "-m", "init")
+    open(fp, "w", encoding="utf-8").write("v2\n")
+    _git(d, "add", "q.txt")
+    if _partial_staged_paths(d):
+        return False
+    open(fp, "w", encoding="utf-8").write("v1\n")
+    return _partial_staged_paths(d) == ["q.txt"]
+
+
 def _t_instructions(d):
     before = set(os.listdir(_hooks_dir(d)))
     rc = _run_cli(["--instructions"], quiet=True)
@@ -433,6 +462,7 @@ def _cases():
     return [
         ("hookgate.no_args_prints_usage", lambda: _run_cli([], quiet=True) == 0),
         ("★ hookgate.unstaged_facts_rejected", lambda: with_repo(_t_unstaged)),
+        ("★ hookgate.partial_staged_rejected", lambda: with_repo(_t_partial_staged)),
         ("★ hookgate.unknown_phase_is_2", lambda: _run_cli(["bogus", "/tmp"], quiet=True) == 2),
         ("★ hookgate.push_phase_removed_is_2", lambda: _run_cli(["push", "/tmp"], quiet=True) == 2),
         ("★ hookgate.missing_repo_is_2",

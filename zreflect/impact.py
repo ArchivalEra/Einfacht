@@ -26,7 +26,10 @@ _GLOBAL_FALLBACK_PREFIXES = (
 
 
 def _norm(path):
-    return str(path or "").replace("\\", "/").lstrip("./")
+    p = str(path or "").replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    return p.lstrip("/")
 
 
 def _split_list(val):
@@ -119,16 +122,33 @@ def affected_plan(changed_paths, phase_gates, knob_values=None):
             "selected": selected, "total": total, "changed_count": len(normed)}
 
 
+def _parse_porcelain_z(stdout):
+    tokens, paths, idx = stdout.split("\0"), [], 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        idx += 1
+        if len(tok) < 4:
+            continue
+        status, dest = tok[:2], tok[3:]
+        if dest:
+            paths.append(_norm(dest))
+        if ("R" in status or "C" in status) and idx < len(tokens):
+            if tokens[idx]:
+                paths.append(_norm(tokens[idx]))
+            idx += 1
+    return paths
+
+
 def _parse_porcelain(stdout):
-    paths = []
+    if "\0" in stdout:
+        return _parse_porcelain_z(stdout)
+    paths: list[str] = []
     for ln in stdout.splitlines():
         if len(ln) < 4:
             continue
         entry = ln[3:].strip()
-        if " -> " in entry:
-            entry = entry.split(" -> ", 1)[1].strip()
-        if entry:
-            paths.append(_norm(entry))
+        parts = entry.split(" -> ", 1) if " -> " in entry else (entry,)
+        paths.extend(_norm(p.strip()) for p in parts if p.strip())
     return paths
 
 
@@ -139,7 +159,7 @@ def git_changed_files(repo_root=None):
     """
     root = repo_root if repo_root is not None else gate.GATE_REPO
     try:
-        r = subprocess.run(["git", "-C", root, "status", "--porcelain", "-uall"],
+        r = subprocess.run(["git", "-C", root, "status", "--porcelain", "-uall", "-z"],
                            capture_output=True, text=True, timeout=15,
                            encoding="utf-8", errors="replace")
         if r.returncode != 0:
@@ -148,11 +168,11 @@ def git_changed_files(repo_root=None):
         if paths:
             return paths
         for ref in ("@{upstream}", "origin/main", "origin/master"):
-            up = subprocess.run(["git", "-C", root, "diff", "--name-only", f"{ref}..HEAD"],
+            up = subprocess.run(["git", "-C", root, "diff", "--name-only", "--no-renames", "-z", f"{ref}..HEAD"],
                                 capture_output=True, text=True, timeout=15,
                                 encoding="utf-8", errors="replace")
             if up.returncode == 0:
-                return [_norm(ln) for ln in up.stdout.splitlines() if ln.strip()]
+                return [_norm(ln) for ln in up.stdout.split("\0") if ln]
         return None
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -189,6 +209,10 @@ def _cases():
         ("impact.clean_empty_list",
          lambda: not affected_plan([], fake_gates)["full_fallback"]
                  and affected_plan([], fake_gates)["selected"] == []),
+        ("★ impact.dot_prefix_and_z_rename_nonascii",
+         lambda: affected_plan([".github/workflows/gates.yml"], fake_gates)["full_fallback"]
+                 and _parse_porcelain(f"R  dst.md\0questions/01-{chr(0x4F60) + chr(0x597D)}.md\0")
+                 == ["dst.md", f"questions/01-{chr(0x4F60) + chr(0x597D)}.md"]),
     ]
 
 

@@ -267,10 +267,13 @@ def run(argv):
     if not files:
         return fatal(M("questions.guard_empty", count=0))
     import trust  # noqa: PLC0415
-    targets = _resolved_targets_to_verify(qdir, files, "--all-resolved" in argv, depth=depth)
-    probs = problems(files, verify_resolved=targets)
+    probs = trust.check_questions_against_anchor(files, qdir=qdir)
     if not probs:
-        probs += trust.check_questions_against_anchor(files, qdir=qdir)
+        probs = problems(files, verify_resolved=set())
+    if not probs:
+        targets = _resolved_targets_to_verify(qdir, files, "--all-resolved" in argv, depth=depth)
+        if targets:
+            probs = problems(files, verify_resolved=targets)
     n_open = sum(1 for t in files.values() if not doc.is_resolved(t))
     return finish(M("questions.title"), probs,
                   M("questions.ok", count=len(files), open=n_open))
@@ -371,7 +374,29 @@ def _cases():
         ("questions.parallel_and_and_chain_split",
          lambda: is_parallel(_q() + "**Parallel:** true\n")
          and _split_and_chain("python3 a.py && python3 b.py") == ["python3 a.py", "python3 b.py"]),
+        ("★ questions.anchor_checked_before_resolved_exec", _anchor_before_exec_case),
     ]
+
+
+def _anchor_before_exec_case():
+    import shutil  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+    rt = tempfile.mkdtemp()
+    old_repo = gate.GATE_REPO
+    try:
+        os.makedirs(os.path.join(rt, "questions"))
+        os.makedirs(os.path.join(rt, "zreflect"))
+        marker = os.path.join(rt, "ran.txt")
+        cmd = f'python3 -c "open({marker!r},\'w\').write(\'x\')"'
+        with open(os.path.join(rt, "questions", "01.md"), "w", encoding="utf-8") as fh:
+            fh.write(_q(status="resolved", settling=f"{cmd} -- rc=0 => ok; rc=1 => bad"))
+        with open(os.path.join(rt, "ANCHORS.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"schema":2,"repo":"o/r","approver_pub":"PUB","lock_core":true,"revoked_ids":[],"suite_seq":1,"knobs_sha256":"NONE","questions_dir":"questions","local_scripts":{},"off_gates":[],"principles":{},"questions":{}}\n')
+        gate.GATE_REPO = rt
+        return run(["questions"]) == 1 and not os.path.exists(marker)
+    finally:
+        gate.GATE_REPO = old_repo
+        shutil.rmtree(rt, True)
 
 
 GATE = meta("Question ledger gate", "an unresolved question must carry a runnable settler",

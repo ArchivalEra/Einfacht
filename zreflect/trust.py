@@ -2,6 +2,7 @@
 """Layer-3 trust adapters: 4 Ports (FS, Git, Crypto, HTTP Approver), SEAL.json, ANCHORS.json, --migrate, --upgrade."""
 from __future__ import annotations
 
+import ast
 import base64
 import importlib.util
 import json
@@ -868,12 +869,55 @@ def current_tree_sha(root=None, zdir=None, verified=False):
     return data.get("tree_sha256") or trust_core.compute_tree_sha(data.get("files") or {})
 
 
+def _pyc_problem(zdir, dirpath, fname, rel):
+    if os.path.basename(dirpath) != "__pycache__":
+        return M("seal.unlisted_file", file=rel)
+    full = os.path.join(dirpath, fname)
+    try:
+        with open(full, "rb") as fh:
+            hdr = fh.read(8)
+    except OSError:
+        return M("seal.file_tampered", file=rel)
+    if len(hdr) >= 8 and (int.from_bytes(hdr[4:8], "little") & 3) == 1:
+        return M("seal.file_tampered", file=rel)
+    _ = zdir
+    return None
+
+
+def _entry_unsafe_prob(root, zdir, dirpath, fname):
+    full = os.path.join(dirpath, fname)
+    rel = os.path.relpath(full, root).replace(os.sep, "/")
+    if os.path.islink(full):
+        return M("seal.unlisted_file", file=rel)
+    if fname.endswith((".pyc", ".pyo")):
+        return _pyc_problem(zdir, dirpath, fname, rel)
+    return None
+
+
+def _suite_unsafe_files(root, zdir):
+    if os.path.islink(zdir):
+        return [M("seal.unlisted_file", file="zreflect")]
+    probs = [M("seal.unlisted_file", file=_RUFF_TOML)] if os.path.islink(os.path.join(root, _RUFF_TOML)) else []
+    for dirpath, dirnames, filenames in os.walk(zdir):
+        link_dirs = [os.path.join(dirpath, d) for d in sorted(dirnames) if os.path.islink(os.path.join(dirpath, d))]
+        probs.extend(M("seal.unlisted_file", file=os.path.relpath(dp, root).replace(os.sep, "/")) for dp in link_dirs)
+        dirnames[:] = sorted(d for d in dirnames if not os.path.islink(os.path.join(dirpath, d)) and d not in (".mypy_cache", ".ruff_cache"))
+        for fname in sorted(filenames):
+            err = _entry_unsafe_prob(root, zdir, dirpath, fname)
+            if err is not None:
+                probs.append(err)
+    return probs
+
+
 def _load_verified_seal(base, zd=None):
     zdir = zd or os.path.join(base, "zreflect")
     sp = seal_path(zdir)
     data, err = load_seal(sp)
     if err or not data:
         return zdir, None, [err or M("seal.broken", path=sp)]
+    unsafe = _suite_unsafe_files(base, zdir)
+    if unsafe:
+        return zdir, data, unsafe
     actual = {rel: _sha256_norm_file(os.path.join(base, rel)) for rel in _collect_suite_relpaths(base, zdir)}
     disk_probs = trust_core.eval_seal_files(data.get("files"), actual, data.get("tree_sha256"))
     return zdir, data, disk_probs
@@ -1152,6 +1196,15 @@ def _check_integrity(anchors, root, rec, *, baseline=None, verify_attest_fn=None
     head, err = (baseline, None) if baseline is not None else _baseline_anchors(root)
     if err:
         return [M("approval.anchors_broken")]
+    rname = anchors.get("repo") or repo_id(root)
+    if head is not None:
+        rot_probs = trust_core.eval_key_rotation(
+            head, anchors, receipt=rec, repo_name=rname,
+            pub=head.get("approver_pub"), pq_pub=head.get("pq_pub"),
+            revoked=head.get("revoked_ids") or [], verify_sig_fn=verify_signature,
+        )
+        if rot_probs:
+            return rot_probs
     s_md = _verified_suite_principles_md(root, anchors, verify_attest_fn=verify_attest_fn)
     disk_q = None
     if trust_core.is_suite_upgraded(head, anchors):
@@ -1159,7 +1212,7 @@ def _check_integrity(anchors, root, rec, *, baseline=None, verify_attest_fn=None
         disk_q = _disk_question_snapshots(root, keys) if keys else {}
     return trust_core.eval_anchors_integrity(
         head, anchors, receipt=rec,
-        repo_name=anchors.get("repo") or repo_id(root), verify_sig_fn=verify_signature,
+        repo_name=rname, verify_sig_fn=verify_signature,
         suite_principles_md_sha=s_md, disk_questions=disk_q)
 
 
@@ -1521,20 +1574,21 @@ def _post_upgrade_refresh(dst, migrated=None):
 
 
 def _src_registry_knobs(src_z):
-    """Return the set of REFLECT_* knob names declared in src/zreflect/knobs.py."""
+    """Statically parse REFLECT_* knob names declared in `src/zreflect/knobs.py` without executing untrusted code."""
     knobs_py = os.path.join(src_z, "knobs.py")
-    if not os.path.isfile(knobs_py):
-        return None
-    cp = subprocess.run(
-        [sys.executable, "-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import knobs; print(json.dumps(sorted(knobs.REGISTRY)))", src_z],
-        capture_output=True, text=True, check=False,
-    )
-    if cp.returncode != 0:
+    if not os.path.isfile(knobs_py) or os.path.islink(knobs_py):
         return None
     try:
-        return set(json.loads(cp.stdout))
-    except (ValueError, TypeError):
+        with open(knobs_py, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=knobs_py)
+    except (OSError, SyntaxError, UnicodeDecodeError):
         return None
+    for node in tree.body:
+        if (isinstance(node, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "REGISTRY" for t in node.targets)
+                and isinstance(node.value, ast.Dict)):
+            return {k.value for k in node.value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    return None
 
 
 def _dir_gates(zdir):
@@ -1676,7 +1730,7 @@ def _atomic_swap_upgrade(src, dst, migrated, bundle_out, _mid_hook):
     old_anc_bytes = open(anc_p, "rb").read() if os.path.isfile(anc_p) else None
     try:
         shutil.copytree(
-            os.path.join(src, "zreflect"), staged_z,
+            os.path.join(src, "zreflect"), staged_z, symlinks=True,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ATTEST_BUNDLE_NAME),
         )
         if bundle_out is not None:
@@ -1688,8 +1742,9 @@ def _atomic_swap_upgrade(src, dst, migrated, bundle_out, _mid_hook):
         if _mid_hook is not None:
             _mid_hook()
         shutil.move(staged_z, dst_z)
-        if os.path.isfile(os.path.join(src, _RUFF_TOML)):
-            shutil.copy2(os.path.join(src, _RUFF_TOML), dst_ruff)
+        src_ruff = os.path.join(src, _RUFF_TOML)
+        if os.path.isfile(src_ruff) and not os.path.islink(src_ruff):
+            shutil.copy2(src_ruff, dst_ruff)
         if migrated is not None:
             write_anchors(dst, migrated)
     except BaseException:
@@ -1709,6 +1764,9 @@ def _run_upgrade(src, dst, *, _mid_hook=None, verify_attest_fn=None, target_work
     )
     if err or not seal_d:
         return fatal(err)
+    unsafe = _suite_unsafe_files(src, os.path.join(src, "zreflect"))
+    if unsafe:
+        return fatal(unsafe[0])
     _atomic_swap_upgrade(src, dst, migrated, bundle_out, _mid_hook)
     rc = _post_upgrade_refresh(dst, migrated)
     if rc != 0:
@@ -2037,7 +2095,8 @@ def _offline_oidc_stub(_seal_d, _contract, bundle_data):
     return True, out
 
 
-_MOCK_GH_PY = r'''import base64, hashlib, json, os, sys
+_MOCK_GH_PY = r'''import ast
+import base64, hashlib, json, os, sys
 args = sys.argv[1:]
 def arg(flag):
     return args[args.index(flag) + 1] if flag in args and args.index(flag) + 1 < len(args) else ""
@@ -3521,6 +3580,39 @@ def _selftest_v1_sig19_bridge():
             )
 
 
+def _selftest_suite_security_hardening():
+    with tempfile.TemporaryDirectory() as rt:
+        evil_src = os.path.join(rt, "evil_src")
+        ez = os.path.join(evil_src, "zreflect")
+        os.makedirs(ez)
+        pwn_marker = os.path.join(rt, "pwned")
+        with open(os.path.join(ez, "knobs.py"), "w", encoding="utf-8") as fh:
+            fh.write(f"open({pwn_marker!r}, 'w').write('x')\nREGISTRY = {{'REFLECT_DOC': ('file', 'STATE.md', 'd')}}\n")
+        if _src_registry_knobs(ez) != {"REFLECT_DOC"} or os.path.exists(pwn_marker):
+            return False
+        s_repo = os.path.join(rt, "seal_repo")
+        sz = os.path.join(s_repo, "zreflect")
+        os.makedirs(os.path.join(sz, "__pycache__"))
+        with open(os.path.join(sz, "doc.py"), "w", encoding="utf-8") as fh:
+            fh.write("RULES = ()\n")
+        reseal(["zreflect/doc.py"], force_all=True, root=s_repo, zdir=sz)
+        unchecked_pyc = os.path.join(sz, "__pycache__", "doc.cpython-313.pyc")
+        with open(unchecked_pyc, "wb") as fh:
+            fh.write(b"\x00\x00\x00\x00\x01\x00\x00\x00" + b"\x00" * 8)
+        if not _suite_unsafe_files(s_repo, sz):
+            return False
+        os.unlink(unchecked_pyc)
+        ext = os.path.join(rt, "outside_pkg")
+        os.makedirs(ext)
+        if hasattr(os, "symlink"):
+            try:
+                os.symlink(ext, os.path.join(sz, "json"))
+                return bool(_suite_unsafe_files(s_repo, sz))
+            except OSError:
+                return True
+        return True
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
@@ -3547,6 +3639,7 @@ def _cases():
         ("★ trust.windows_system_pub_paths", _selftest_windows_system_pub_paths),
         ("★ trust.submit_reconcile_and_fallback", _selftest_submit_reconcile),
         ("★ trust.v1_sig19_upgrade_bridge", _selftest_v1_sig19_bridge),
+        ("★ trust.suite_security_hardening", _selftest_suite_security_hardening),
         ("trust.question_shared_evaluation", _selftest_question_evaluation_shared),
     ]
 
