@@ -23,9 +23,9 @@ Einfacht 把仓库事实拆成**状态**（`STATE.md`）、**原则**（`PRINCIP
 
 ## 唯一操作手册与接入
 
-人类读者与 Coding Agent 共用唯一事实源——[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)（README 不再抄录第二套 CLI 文档）。直接看它就能掌握 Agent 的全部动作边界：消费仓初始化（`facts.py --init`）、`knobs.json`、OIDC 升级（`--upgrade` 经 `gh attestation verify` 校验 `upstream_workflow`，降级/换源走 `suite.switch`）以及 `--submit` / `--sync` 带外审批闭环。
+人类读者与 Coding Agent 共用唯一事实源——[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)（README 不再抄录第二套 CLI 文档）。直接看它就能掌握 Agent 的全部动作边界：消费仓初始化（`facts.py --init`）、`knobs.json`、OIDC 升级（`main` 滚动主干发版：每次经 `gh attestation verify` 校验 `upstream_workflow` 的提交都可直接验证并升级，无需手动发 GitHub Releases；降级/换源走 `suite.switch`）以及 `--submit` / `--sync` 带外审批闭环。
 
-配套带外审批后端见 [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver)（计划迁入 `ArchivalEra/Einfacht-Approver`）：POSIX 以 `root` 运行，Windows 以 `SYSTEM` / 管理员运行并将 `%ProgramData%\einfacht-approver\{config,state}` 用 `icacls` 锁定为 **NTFS** 私有 ACL（`--harden-win-acl`）；运行期仅依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
+配套带外审批后端见 [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver)：POSIX 以 `root` 运行，Windows 以 `SYSTEM` / 管理员运行并将 `%ProgramData%\einfacht-approver\{config,state}` 用 `icacls` 锁定为 **NTFS** 私有 ACL（`--harden-win-acl`）；运行期仅依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
 
 ## 演进历程（2026-09-26 → 2026-12-03）
 

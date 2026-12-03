@@ -23,9 +23,9 @@ Einfacht splits repository claims into **state** (`STATE.md`), **principles** (`
 
 ## Single-source manual & setup
 
-Human readers and coding agents share one single-origin manual — [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) (no duplicate CLI prose maintained here). Read it directly to see every rule an agent must follow: consumer bootstrap (`facts.py --init`), `knobs.json`, OIDC suite upgrades (`--upgrade` via `gh attestation verify` against `upstream_workflow`, plus owner-signed `suite.switch` for downgrades or cross-distro switches), and the `--submit` / `--sync` out-of-band approval loop.
+Human readers and coding agents share one single-origin manual — [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) (no duplicate CLI prose maintained here). Read it directly to see every rule an agent must follow: consumer bootstrap (`facts.py --init`), `knobs.json`, OIDC suite upgrades (`--upgrade` via `gh attestation verify` against `upstream_workflow` — rolling trunk on `main`, where every OIDC-attested commit is directly verifiable and upgradable with no manual GitHub Releases; owner-signed `suite.switch` for downgrades or cross-distro switches), and the `--submit` / `--sync` out-of-band approval loop.
 
-For out-of-band signing, run [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) (planned transfer to `ArchivalEra/Einfacht-Approver`) as `root` on POSIX or as `SYSTEM` / Administrator on Windows with `%ProgramData%\einfacht-approver\{config,state}` isolated via `icacls` **NTFS** ACLs (`--harden-win-acl`); runtime third-party dependency is unmodified, unbundled `cryptography` (optional static checks: `ruff`, `mypy`).
+For out-of-band signing, run [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) as `root` on POSIX or as `SYSTEM` / Administrator on Windows with `%ProgramData%\einfacht-approver\{config,state}` isolated via `icacls` **NTFS** ACLs (`--harden-win-acl`); runtime third-party dependency is unmodified, unbundled `cryptography` (optional static checks: `ruff`, `mypy`).
 
 ## Evolution (2026-09-26 to 2026-12-03)
 

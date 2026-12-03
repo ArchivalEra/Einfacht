@@ -23,9 +23,9 @@ Einfacht trennt Repository-Aussagen in **Zustand** (`STATE.md`), **Prinzipien** 
 
 ## Zentrale Betriebsanleitung & Einrichtung
 
-Mensch und Coding-Agent teilen sich genau eine Quelle — [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) (keine doppelte CLI-Prosa im README). Dort steht exakt, was ein Agent tun darf: Initialisierung (`facts.py --init`), `knobs.json`, OIDC-Upgrades (`--upgrade` per `gh attestation verify` gegen `upstream_workflow` sowie signiertes `suite.switch` für Downgrades/Quellwechsel) und die Out-of-Band-Freigabe (`--submit` / `--sync`).
+Mensch und Coding-Agent teilen sich genau eine Quelle — [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) (keine doppelte CLI-Prosa im README). Dort steht exakt, was ein Agent tun darf: Initialisierung (`facts.py --init`), `knobs.json`, OIDC-Upgrades (`--upgrade` per `gh attestation verify` gegen `upstream_workflow` — Rolling Trunk auf `main`, bei dem jeder OIDC-testierte Commit direkt prüf- und upgradebar ist, ganz ohne manuelle GitHub Releases; Downgrades/Quellwechsel per signiertem `suite.switch`) und die Out-of-Band-Freigabe (`--submit` / `--sync`).
 
-Für Out-of-Band-Signaturen läuft [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) (geplanter Umzug nach `ArchivalEra/Einfacht-Approver`) unter POSIX als `root` bzw. unter Windows als `SYSTEM`/Administrator mit `%ProgramData%\einfacht-approver\{config,state}`, abgesichert über `icacls` **NTFS**-ACLs (`--harden-win-acl`); einzige Laufzeitabhängigkeit ist unverändertes, nicht mitgeliefertes `cryptography` (optional: `ruff`, `mypy`).
+Für Out-of-Band-Signaturen läuft [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) unter POSIX als `root` bzw. unter Windows als `SYSTEM`/Administrator mit `%ProgramData%\einfacht-approver\{config,state}`, abgesichert über `icacls` **NTFS**-ACLs (`--harden-win-acl`); einzige Laufzeitabhängigkeit ist unverändertes, nicht mitgeliefertes `cryptography` (optional: `ruff`, `mypy`).
 
 ## Entwicklungspfad (2026-09-26 bis 2026-12-03)
 
