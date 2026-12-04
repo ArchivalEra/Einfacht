@@ -15,13 +15,13 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
 
 ## 1. Suite vs. Consumer Boundary
 
-- **Sealed core (`zreflect/` + `ruff.toml`)**: Verified by `zreflect/SEAL.json`. Consumers **never** edit files inside `zreflect/`, never place custom scripts in `zreflect/`, and never run `registry.py --reseal` (upstream maintainer-only; `.github/workflows/attest-suite.yml` issues GitHub Actions OIDC build-provenance attestations for `zreflect/SEAL.json` on `main` pushes and `v*` tags, and repo-local gate `reflect-local/check_skill_sync.py` enforces staging `skills/einfacht/SKILL.md` whenever `zreflect/SUITE.sig.jsonl` is updated).
+- **Sealed core (`zreflect/` + `ruff.toml`)**: Verified by `zreflect/SEAL.json`. Consumers **never** edit files inside `zreflect/`, never place custom scripts in `zreflect/`, and never run `trust.py --reseal` (upstream maintainer-only; `.github/workflows/attest-suite.yml` issues GitHub Actions OIDC build-provenance attestations for `zreflect/SEAL.json` on `main` pushes and `v*` tags, and repo-local gate `reflect-local/check_skill_sync.py` enforces staging `skills/einfacht/SKILL.md` whenever `zreflect/SUITE.sig.jsonl` is updated).
 - **No middle layers (`no_middle_layers`, `check_layers.py`)**: Suite callers in `zreflect/*.py` invoke target functions directly; verbatim pass-through wrappers and single-use private forwarding wrappers are rejected.
 - **Consumer extensions (`reflect-local/` or `REFLECT_LOCAL_DIR`)**: Put `measure_*.py` (`from facts import fact; def measure(): ...`), custom `check_*.py` (`GATE = meta(..., scopes=...)`), `principles.json`, and `hook.py` here. Custom gates do **not** need upstreaming and are guarded only by the consumer repo's `ANCHORS.json` (`local_scripts` -> `seal.core`), never `SUITE.sig.jsonl`.
 - **Impact selection (`impact.py`)**: `zreflect/`, `reflect-local/`, `.github/`, `ANCHORS.json`, `knobs.json`, `SEAL.json`, and `git` errors fail-closed to all gates; normal project files only run gates matching their declared `knobs` or `scopes` (e.g. `"*"`, `"*.py"`).
 - **Root carriers & config**: `knobs.json` · `ANCHORS.json` · `FACTS.json` · `STATE.md` · `PRINCIPLES.md` · `HISTORY.md` (or folder under `REFLECT_HISTORY_MODE=fold`) · `AGENTS.md` · `questions/*.md` · `secrets.json`.
 
-## 2. Install & Upgrade Suite (GitHub OIDC `SUITE.sig.jsonl`, Zero Manual Requests)
+## 2. Install & Upgrade Suite (`--upgrade` OIDC Verification + `suite.switch`)
 
 - **Bootstrap a new consumer repo** (`facts.py --init` creates `ANCHORS.json` and a clean `reflect-local/hook.py` without copying upstream repo-local scripts):
   ```bash
@@ -36,7 +36,7 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
   # Bridging from a v1 (`sig19`/`sig20`) repo where old `trust.py` lacks OIDC: run the target suite's `trust.py` directly from the consumer repo (or pass `--repo <dst>`):
   python3 <path-to-Einfacht>/zreflect/trust.py --upgrade <path-to-Einfacht>
   ```
-  Same-upstream forward upgrades (`new_seq >= old_seq`) verify `<suite>/zreflect/SEAL.json` automatically via `gh attestation verify` (preferring offline `<suite>/zreflect/SUITE.sig.jsonl` when present, or live GitHub lookup when omitted) pinned to `ANCHORS.json`'s static contract: `upstream_repo` (default `ArchivalEra/Einfacht`), `upstream_workflow` (default `<repo>/.github/workflows/attest-suite.yml`), and `upstream_ref` (default `refs/heads/main`, configurable via `EINFACHT_UPSTREAM_WORKFLOW` / `EINFACHT_UPSTREAM_REF`), requiring `github-hosted` runner provenance. Arbitrarily switching versions, branches, or distros (downgrades `new_seq < old_seq`, or changing `upstream_repo` / `upstream_workflow` / `upstream_ref`) requires an owner-signed non-delegable `suite.switch` receipt alongside valid target GitHub OIDC attestation. `--upgrade` atomically swaps `zreflect/` + `ruff.toml`, emits non-blocking retired gate/knob hints (`format_compat_hints`), preserves `reflect-local/`, cleans stale `pre-push` wrappers and `doc_py_sha256`, refreshes `FACTS.json` / `STATE.md` / `PRINCIPLES.md` / `hook.py --chain`, writes target `SUITE.sig.jsonl` when present, and updates `ANCHORS.json` with zero upgrade history table.
+  Same-upstream forward upgrades (`new_seq >= old_seq`) verify `<suite>/zreflect/SEAL.json` during `--upgrade` via `gh attestation verify` (preferring offline `<suite>/zreflect/SUITE.sig.jsonl` when present on source, or live GitHub lookup when omitted) pinned to `ANCHORS.json`'s static contract: `upstream_repo` (default `ArchivalEra/Einfacht`), `upstream_workflow` (default `<repo>/.github/workflows/attest-suite.yml`), and `upstream_ref` (default `refs/heads/main`, configurable via `EINFACHT_UPSTREAM_WORKFLOW` / `EINFACHT_UPSTREAM_REF`), requiring `github-hosted` runner provenance. OIDC verification runs only at `--upgrade` time (`SUITE.sig.jsonl` is never written to or trusted at runtime in the target repo); landing upgraded `zreflect/` / `PRINCIPLES.md` changes into a `lock_core` repo goes through `--submit` / `--sync` (`seal.core` and, when rules changed, `principles.edit`). Arbitrarily switching versions, branches, or distros (downgrades `new_seq < old_seq`, or changing `upstream_repo` / `upstream_workflow` / `upstream_ref`) requires an owner-signed non-delegable `suite.switch` receipt alongside valid target GitHub OIDC attestation. `--upgrade` atomically swaps `zreflect/` + `ruff.toml`, emits non-blocking retired gate/knob hints (`format_compat_hints`), preserves `reflect-local/`, cleans stale `pre-push` wrappers and `doc_py_sha256`, refreshes `FACTS.json` / `STATE.md` / `PRINCIPLES.md` / `hook.py --chain`, and updates `ANCHORS.json` with zero upgrade history table.
 
 ## 3. Filing & Landing Approval Requests (`--submit` / `--sync`)
 
@@ -58,9 +58,9 @@ python3 zreflect/registry.py --run commit
   - `knobs.json`, or added `REFLECT_OFF_GATES` basenames (`check_*.py`, `doctor.py`) -> `gate.off`
   - `REFLECT_NO_PRINCIPLES` -> `principles.disable`
   - `reflect-local/*.py` & `reflect-local/principles.json` -> `seal.core`
-  - `PRINCIPLES.md` -> `principles.edit` *(exempt on OIDC-verified `--upgrade`; `zreflect/doc.py` covered solely by `SEAL.json`)*
+  - `PRINCIPLES.md` -> `principles.edit` *(`zreflect/doc.py` covered solely by `SEAL.json`)*
   - `questions/*.md` -> `question.create` / `question.modify` / `question.delete` *(exempt: settling -> `resolved`, or toggling `ready-for-human` <-> `ready-for-agent` with identical body & `Settling:`)*
-  - `zreflect/SEAL.json` -> `suite.switch` *(non-delegable, on downgrades / cross-origin / cross-branch switches)* or `seal.core` *(unattested local core edit)*
+  - `zreflect/SEAL.json` -> `suite.switch` *(non-delegable, on downgrades / cross-origin / cross-branch switches)* or `seal.core` *(local core edit or post-`--upgrade` landing)*
 - **Env & paths**: `EINFACHT_APPROVER_URL` (default `http://127.0.0.1:18443`), `EINFACHT_APPROVAL_RECEIPT` (default `<git-common-dir>/einfacht-receipt.json`, shared across worktrees), `EINFACHT_APPROVER_PUB` / `/etc/einfacht-approver/signing_pub.pem` (POSIX) or `%ProgramData%\einfacht-approver\signing_pub.pem` (Windows, via `trust.default_system_pub_dir()`). `ANCHORS.json["repo"]` (`<owner>/<repo>` from `origin`, else dirname) must match the bound approver keychain.
 
 ## 4. Facts, Knobs & Ledgers
