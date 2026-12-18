@@ -1,7 +1,7 @@
 ---
 name: einfacht
 description: >
-  Trust v2 contract, out-of-band approvals (`trust.py --submit/--sync`),
+  Trust v2 contract, out-of-band approvals (`trust.py --submit/--sync/--auto`),
   painless suite upgrades (`--upgrade` via GitHub Actions OIDC `gh attestation verify`
   & `SUITE.sig.jsonl`), extensions, knobs, and
   ledgers for Einfacht repos. Use whenever working with `zreflect/`, `ANCHORS.json`,
@@ -38,16 +38,21 @@ Deterministic gate & fact-ledger suite (`rc=0` pass or `OFF:`, `rc=1` criterion 
   ```
   Same-upstream forward upgrades (`new_seq >= old_seq`) verify `<suite>/zreflect/SEAL.json` during `--upgrade` via `gh attestation verify` (preferring offline `<suite>/zreflect/SUITE.sig.jsonl` when present on source, or live GitHub lookup when omitted) pinned to `ANCHORS.json`'s static contract: `upstream_repo` (default `ArchivalEra/Einfacht`), `upstream_workflow` (default `<repo>/.github/workflows/attest-suite.yml`), and `upstream_ref` (default `refs/heads/main`, configurable via `EINFACHT_UPSTREAM_WORKFLOW` / `EINFACHT_UPSTREAM_REF`), requiring `github-hosted` runner provenance. OIDC verification runs only at `--upgrade` time (`SUITE.sig.jsonl` is never written to or trusted at runtime in the target repo); landing upgraded `zreflect/` / `PRINCIPLES.md` changes into a `lock_core` repo goes through `--submit` / `--sync` (`seal.core` and, when rules changed, `principles.edit`). Arbitrarily switching versions, branches, or distros (downgrades `new_seq < old_seq`, or changing `upstream_repo` / `upstream_workflow` / `upstream_ref`) requires an owner-signed non-delegable `suite.switch` receipt alongside valid target GitHub OIDC attestation. `--upgrade` atomically swaps `zreflect/` + `ruff.toml`, emits non-blocking retired gate/knob hints (`format_compat_hints`), preserves `reflect-local/`, cleans stale `pre-push` wrappers and `doc_py_sha256`, refreshes `FACTS.json` / `STATE.md` / `PRINCIPLES.md` / `hook.py --chain`, and updates `ANCHORS.json` with zero upgrade history table.
 
-## 3. Filing & Landing Approval Requests (`--submit` / `--sync`)
+## 3. Filing & Landing Approval Requests (`--submit` / `--sync` / `--auto`)
 
-Gates and git hooks verify **purely read-only** (`auto_sync=False`) and never contact the approver. Re-running gates on `approval.*` or `seal.*` errors never files a request. Use the explicit 3-step loop:
+Gates and git hooks verify **purely read-only** (`auto_sync=False`) and never contact the approver. Re-running gates on `approval.*` or `seal.*` errors never files a request. Use the explicit 3-step loop (or `--auto` to run all three in one command):
 
 ```bash
 python3 zreflect/trust.py --submit    # 1. POST missing requests; rc=1 while pending is expected
 # 2. Approver approves out-of-band (Web UI or authorized approver thread for this repo)
 python3 zreflect/trust.py --sync      # 3. GET /receipts?repo=<id> -> .git/einfacht-receipt.json, verify locally & advance ANCHORS.json
 python3 zreflect/registry.py --run commit
+
+# Or one-shot: submit, poll until pending_count == 0 (default & min 120s), then sync uninterrupted:
+python3 zreflect/trust.py --auto      # or --auto 180 / --auto=180
 ```
+
+- **`--auto [sec]`**: Independent top-level flag (mutually exclusive with other action flags; `< 120` or non-integer -> `approval.auto_bad_timeout`, `rc=2`). Runs `--submit`, then polls `GET /receipts?repo=<id>` every `2s` until `pending_count == 0` (refuses older approvers missing `pending_count` with `approval.auto_unsupported`, `rc=2`; timeout -> `approval.auto_timeout`, `rc=1`). Once `pending_count == 0`, `--sync` runs uninterrupted (not cut off by timeout; main-thread `SIGINT`/`SIGTERM` deferred until writes finish; denied/withdrawn items still sync approved receipts and exit `2`).
 
 - **`rc=1` on `--submit` is normal**: `--submit` prints `approval.request_submitted` (`req-...`, URL) and exits `1` whenever requests stay `pending` (only zero changes or auto-delegated `delegate_30m` hits exit `0`). Do not fall back to manual `POST /requests`. Re-running `--submit` atomically reconciles the repo's pending queue (`POST /requests/reconcile`, preserving unchanged IDs and superseding reverted/orphan pending requests, with `404` fallback); denied targets still trigger `approval.request_rejected_duplicate`.
 - **Preflight traps before `--submit` can file**:
