@@ -395,8 +395,8 @@
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 34,
-  "suite_tree_sha256": "eb77f2450f77a38e7dabcaedbaeef758b748e56e66eff735e7b78f55a9a8e0b0",
+  "suite_seq": 35,
+  "suite_tree_sha256": "05ad13bba544847f4079ce99a1195a47a6efa827e9fcc35a70d05f51f1d2c14e",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"
