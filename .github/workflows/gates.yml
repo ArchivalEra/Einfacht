@@ -14,9 +14,9 @@
 #          这条边界写在 `ruff.toml` 旁边与下面的 mypy 步骤注释里。
 #   自证   harness.py（每个闸门先证明自己会红）。
 #
-# ⚠️ 平台矩阵只跑 Linux + Windows：Windows 上没有 `sh`，能验出「全 Python 化」
-# 是否真的成立（本仓的 `gates-selftest.sh` 兼容薄壳在 Windows 上会 127）。
-# 支持面：Linux + Windows。macOS 不跑，也不支持（来历见 HISTORY.md）。
+# ⚠️ 平台矩阵跑 Linux + macOS + Windows：Windows 上没有 `sh`，能验出「全 Python 化」
+# 是否真的成立；macOS 没有 GNU `env -0` 和 `/proc`，能验出 BSD 用户态与进程祖先探针
+# 是否成立。支持面：Linux + macOS + Windows（早期排除 macOS 的来历见 HISTORY.md）。
 name: gates
 
 on:
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false        # 一个平台红了不该掩盖另一个平台的结果
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.11"]
     runs-on: ${{ matrix.os }}
     env:

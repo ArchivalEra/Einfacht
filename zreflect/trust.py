@@ -3512,7 +3512,7 @@ def _auto_sigint_and_timeout_ok(rt):
 
     def _sig_sync(root, *, fetcher=None):
         if threading.current_thread() is threading.main_thread():
-            os.kill(os.getpid(), signal.SIGINT)
+            signal.raise_signal(signal.SIGINT)
         sig_hit["done"] = True
         return 0
 
@@ -3779,12 +3779,12 @@ def _parse_auto_wait(argv):
 
 
 def _sync_settled_uninterrupted(root, *, fetcher=None):
-    """Run `_sync_settled` while deferring SIGINT/SIGTERM until writes finish."""
+    """Run `_sync_settled` while deferring SIGINT/SIGTERM/SIGBREAK until writes finish."""
     if threading.current_thread() is not threading.main_thread():
         return _sync_settled(root, fetcher=fetcher)
     caught = []
     prev = {}
-    sigs = [signal.SIGINT] + ([signal.SIGTERM] if hasattr(signal, "SIGTERM") else [])
+    sigs = [signal.SIGINT] + [getattr(signal, n) for n in ("SIGTERM", "SIGBREAK") if hasattr(signal, n)]
 
     def _defer(signum, frame):
         caught.append((signum, frame))

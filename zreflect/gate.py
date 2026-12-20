@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -278,13 +279,34 @@ def run_cmd(cmd, timeout=None):
     return p.returncode, p.stdout
 
 
+def _ps_field(pid, field):
+    cmd = ["ps", "-ww", "-o", f"{field}=", "-p", str(pid)] if field == "args" else ["ps", "-o", f"{field}=", "-p", str(pid)]
+    try:
+        p = subprocess.run(
+            cmd,
+            capture_output=True, text=True, timeout=2,
+            encoding="utf-8", errors="replace",
+        )
+        return p.stdout.strip() if p.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def _proc_argv(pid):
     try:
         with open(f"/proc/{pid}/cmdline", "rb") as fh:
             raw = fh.read()
         return [a.decode("utf-8", "replace") for a in raw.split(b"\x00") if a]
     except OSError:
+        if sys.platform != "darwin":
+            return []
+    raw_ps = _ps_field(pid, "args")
+    if not raw_ps:
         return []
+    try:
+        return shlex.split(raw_ps)
+    except ValueError:
+        return raw_ps.split()
 
 
 def _proc_ppid(pid):
@@ -294,6 +316,12 @@ def _proc_ppid(pid):
         tail = raw[raw.rfind(")") + 2:].split()
         return int(tail[1]) if len(tail) > 1 else 0
     except (OSError, ValueError):
+        if sys.platform != "darwin":
+            return 0
+    raw_ps = _ps_field(pid, "ppid")
+    try:
+        return int(raw_ps) if raw_ps else 0
+    except ValueError:
         return 0
 
 
@@ -773,6 +801,29 @@ def _case_python_of_quoted():
         globals()["tool_repo"] = orig_tool_repo
 
 
+def _case_darwin_proc_fallback():
+    orig_plat, orig_run = sys.platform, subprocess.run
+    seen: list[list[str]] = []
+
+    def _fake_run(cmd, **_kw):
+        seen.append(cmd)
+        out = "  python3 zreflect/registry.py --run commit\n" if "args=" in cmd else "  42 \n"
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    sys.platform = "darwin"
+    subprocess.run = _fake_run  # type: ignore[assignment]
+    try:
+        return (
+            _proc_argv(-1) == ["python3", "zreflect/registry.py", "--run", "commit"]
+            and _proc_ppid(-1) == 42
+            and ["-ww" in c for c in seen] == [True, False]
+            and ("-o" in seen[0] and "args=" in seen[0] and "ppid=" in seen[1])
+        )
+    finally:
+        sys.platform = orig_plat
+        subprocess.run = orig_run
+
+
 def _cases():
     return [
         ("★ gate.empty_input_fatals", lambda: raises(lambda: require_nonempty("x", []))),
@@ -802,6 +853,7 @@ def _cases():
         ("★ gate.detached_replay_depth_reset", _case_detached_replay_depth),
         ("★ gate.inproc_selftest_and_hmac_cache", _case_inproc_selftest_and_hmac),
         ("★ gate.python_of_preserves_quoted_strings", _case_python_of_quoted),
+        ("gate.darwin_proc_ps_fallback", _case_darwin_proc_fallback),
     ]
 
 
