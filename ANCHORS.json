@@ -446,6 +446,12 @@
       "settling": "{\"kind\":\"command\",\"on_nonzero\":\"legacy markdown question parser regexes still present\",\"on_zero\":\"legacy question dual-read regexes retired from doc.py after consumer migration window closed\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q84.py\"]}]}",
       "sha256": "1bc0555b6569d9c48efdbab487a7f10f00bd5e93dc04e711f69800061dc80fd1",
       "status": "ready-for-human"
+    },
+    "questions/85-pluggable-arch-contract-deadcode-gates.md": {
+      "body_sha256": "f5c2974e501f5a65d9e91e230b17ac8d05833c749b3d28632ceb095d4d18433c",
+      "settling": "{\"first_deliverable\":\"建立可插拔的架构分层(check_arch/import-linter)、调用点契约与跨文件薄包装(check_contracts/Opengrep)、增量死代码(check_deadcode/Skylos)三道闸门及对应 examples/ 与 impact scopes/knobs，并以显式 OFF: 与 ANCHORS.json 接入默认执行面\",\"kind\":\"none\"}",
+      "sha256": "7a1d80f0dc93e3710feb081e6e9356041dd3940b45ddd2eb5dc07281b2bad32b",
+      "status": "ready-for-agent"
     }
   },
   "questions_dir": "questions",
