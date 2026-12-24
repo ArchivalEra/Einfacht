@@ -403,7 +403,7 @@ def run(argv):
     depth = gate.trusted_replay_depth()
     if depth < 0 or depth >= 3:
         return fatal(M("replay.too_deep", depth=depth, limit=3))
-    pos = [a for a in argv if a != "--all-resolved"]
+    pos = [a for a in argv if a not in ("--all-resolved", "--affected")]
     qdir = pos[0] if pos else knobs.questions_dir()
     files = doc.collect_questions(pos[0] if pos else None)
     if not files:
@@ -414,6 +414,11 @@ def run(argv):
         probs = problems(files, verify_resolved=set())
     if not probs:
         targets = _resolved_targets_to_verify(qdir, files, "--all-resolved" in argv, depth=depth)
+        if "--affected" in argv:
+            import impact  # noqa: PLC0415
+            picked = impact.affected_questions(impact.git_changed_files(), files)
+            if picked is not None:
+                targets = {k for k in targets if k in picked}
         if targets:
             probs = problems(files, verify_resolved=targets)
     n_open = sum(1 for t in files.values() if not doc.is_resolved(t))

@@ -61,7 +61,7 @@ def _replay_steps(k, entry, steps, runner, seconds, out, stats, rule_keys=()):
     if runner is not None:
         rc, stdout = runner(display)
     else:
-        rc, stdout = gate.run_steps(steps, timeout=seconds, cached=True)
+        rc, stdout = gate.run_steps(steps, cached=True)
     if rc is None:
         out.append(M("replay.timeout", key=k, seconds=seconds, command=display))
         return
@@ -109,7 +109,7 @@ def _probe_steps(key, entry, raw_runner, seconds, out, stats):
         out.append(M("replay.calibrate_missing_expect", key=key))
         return
     stats["calibrate_attempts"] += 1
-    rc, stdout = raw_runner(display) if raw_runner is not None else gate.run_steps(steps, timeout=seconds, cached=True)
+    rc, stdout = raw_runner(display) if raw_runner is not None else gate.run_steps(steps, cached=True)
     want = str(entry.get("calibrate_expect"))
     if rc is None:
         out.append(M("replay.calibrate_timeout", key=key, seconds=seconds, command=display))

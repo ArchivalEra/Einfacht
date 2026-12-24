@@ -1,12 +1,12 @@
 {
  "schema": 2,
- "generated": "2026-12-24T08:59:40+0800",
+ "generated": "2026-12-24T13:04:04+0800",
  "_why": "facts.ledger_why",
  "facts": {
   "py_files": {
    "value": 86,
    "source": "repo",
-   "measured_at": "2026-12-24T08:59:40+0800",
+   "measured_at": "2026-12-24T13:04:04+0800",
    "first_seen": "2026-12-22",
    "steps": [
     {
@@ -24,7 +24,7 @@
   "md_files": {
    "value": 85,
    "source": "repo",
-   "measured_at": "2026-12-24T08:59:40+0800",
+   "measured_at": "2026-12-24T13:04:04+0800",
    "first_seen": "2026-12-22",
    "steps": [
     {
@@ -39,10 +39,10 @@
    ]
   },
   "py_lines": {
-   "value": 19512,
+   "value": 19696,
    "source": "repo",
-   "measured_at": "2026-12-24T08:59:40+0800",
-   "first_seen": "2026-12-23",
+   "measured_at": "2026-12-24T13:04:04+0800",
+   "first_seen": "2026-12-24",
    "steps": [
     {
      "argv": [
@@ -59,7 +59,7 @@
   "md_lines": {
    "value": 3383,
    "source": "repo",
-   "measured_at": "2026-12-24T08:59:40+0800",
+   "measured_at": "2026-12-24T13:04:04+0800",
    "first_seen": "2026-12-24",
    "steps": [
     {
@@ -74,10 +74,10 @@
    "note": "facts.note.excludes_machine_block"
   },
   "core_seal": {
-   "value": "c76eb785b6124af411f3990004577376e1ac482fab33cb16c4a9a0bb4ac44fa7",
+   "value": "19708c085b8f1c2f05da804f7de4949fafe67a952ea3e19257525c2514fe8db3",
    "source": "seal",
-   "measured_at": "2026-12-24T08:59:40+0800",
-   "first_seen": "2026-12-23",
+   "measured_at": "2026-12-24T13:04:04+0800",
+   "first_seen": "2026-12-24",
    "steps": [
     {
      "argv": [

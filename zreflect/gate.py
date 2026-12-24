@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -318,20 +319,45 @@ def _replay_env(env_extra=None):
     return env
 
 
-def _exec_argv_once(argv, timeout, env_extra=None):
+def _kill_proc_tree(proc):
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                       capture_output=True, check=False)
+        return
     try:
-        p = subprocess.run(argv, cwd=GATE_REPO, capture_output=True, text=True,
-                           errors="replace", timeout=timeout, env=_replay_env(env_extra),
-                           encoding="utf-8", shell=False)
-    except subprocess.TimeoutExpired:
-        return None, ""
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        proc.kill()
+
+
+def _popen_capture(argv, timeout, cwd, env, shell_label):
+    kw: dict[str, Any] = {} if os.name == "nt" else {"start_new_session": True}
+    try:
+        proc = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, errors="replace", env=env, encoding="utf-8",
+                                shell=False, **kw)
     except OSError as e:
-        return 127, i18n.emit("fatal", "%s [argv=%r]" % (e, argv[:2]))
-    if p.returncode != 0 and p.stderr:
-        return p.returncode, (p.stdout or "") + p.stderr
-    if p.stdout is None:
-        return p.returncode, i18n.emit("fatal", "stdout=None rc=%s" % p.returncode)
-    return p.returncode, p.stdout
+        return 127, i18n.emit("fatal", "%s [%s argv=%r]" % (e, shell_label, argv[:2]))
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_proc_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+        return None, ""
+    if proc.returncode != 0 and stderr:
+        return proc.returncode, (stdout or "") + stderr
+    if stdout is None:
+        return proc.returncode, i18n.emit("fatal", "stdout=None rc=%s" % proc.returncode)
+    return proc.returncode, stdout
+
+
+def _exec_argv_once(argv, timeout, env_extra=None):
+    return _popen_capture(argv, timeout, GATE_REPO, _replay_env(env_extra), "exec")
 
 
 def _step_expect_mismatch(step, out):
@@ -362,19 +388,79 @@ def _inproc_step_target(step):
     return (full, argv[2:]) if os.path.isfile(full) else None
 
 
+def _norm_cache_argv(argv):
+    if not argv:
+        return []
+    head = argv[0]
+    is_py = (head in _PY_TOKENS or head == sys.executable
+             or os.path.basename(head).lower().startswith("python"))
+    if not is_py:
+        return list(argv)
+    out = ["{python}"]
+    after_code = False
+    for arg in argv[1:]:
+        if after_code:
+            out.append(arg)
+            continue
+        if arg in ("-c", "-m"):
+            out.append(arg)
+            after_code = True
+            continue
+        norm = arg.replace("\\", "/")
+        out.append(norm if _STEP_TOOL_REL.fullmatch(norm) else arg)
+    return out
+
+
+def _argv_cache_spec(argv):
+    return "ARGV|" + json.dumps(_norm_cache_argv(argv), separators=(",", ":"))
+
+
+def _cmd_cache_spec(cmd):
+    if not (set(cmd) & _SHELL_META):
+        try:
+            parts = shlex.split(cmd, posix=(os.name != "nt"))
+        except ValueError:
+            parts = []
+        if parts and _norm_cache_argv(parts)[0] == "{python}":
+            return _argv_cache_spec(parts)
+    return "CMD|" + cmd
+
+
+def _bump_cache_stat(name):
+    if _INPROC_DATA is None:
+        return
+    stats = _INPROC_DATA.setdefault("cache_stats", {"hits": 0, "misses": 0})
+    stats[name] = stats.get(name, 0) + 1
+
+
+def cache_stats():
+    """Return `{hits, misses}` for the active `with_run_cache` scope."""
+    with _MEMO_LOCK:
+        if _INPROC_DATA is None:
+            return {"hits": 0, "misses": 0}
+        return dict(_INPROC_DATA.get("cache_stats", {"hits": 0, "misses": 0}))
+
+
+def _effective_subproc_timeout(timeout, heavy):
+    if timeout is not None:
+        return timeout
+    base = default_timeout()
+    return max(base, 30.0) if heavy else base
+
+
 def _run_plain_step_cached(step, timeout, bump_depth):
     argv = step["argv"]
     if _INPROC_CACHE is None:
         return _exec_argv_once(_resolve_step_argv(argv), timeout)
-    key = _cache_key("ARGV|" + json.dumps(argv, separators=(",", ":")))
+    key = _cache_key(_argv_cache_spec(argv))
     hit, ev = _acquire_cache_slot(key)
     if hit is not None:
+        _bump_cache_stat("hits")
         return hit
+    _bump_cache_stat("misses")
     try:
         target = _inproc_step_target(step) if timeout is None else None
-        eff_t = timeout
-        if target is None and timeout is None and any(tok in a for a in argv for tok in _HEAVY_TOKENS):
-            eff_t = max(default_timeout(), 30.0)
+        eff_t = _effective_subproc_timeout(timeout, any(tok in a for a in argv for tok in _HEAVY_TOKENS))
         res = (_run_inproc_script(target[0], target[1], bump_depth=bump_depth)
                if target else _exec_argv_once(_resolve_step_argv(argv), eff_t))
         with _CACHE_MUTEX:
@@ -423,18 +509,7 @@ def run_cmd(cmd, timeout=None):
     argv, shell_kind = _shell_argv(cmd)
     if argv is None:
         argv = _windows_argv(_python_of(cmd))
-    try:
-        p = subprocess.run(argv, cwd=GATE_REPO, capture_output=True, text=True,
-                           errors="replace", timeout=t, env=_replay_env(), encoding="utf-8")
-    except subprocess.TimeoutExpired:
-        return None, ""
-    except OSError as e:
-        return 127, i18n.emit("fatal", "%s [shell=%s argv=%r]" % (e, shell_kind, argv[:2]))
-    if p.returncode != 0 and p.stderr:
-        return p.returncode, (p.stdout or "") + p.stderr
-    if p.stdout is None:
-        return p.returncode, i18n.emit("fatal", "stdout=None rc=%s" % p.returncode)
-    return p.returncode, p.stdout
+    return _popen_capture(argv, t, GATE_REPO, _replay_env(), f"shell={shell_kind}")
 
 
 def _ps_field(pid, field):
@@ -600,6 +675,8 @@ def _is_ro_suite_call(rel, extra):
         return base not in ("harness.py", "examples.py", "facts.py")
     if not extra:
         return is_gate_file(full)
+    if base == "check_questions.py" and extra == ["--affected"]:
+        return True
     if base == "facts.py":
         return extra[:1] in (["--check"], ["--count"])
     if base == "trust.py":
@@ -688,15 +765,15 @@ def run_cmd_cached(cmd, timeout=None, bump_depth=True):
     """Run `cmd`, sharing results only within the current process's `with_run_cache` scope."""
     if _INPROC_CACHE is None:
         return run_cmd(cmd, timeout=timeout)
-    key = _cache_key("CMD|" + cmd)
+    key = _cache_key(_cmd_cache_spec(cmd))
     hit, ev = _acquire_cache_slot(key)
     if hit is not None:
+        _bump_cache_stat("hits")
         return hit
+    _bump_cache_stat("misses")
     try:
         target = _inproc_suite_argv(cmd) if timeout is None else None
-        eff_t = timeout
-        if target is None and timeout is None and any(tok in cmd for tok in _HEAVY_TOKENS):
-            eff_t = max(default_timeout(), 30.0)
+        eff_t = _effective_subproc_timeout(timeout, any(tok in cmd for tok in _HEAVY_TOKENS))
         res = (_run_inproc_script(target[0], target[1], bump_depth=bump_depth)
                if target else run_cmd(cmd, timeout=eff_t))
         with _CACHE_MUTEX:
@@ -717,11 +794,13 @@ def prewarm_cmds(cmds, max_workers=4):
     pending, seen = [], set()
     for raw_cmd in cmds:
         cmd = str(raw_cmd or "").strip()
-        if not cmd or cmd in seen or _inproc_suite_argv(cmd) is not None:
+        if not cmd or _inproc_suite_argv(cmd) is not None:
             continue
-        seen.add(cmd)
-        if _cache_key("CMD|" + cmd) not in _INPROC_CACHE:
-            pending.append(cmd)
+        key = _cache_key(_cmd_cache_spec(cmd))
+        if key in seen or key in _INPROC_CACHE:
+            continue
+        seen.add(key)
+        pending.append(cmd)
     if len(pending) <= 1:
         return
     workers = min(max_workers, os.cpu_count() or 4, len(pending))
@@ -741,7 +820,7 @@ def prewarm_steps(steps, max_workers=4):
             continue
         if step.get("rc", 0) != 0 or step.get("env") or step.get("contains") or step.get("not_contains"):
             continue
-        key = _cache_key("ARGV|" + json.dumps(step["argv"], separators=(",", ":")))
+        key = _cache_key(_argv_cache_spec(step["argv"]))
         if key in seen or _inproc_step_target(step) is not None or key in _INPROC_CACHE:
             continue
         seen.add(key)
@@ -855,7 +934,9 @@ def default_runner(f, repo_root=None):
             and os.path.abspath(root) == os.path.abspath(tool_repo())
             and os.path.realpath(full).startswith(os.path.realpath(zdir()) + os.sep)
             and os.path.realpath(full) in _sealed_files(root, zdir())):
-        return run_cmd_cached("python3 zreflect/" + os.path.basename(full), bump_depth=False)
+        base = os.path.basename(full)
+        bump = base == "check_questions.py" and trusted_replay_depth() == 0
+        return run_cmd_cached("python3 zreflect/" + base, bump_depth=bump)
     p = subprocess.run([sys.executable, f], capture_output=True, text=True,
                        cwd=root, encoding="utf-8", errors="replace")
     return p.returncode, (p.stdout or "") + (p.stderr or "")
@@ -1042,6 +1123,20 @@ def _case_run_steps_contract():
     return rc_stop == 7 and "should_not_run" not in out_stop and "bad" in out_stop
 
 
+def _case_unified_cache_no_rerun():
+    def _run():
+        r1 = run_cmd_cached("python3 zreflect/check_locks.py --selftest", bump_depth=False)
+        r2 = run_steps([{"argv": ["{python}", "zreflect/check_locks.py", "--selftest"]}],
+                       cached=True, bump_depth=False)
+        r3 = run_steps([{"argv": [sys.executable, "zreflect/check_locks.py", "--selftest"]}],
+                       cached=True, bump_depth=False)
+        st = cache_stats()
+        return (r1[0] == 0 and r2[0] == 0 and r3[0] == 0
+                and r2[1] == r1[1].rstrip("\n") and r3[1] == r2[1]
+                and st["misses"] == 1 and st["hits"] == 2)
+    return with_run_cache(_run)
+
+
 def _cases():
     return [
         ("★ gate.empty_input_fatals", lambda: raises(lambda: require_nonempty("x", []))),
@@ -1073,6 +1168,7 @@ def _cases():
         ("★ gate.python_of_preserves_quoted_strings", _case_python_of_quoted),
         ("gate.darwin_proc_ps_fallback", _case_darwin_proc_fallback),
         ("★ gate.run_steps_contract", _case_run_steps_contract),
+        ("★ gate.unified_cache_no_rerun", _case_unified_cache_no_rerun),
     ]
 
 
