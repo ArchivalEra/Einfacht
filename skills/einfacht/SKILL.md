@@ -19,7 +19,8 @@ disable-model-invocation: true
   - On `guard.refuse_changed`, run `python3 zreflect/facts.py --accept-changes[=k1,k2]` (`--allow-drop` if keys changed), then `python3 zreflect/facts.py --render-doc`.
   - `FACTS.json` schema 2 uses `steps`/`calibrate_steps`; migrate legacy `cmd`/`calibrate` ledgers via `python3 zreflect/facts.py --migrate-steps`.
 - **Never hand-copy `zreflect/` to upgrade**: run `python3 zreflect/trust.py --upgrade <path-to-Einfacht>` (or `--check-upgrade <path>`; downgrades or cross-branch/upstream switches require non-delegable `suite.switch`).
-- **Consumer extensions go in `reflect-local/`** (or `REFLECT_LOCAL_DIR`): `measure_*.py`, custom `check_*.py`, `principles.json`, `hook.py`.
+- **Consumer extensions go in `reflect-local/`** (or `REFLECT_LOCAL_DIR`): `measure_*.py` (return structured `steps`/`calibrate_steps`; legacy `cmd`/`calibrate` warns), custom `check_*.py`, `principles.json` (use `steps`; legacy `"cmd"` stays dual-read for unmigrated consumers until Q84; `PRINCIPLES.md` table column is display-only), `settlers/`, `hook.py`.
+- **Interpreter / `ruff` pitfalls**: after switching/removing a system Python, re-run `python3 reflect-local/hook.py --chain` so `.git/hooks/pre-commit` targets the live interpreter. `check_lint.py` falls back to `ruff` on `PATH`, but resolved questions calling `python3 -m ruff` require `python3-ruff` in that Python environment.
 - **`OFF:` is never a pass** (`rc=0` with `OFF:` means disabled; `rc=1` = criterion fail or `--submit` pending; `rc=2` = `FATAL:`).
 
 ## Out-of-Band Approvals

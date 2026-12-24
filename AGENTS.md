@@ -12,7 +12,7 @@ Einfacht is a **portable suite**, not specific to this repo. All criteria live
 in `zreflect/`:
 
 ```
-zreflect/gate.py         rc contract / off state / runner / selftest / phase executor
+zreflect/gate.py         rc contract / off state / runner / shared run_steps (shell=False) / selftest / phase executor
 zreflect/i18n.py         zero-language core / machine-row protocol / language packs (zh/en/de)
 zreflect/doc.py          document system: the discipline registry (rules' single origin)
 zreflect/next.py         the "pick up from the last turn" collector (host-agnostic: stdout lines)
@@ -21,7 +21,7 @@ zreflect/examples.py     runnable examples: every gate + every core entry, in a 
 zreflect/lang/<lang>.json language packs; none installed is a legal state (output: code+args)
 examples/<name>/         one example per gate plus the core entry points
 ruff.toml                static checks' criteria (read by check_lint; CI reads the same file)
-reflect-local/           local hook entry, installer (`hook.py`), & consumer extensions (`measure_*.py`, custom gates)
+reflect-local/           local hook entry, installer (`hook.py`), & consumer extensions (`measure_*.py`, custom gates, `principles.json`, `settlers/` sealed in `local_scripts`)
 zreflect/harness.py      discovery-based selftest harness
 secrets.json             this repo's credential-scan declaration (exemptions carry reasons)
 ```
@@ -34,12 +34,19 @@ same batch (`check_readme_sync.py` enforces).
 
 | Part | File | Content | How it is measured |
 |---|---|---|---|
-| **Principles** | [`PRINCIPLES.md`](PRINCIPLES.md) | each principle = one sentence + one judging command | every commit really runs it (`check_facts_replay`) |
-| **State** | [`STATE.md`](STATE.md) | what things are now; numbers only as `[[key]]` | `--check` compares machine block vs ledger |
+| **Principles** | [`PRINCIPLES.md`](PRINCIPLES.md) | each principle = one sentence + display-only summary of structured `steps` | every commit runs `steps` via `gate.run_steps` (`check_facts_replay`) |
+| **State** | [`STATE.md`](STATE.md) | what things are now; numbers only as `[[key]]` | `--check` compares machine block vs ledger (`FACTS.json` schema 2 `steps`) |
 
-Principles are rendered directly from `zreflect/doc.py` `RULES` and replayed at
-every commit alongside numeric facts in `FACTS.json` -- one re-run path, no
-second executor.
+Principles are rendered directly from `zreflect/doc.py` `RULES` (plus local
+`reflect-local/principles.json`) as a display-only summary and replayed from
+structured `steps` (`shell=False`) alongside `FACTS.json` (schema 2 `steps` /
+`calibrate_steps`; legacy `cmd`/`calibrate` migrates via `facts.py --migrate-steps`).
+One re-run path, no second executor. Questions in `questions/*.md` use a byte-0
+fenced JSON header (`status`, `settling` with `steps`/`argv`, `shell=False`);
+long inline checks go into `reflect-local/settlers/q*.py` (anchored in
+`local_scripts`). Legacy question headers and legacy `principles.json` `"cmd"`
+entries stay format-branched dual-read only for unmigrated consumers (retirement
+tracked in Q84).
 
 Notes and other md files can be **manually registered** as facts, but are not
 on the default surface.
@@ -95,7 +102,8 @@ hook, the consumer adds its own thin shell reading stdout -- that is part of
 
 ## Using it in another repo
 
-Copy `zreflect/` + `reflect-local/` over, then in that repo:
+Copy `zreflect/` + `ruff.toml` over (`facts.py --init` generates a clean
+`reflect-local/hook.py`), then in that repo:
 
 ```bash
 python3 zreflect/facts.py --init     # generate a qualified skeleton (never overwrites)
@@ -121,10 +129,11 @@ fatal=0**. If not, check `--init` output for `already exists, left alone`
 
 ⚠️ The measured target defaults to **the suite itself**
 (`facts.measure_example()`, the placeholder in `zreflect/facts.py`). To measure
-your project, add an unsealed `reflect-local/measure_<name>.py` and set
-`REFLECT_MEASURE_MODULE=measure_<name>` in `knobs.json`. Unset = the suite is
-measured -- then the numbers in `STATE.md` are **about Einfacht**, not about
-your project.
+your project, add an unsealed `reflect-local/measure_<name>.py` returning
+structured `steps`/`calibrate_steps` (legacy `cmd`/`calibrate` emits a
+transition warning) and set `REFLECT_MEASURE_MODULE=measure_<name>` in
+`knobs.json`. Unset = the suite is measured -- then the numbers in `STATE.md`
+are **about Einfacht**, not about your project.
 
 ## Where configuration lives: three places, one resolution order
 
