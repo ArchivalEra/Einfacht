@@ -1,3 +1,22 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "reflect-local/settlers/q48.py"
+        ]
+      }
+    ],
+    "on_zero": "bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency",
+    "on_nonzero": "consumer reflect-local leak or dependency note missing"
+  }
+}
+```
+
 # 48: 修正消费仓初始化拷贝指引并补充 `cryptography` 单依赖说明
 
 **What to build:** 消除文档把本仓自用 `reflect-local/authors.py`、`principles.json` 与 `check_skill_sync.py` 误导进消费仓的问题，并明确唯一运行期外部依赖：
@@ -6,7 +25,3 @@
 3. 补强 `examples/quickstart` 或新增消费仓隔离自证，确保真实 `git init` 消费仓首次提交不触发 `FOREIGN` 作者白名单误报。
 
 **Blocked by:** None
-
-**Status:** resolved
-
-**Settling:** python3 -c "import pathlib,sys; bad=[f for f in ('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md') if '<suite>/reflect-local' in pathlib.Path(f).read_text(encoding='utf-8')]; miss=[f for f in ('README.md','README.zh.md','README.de.md') if 'cryptography' not in pathlib.Path(f).read_text(encoding='utf-8')]; sys.exit(1 if (bad or miss) else 0)" -- rc=0 => bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency; rc!=0 => consumer reflect-local leak or dependency note missing

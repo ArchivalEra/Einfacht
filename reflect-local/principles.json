@@ -2,11 +2,19 @@
   {
     "id": "authors_are_known",
     "text": "HEAD carries no author, committer, or `Co-authored-by` identity outside the children roster.",
-    "cmd": "python3 reflect-local/authors.py ."
+    "steps": [
+      {
+        "argv": ["{python}", "reflect-local/authors.py", "."]
+      }
+    ]
   },
   {
     "id": "sig_updates_skill",
     "text": "Every commit staging `zreflect/SUITE.sig.jsonl` also stages `skills/einfacht/SKILL.md`.",
-    "cmd": "python3 reflect-local/check_skill_sync.py"
+    "steps": [
+      {
+        "argv": ["{python}", "reflect-local/check_skill_sync.py"]
+      }
+    ]
   }
 ]

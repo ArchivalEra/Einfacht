@@ -1,12 +1,51 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_stale.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_questions.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_history.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_readme_sync.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "文本、陈旧、悬案、历史与 README 细节漏洞全部收口",
+    "on_nonzero": "仍有文本/解析边界绕过"
+  }
+}
+```
+
 # 17: 文本、撤回、陈旧、悬案、历史与 README 细节漏洞
 
 **What to build:** 收口 `check_retractions`、`check_stale`、`check_questions`、`check_history` 与 `check_readme_sync` 中除“活文档混入历史（单 12）”之外的其余实现绕过点。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/check_stale.py --selftest && python3 zreflect/check_questions.py --selftest && python3 zreflect/check_history.py --selftest && python3 zreflect/check_readme_sync.py --selftest —— rc=0 ⇒ 文本、陈旧、悬案、历史与 README 细节漏洞全部收口；rc≠0 ⇒ 仍有文本/解析边界绕过
 
 ## 实测问题清单
 

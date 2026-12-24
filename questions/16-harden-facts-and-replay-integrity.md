@@ -1,12 +1,44 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/facts.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts_replay.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "facts/check_facts/check_facts_replay 台账守卫与重放漏洞全部收口",
+    "on_nonzero": "仍有台账或裸数绕过"
+  }
+}
+```
+
 # 16: 台账守卫、裸数审查与逐字重放漏洞（`facts` / `check_facts` / `check_facts_replay`）
 
 **What to build:** 封堵台账元数据静默篡改、假 `AUTO:*` 块与注释隐藏引用、裸数规则走私、`REFLECT_DOCS=","` 空扫放行以及重放深度/原理/校准字段绕过。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/facts.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest —— rc=0 ⇒ facts/check_facts/check_facts_replay 台账守卫与重放漏洞全部收口；rc≠0 ⇒ 仍有台账或裸数绕过
 
 ## 实测问题清单
 

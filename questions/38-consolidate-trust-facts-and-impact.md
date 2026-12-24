@@ -1,12 +1,74 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "."
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/facts.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts_replay.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/impact.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/harness.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests",
+    "on_nonzero": "Q38 incomplete or regression"
+  }
+}
+```
+
 # 38: 收敛 Trust、Facts 和 impact 的重复实现
 
 **What to build:** 先统一 Trust 和 Facts 中重复的判断，再让 impact 一次计算受影响的 gate 和模块。
 
 **Blocked by:** None
 
-**Status:** resolved
 
-**Settling:** python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 zreflect/impact.py --selftest && python3 zreflect/harness.py --selftest -- rc=0 => Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests; rc!=0 => Q38 incomplete or regression
 
 ## 实施范围
 

@@ -1,3 +1,39 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "."
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust_core.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "PQC hybrid signing & multi-algorithm verification pass lint and selftests",
+    "on_nonzero": "Q43 incomplete or regression"
+  }
+}
+```
+
 # 43: `cryptography` 多算法兼容与后量子混合双签（`Ed25519 + ML-DSA`）
 
 **What to build:** 基于项目唯一依赖 `cryptography`（`50.0.1` + `OpenSSL 3.5.8` 已原生内置 `mldsa` / `Ed448` / `ECDSA` / `Ed25519`），在不引入任何新依赖、不破坏现有纯 `Ed25519` 仓库的前提下，完成多算法与抗量子混合双签兼容：
@@ -11,7 +47,3 @@
    - `load_or_create_keypair` 与 `sign_receipt` 支持加载/签发多种 PEM 私钥及可选 `pq_signing_key.pem`（混合模式下同时输出 `sig` 与 `pq_sig`）。
 
 **Blocked by:** None
-
-**Status:** resolved
-
-**Settling:** python3 -m ruff check . && python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => PQC hybrid signing & multi-algorithm verification pass lint and selftests; rc!=0 => Q43 incomplete or regression

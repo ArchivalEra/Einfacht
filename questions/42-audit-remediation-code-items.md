@@ -1,3 +1,53 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "."
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/doctor.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_world.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts_replay.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "all remediation code items pass lint and selftests",
+    "on_nonzero": "Q42 incomplete or regression"
+  }
+}
+```
+
 # 42: 整改清单非 README 代码与 CI 项落地（R-01 / R-08 / R-09 / R-10 / R-11）
 
 **What to build:** 在暂不重写 `README*.md` 的前提下，先完成整改清单中的代码、门禁与 CI 项：
@@ -10,7 +60,3 @@
 > 注：R-02、R-03、R-04（Repo Description/Topics 与外发）、R-05（MPL-2.0 说明）、R-06（`secrets.json` 消歧）、R-07（门禁准入线文档）随后续 README 重写一并处理。
 
 **Blocked by:** None
-
-**Status:** resolved
-
-**Settling:** python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/doctor.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/check_facts_replay.py --selftest -- rc=0 => all remediation code items pass lint and selftests; rc!=0 => Q42 incomplete or regression

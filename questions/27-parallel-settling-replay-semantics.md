@@ -1,12 +1,36 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_questions.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_lint.py"
+        ]
+      }
+    ],
+    "on_zero": "Parallel field validation, sub-command dedup, and parallel replay hold",
+    "on_nonzero": "parallel replay regression"
+  }
+}
+```
+
 # 27: 悬案 `Settling:` 可选并发重放语义与去重优化
 
 **What to build:** 为 `questions/*.md` 增加可选的并发语义声明（如 `**Parallel:** true | false`），允许 `check_questions.py` 对显式声明可并行的独立 `Settling:` 命令并发重放（默认保守或显式开启），并对 `&&` 复合命令中的公共子命令做去重缓存，解决全量悬案重放串行耗时过长（~10 分钟）的问题。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** `python3 zreflect/check_questions.py --selftest && python3 zreflect/check_lint.py` -- rc=0 => Parallel field validation, sub-command dedup, and parallel replay hold; rc!=0 => parallel replay regression
 
 ## 实测问题清单
 

@@ -1,12 +1,37 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust_core.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "suite.release verification ignores expiry while enforcing revocation/scope/seq/sig and legacy compat upgrade passes",
+    "on_nonzero": "Q40 regression"
+  }
+}
+```
+
 # 40: 裁决套件发布签名的有效期
 
 **What to build:** 确定 `suite.release` 的有效期及现有消费仓的升级方案。`trust_core.verify_suite_sig` 沿用普通回执校验，而审批仓 `approver/store.py` 的签发默认有效期为一小时，并限制复用已发布序号。
 
 **Blocked by:** None -- Owner 已裁决并允许与 Q39 并行落地。
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => suite.release verification ignores expiry while enforcing revocation/scope/seq/sig and legacy compat upgrade passes; rc!=0 => Q40 regression
 
 ## 裁决与实施结论
 

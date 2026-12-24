@@ -1,12 +1,62 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_explain.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_stale.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_explain.py"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts.py"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_stale.py"
+        ]
+      }
+    ],
+    "on_zero": "all living-doc and Python prose/number/SHA guards hold",
+    "on_nonzero": "bypass regression"
+  }
+}
+```
+
 # 24: 彻底清除活文档与 Python 源码中剩余的手写散文与行级免检口
 
 **What to build:** 把 `check_explain` 扩展到模块/类文档与函数外注释、收口 `check_facts` 的 `>` 引用块与裸数逃逸口、废除 `check_stale` 整行连坐豁免并堵住 `check_retractions` 跨行绕过。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** `python3 zreflect/check_explain.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_stale.py --selftest && python3 zreflect/check_explain.py && python3 zreflect/check_facts.py && python3 zreflect/check_stale.py` -- rc=0 => all living-doc and Python prose/number/SHA guards hold; rc!=0 => bypass regression
 
 ## 实测问题清单
 

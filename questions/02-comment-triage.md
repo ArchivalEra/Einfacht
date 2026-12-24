@@ -1,3 +1,22 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_explain.py"
+        ]
+      }
+    ],
+    "on_zero": "原分类裁决已由 04 改用复杂度额度模型接管",
+    "on_nonzero": "注释纪律失败"
+  }
+}
+```
+
 # 02: 哪些被 `check_explain` 扫出来的函数需要整改
 
 **What to build:** 把 `check_explain` 的 `mismatch` 模式从「110 条，都要改吗」
@@ -6,9 +25,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/check_explain.py —— rc=0 ⇒ 原分类裁决已由 04 改用复杂度额度模型接管；rc≠0 ⇒ 注释纪律失败
 
 ## 为什么不是「列个清单」
 

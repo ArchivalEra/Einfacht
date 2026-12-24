@@ -1,12 +1,44 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_questions.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts_replay.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "reflect-local/hook.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "full replay and hook checks hold",
+    "on_nonzero": "replay or hook regression"
+  }
+}
+```
+
 # 21: 强制全量重放已结悬案/撤回、封堵深度逃生与 Hook/Push 检查面
 
 **What to build:** 让已提交的 `Status: resolved` 悬案在 CI 与全量校验中真正重跑，堵死 `EINFACHT_REPLAY_DEPTH` 逃生与 `principle` `SKIP:` 伪过，并补齐本地 Hook 的 `start-of-work` 与 `push` 提交面校验。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** `python3 zreflect/check_questions.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 reflect-local/hook.py --selftest` -- rc=0 => full replay and hook checks hold; rc!=0 => replay or hook regression
 
 ## 实测问题清单
 

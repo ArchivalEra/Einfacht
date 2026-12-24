@@ -1,12 +1,32 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "zreflect/trust.py"
+        ]
+      }
+    ],
+    "on_zero": "retired-items check in cmd_upgrade passes static lint",
+    "on_nonzero": "Q41 regression"
+  }
+}
+```
+
 # 41: `--upgrade` 对退役门禁与旋钮/载体的冲突提示及旧版边界
 
 **What to build:** 在 `zreflect/trust.py` 的 `_prepare_upgrade` 中加入 `_check_retired_suite_items`，当消费仓存在新版本已退役的 `check_*.py` 门禁或 `knobs.json` 中存在已退役的 `REFLECT_*` 旋钮/载体时，主动 `fatal` 并给出迁移到 `reflect-local/` 或清理后重试的实时机器提示。
 
 **Blocked by:** None
 
-**Status:** resolved
 
-**Settling:** python3 -m ruff check zreflect/trust.py -- rc=0 => retired-items check in cmd_upgrade passes static lint; rc!=0 => Q41 regression
 
 ## 边界说明（为什么旧版消费仓首次升级仍看不到此提示）
 

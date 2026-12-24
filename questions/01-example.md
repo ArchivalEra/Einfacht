@@ -1,3 +1,23 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/facts.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "两道守卫的断言全过，本单可结案",
+    "on_nonzero": "有断言失效，先修守卫"
+  }
+}
+```
+
 # 01: 示例悬案 —— 两道守卫真的会拦住写盘吗
 
 **What to build:** 验证 `zreflect/facts.py` 的**两道守卫**在真实台账上确实会红、且拒绝写盘。
@@ -5,9 +25,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/facts.py --selftest —— rc=0 ⇒ 两道守卫的断言全过，本单可结案；rc≠0 ⇒ 有断言失效，先修守卫
 
 ## 复跑方式
 

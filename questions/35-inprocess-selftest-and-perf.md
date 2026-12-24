@@ -1,3 +1,23 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/gate.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "pure in-process script/selftest execution, _INPROC_CACHE dedup, forged env/cache rejection, and red selftest rc!=0 pass",
+    "on_nonzero": "Q35 regression"
+  }
+}
+```
+
 # 35: 进程内 selftest 调度与全量门禁性能优化
 
 **What to build:** 在不恢复外部环境变量 `EINFACHT_RUN_CACHE` 信任口的前提下，解决 Q33 移除跨进程共享缓存后 `registry.py --run commit --all` / `check_questions.py` 重复拉起子进程导致耗时膨胀（约 4–6 分钟）的问题：
@@ -7,9 +27,7 @@
 
 **Blocked by:** [questions/34-wire-seal-auto-sync-and-anchor-origin.md](34-wire-seal-auto-sync-and-anchor-origin.md)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/gate.py --selftest -- rc=0 => pure in-process script/selftest execution, _INPROC_CACHE dedup, forged env/cache rejection, and red selftest rc!=0 pass; rc!=0 => Q35 regression
 
 ## 复跑方式
 

@@ -1,12 +1,37 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust_core.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "doc.py governed solely by SEAL.json/SUITE.sig, seal.doc retired, legacy doc_py_sha256 cleaned",
+    "on_nonzero": "Q39 regression"
+  }
+}
+```
+
 # 39: 裁决 doc.py 的套件封印授权
 
 **What to build:** `zreflect/doc.py` 已列入 `SEAL.json`，Trust 还用 `principles.doc_py_sha256` 检查该文件并要求 `seal.doc`。评估能否由套件授权统一覆盖该文件。
 
 **Blocked by:** None -- Owner 已裁决并允许与 Q40 并行落地。
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => doc.py governed solely by SEAL.json/SUITE.sig, seal.doc retired, legacy doc_py_sha256 cleaned; rc!=0 => Q39 regression
 
 ## 裁决与实施结论
 

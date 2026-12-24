@@ -1,12 +1,51 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/gate.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/i18n.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/doc.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/next.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "gate/i18n/doc/next 执行位置与线协议漏洞全部收口",
+    "on_nonzero": "仍有执行位置绕过"
+  }
+}
+```
+
 # 15: 执行器、`i18n` 线协议、`doc` 与 `next.py` 漏洞（`gate` / `i18n` / `doc` / `next`）
 
 **What to build:** 堵死底层命令改写/shell 链绕过、英文散文冒充命令、机器行协议缺口与 `doc` 异常吞噬。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/gate.py --selftest && python3 zreflect/i18n.py --selftest && python3 zreflect/doc.py --selftest && python3 zreflect/next.py --selftest —— rc=0 ⇒ gate/i18n/doc/next 执行位置与线协议漏洞全部收口；rc≠0 ⇒ 仍有执行位置绕过
 
 ## 实测问题清单
 

@@ -1,3 +1,22 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "reflect-local/settlers/q54.py"
+        ]
+      }
+    ],
+    "on_zero": "trust.py supports approved arbitrary-direction downgrade and cross-distro suite switching",
+    "on_nonzero": "trust.py still hard-blocks seq decreases"
+  }
+}
+```
+
 # 54: 消费仓凭 Owner 批准随意升降级与跨发行版切换（同源顺向继续自动放行）
 
 **What to build:** 更新 `zreflect/trust.py`（`_check_upgrade_lock`、`_prepare_upgrade`、`_verify_anchor_lock`、`build_requests`、`_sync_settled`、`_is_receipt_landed` 与 `verify_suite_switch`），实现：
@@ -6,7 +25,3 @@
 3. 未经批准的本地降级/篡改继续失败（`approval.receipt_required` / `--verify-pr-base` 拒绝）。
 
 **Blocked by:** Q52, Q53
-
-**Status:** resolved
-
-**Settling:** python3 -c "import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'verify_suite_switch', None)) else 1)" -- rc=0 => trust.py supports approved arbitrary-direction downgrade and cross-distro suite switching; rc!=0 => trust.py still hard-blocks seq decreases

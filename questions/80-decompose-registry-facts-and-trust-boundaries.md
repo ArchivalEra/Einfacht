@@ -1,3 +1,43 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "reflect-local/settlers/q80.py"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/registry.py",
+          "--run",
+          "commit"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/examples.py",
+          "--all"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/harness.py"
+        ]
+      }
+    ],
+    "on_zero": "platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass",
+    "on_nonzero": "role overlap, dual declarations, or dead helpers remain"
+  }
+}
+```
+
 # 80: 收拢 `registry` / `facts` / `trust` / `impact` / `harness` / `next` 越界职责与声明卫生
 
 **What to build:** 按明确的单向职责重整非 `check_` 核心模块的跨界混淆与内部冗余：
@@ -6,7 +46,3 @@
 3. **清理 `harness` / `next` / `hook.py` 与声明口径对齐**：`harness._has_summary` 统一使用 `i18n.is_summary()` 并合并 3 份重复 selftest  runner；`next.py` 将 `MODULE` 声明移回顶层、入口统一走 `gate.main_selftest_or`（删除 `_manual_entry_activates_pack` 源码反射）；移除 `reflect-local/hook.py` 与 `zreflect/hook.py.tmpl` 中误声明的 `GATE = meta(...)` 并改用 `knobs.off_gates()`；移除 `check_explain.py` 与 `check_history.py` 上多余的 `MODULE` 双重声明；以声明/AST 判定替换 `gate._is_ro_suite_call` 和 `trust._dir_gates` / `_symbolic_request` 中硬编码的 `startswith("check_")`（修复 `doctor.py` 被 `compat_report` 漏扫问题并更新 `doctor.py` 过时 docstring）。
 
 **Blocked by:** [questions/78-purify-layer0-to-layer2-seams.md](78-purify-layer0-to-layer2-seams.md), [questions/79-unify-question-parser-and-check-consumers.md](79-unify-question-parser-and-check-consumers.md)
-
-**Status:** resolved
-
-**Settling:** python3 -c "import ast,os,sys; hk=open('reflect-local/hook.py',encoding='utf-8').read(); both=[f for f in os.listdir('zreflect') if f.endswith('.py') and {'GATE','MODULE'}<={t.id for s in ast.parse(open(os.path.join('zreflect',f),encoding='utf-8').read()).body if isinstance(s,ast.Assign) for t in s.targets if isinstance(t,ast.Name)}]; d_src=open('zreflect/doc.py',encoding='utf-8').read(); f_src=open('zreflect/facts.py',encoding='utf-8').read(); r_src=open('zreflect/registry.py',encoding='utf-8').read(); t_src=open('zreflect/trust.py',encoding='utf-8').read(); tc_src=open('zreflect/trust_core.py',encoding='utf-8').read(); ok=('GATE =' not in hk and not both and 'def enforced_by(' not in d_src and 'fixture_env' not in f_src and 'FIXTURE_RENAMES' not in r_src and 'ed25519_verify' not in t_src and 'def sha256_file(' not in t_src and 'def select_receipt(' not in tc_src); sys.exit(0 if ok else 1)" && python3 zreflect/registry.py --run commit && python3 zreflect/examples.py --all && python3 zreflect/harness.py -- rc=0 => platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass; rc!=0 => role overlap, dual declarations, or dead helpers remain

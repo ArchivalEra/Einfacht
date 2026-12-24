@@ -1,12 +1,72 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/registry.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/gate.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_ab.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_pins.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_locks.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_facts_replay.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "core OFF/SKIP/WARN/optional guards hold",
+    "on_nonzero": "bypass regression"
+  }
+}
+```
+
 # 20: 收口 `OFF:` 核准边界并彻底清零 `SKIP:`/`WARN:` 与 `optional` 降级
 
 **What to build:** 禁止核心闸门 `OFF:`，仅允许可插拔闸门在“显式声明 + 经委托核准（见 26 号悬案）”下退出 `OFF:`；同时彻底清零 `SKIP:`、`WARN:` 与 `"optional": true` 的静默放行口。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** `python3 zreflect/registry.py --selftest && python3 zreflect/gate.py --selftest && python3 zreflect/check_ab.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_locks.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest` -- rc=0 => core OFF/SKIP/WARN/optional guards hold; rc!=0 => bypass regression
 
 ## 实测问题清单
 

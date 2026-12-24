@@ -5,7 +5,46 @@
     "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
     "reflect-local/check_skill_sync.py": "01d1db4a209d81e578c9066513b3dab36d44c7acc98a1460b737504912aac09f",
     "reflect-local/hook.py": "133ef51078819b0c09e9da75d2630a389b991b465991380dfb748a58318fbeea",
-    "reflect-local/principles.json": "5b389b99b0fba18ba6e41d3499a2730a07b4fd124fec57ca5fac3ff36442a260"
+    "reflect-local/principles.json": "88b3218d2c2c97e2ab52a60b45645dabcf7338b6837b60ff42d3f7af71820c1f",
+    "reflect-local/settlers/q46.py": "5493a4db8fde1d32ef0c78f5c12f35f7d43fe9ebec05f44a85b1583881f5c9f8",
+    "reflect-local/settlers/q47.py": "2a72939a87779ad56fd4daf577cb33bd0b1d3d58c4251ac8d389caaf666da43b",
+    "reflect-local/settlers/q48.py": "34db3e3e267f7f65524b467cb6f285a378d95524667fc984875e708e42d061a8",
+    "reflect-local/settlers/q49.py": "9026bc4a1f3237622ee9b8e633702fad5de6dd21fcd7e6fc2e41034ac8afd027",
+    "reflect-local/settlers/q50.py": "415e8e8eb5ba64735e8414239cfca4d691c00906cab7ac1dd1953a93de8b9469",
+    "reflect-local/settlers/q51.py": "05e9404d986261c31bc760402e8e03d83fae67e30360a4be4795f3f905a5f62d",
+    "reflect-local/settlers/q52.py": "7648521086e4df9543137d8570f9ab4a7f00909db53dea1dcfc0b4508a6d50ab",
+    "reflect-local/settlers/q53.py": "a4de2d195320c3ee6fa15b119dd635d2b5b4fa9db835b1a33952d15648b8d7fc",
+    "reflect-local/settlers/q54.py": "cafe209274b2729ebd8fb2c53b4ad8d69803919f81c7e987b950a8369f72f450",
+    "reflect-local/settlers/q55.py": "34e8fc07f48c7f4e7a9653d6140e0b6add6d7dc34c38239d78eb868fd72f6b74",
+    "reflect-local/settlers/q56.py": "a91b96e206178831b88b628e9323257379d5cb5bb5446d39a5bc0647fd9ca7b0",
+    "reflect-local/settlers/q57.py": "70fa9e1fb1d0bbee353fd1a80aa7dbe7be2df17a498f473564014dc131bbf5d8",
+    "reflect-local/settlers/q58.py": "5213ce341ef21ce5262941e9e4c01228aae4f953ac19decae713d06e0864e9b0",
+    "reflect-local/settlers/q59.py": "80dd85fcd58e33eedbbb7cf986472bb4768f11c6e11b16f52746c79a4d2b9f95",
+    "reflect-local/settlers/q60.py": "04442e60129ffe4225f76982967727417f90f6175362fbf651305a3ba8505385",
+    "reflect-local/settlers/q61.py": "353bcdaef28d715552f66f146ed433a7eafdf2fd316667393dfe00dbbad940cb",
+    "reflect-local/settlers/q62.py": "36121bba5f53dbbe1515eb30a4f6d722be1688ab097024ac1e0dd71032cbc339",
+    "reflect-local/settlers/q63.py": "1dc9f573be1c7e36ba7f98e5a6c5f23974e7817ccfd94b6ea68cbacb998f482e",
+    "reflect-local/settlers/q64.py": "5508040078860bda99352ea135070a1a4ed765a52a11f895d0db436bf97aae57",
+    "reflect-local/settlers/q65.py": "22593ad6c36ae062ffc7e902c2fcb4e16e58387161e4f84d0ae28c3319bb0cdf",
+    "reflect-local/settlers/q66.py": "c5dd3d62a433e039827ac26669276853a31dd28716723bfe6fc8dfef5263cb1f",
+    "reflect-local/settlers/q67.py": "21eb8f753b3854130bed8b5e26bfc80bef7321d5ab4d02bd98cb437a986cef47",
+    "reflect-local/settlers/q68.py": "720e3f7789ff9068c7beffa103964a6122c32360c701040b4150b478c2b35760",
+    "reflect-local/settlers/q69.py": "2ba68f6e4d3ae9ece3e33a4529a0da6d0317dfb95a8cf82e00b199b1b8034e46",
+    "reflect-local/settlers/q70.py": "102d981aebcfb97570cac01ebdf162225ff80f27d8f9341d2ffa063cf45bc4a3",
+    "reflect-local/settlers/q71.py": "b6e8c53c74ba4e674afdfb1abbd964095990f571f68ebc20472a91bfa86a0fb8",
+    "reflect-local/settlers/q72.py": "6c3e12b80f103ec038625d976350ab65f06176000234cbd5c0b02c62ab7ca139",
+    "reflect-local/settlers/q73.py": "10bf07878209292fcaaa84629e2ff9e9dd094fb8e9d095a5c88e5592b46053fd",
+    "reflect-local/settlers/q74.py": "47f05fc9fc5323ddde7a59601afca389622149426fc728b1006f9ba78757bdc7",
+    "reflect-local/settlers/q75.py": "4523ae802b787407d3bcacd0d32c65e825bf82732ff07708a45dc13f0611ded6",
+    "reflect-local/settlers/q76.py": "e0e3253c377599519e20b3478de8b3082dfbbf156bb140335e0d7eb6c8a7aea5",
+    "reflect-local/settlers/q77.py": "35ed73ea912a402a0336e1c4fb16eefe18cb7260b12b3002e7261a97c5b10d1f",
+    "reflect-local/settlers/q78.py": "268bc88fbb6c60ff5645de68f6b59bffe2f7847514c998dcddc2403dc0418c0b",
+    "reflect-local/settlers/q79.py": "28f0f704d4a56b68515441aa8caa1685e53c5f0ee8f0fa43f7044a5bc1735cbb",
+    "reflect-local/settlers/q80.py": "5cab7063a256ec5266bd3ae1636f42fe251b8368c2eef9c0e473517ab3dae82e",
+    "reflect-local/settlers/q81.py": "7dc13ae079afac2913035ca12cfbef25747cd22a5e3e03a39ad488c822686cf3",
+    "reflect-local/settlers/q82.py": "2b04eede87739e5c9acf33048f76e4184b3047fc96e914d7e297eb45fd8f113d",
+    "reflect-local/settlers/q83.py": "1273b3345614b09d7378a462324636cd23540a0c95c4504bf76b8ef780b035b8",
+    "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d"
   },
   "lock_core": true,
   "off_gates": [
@@ -21,382 +60,400 @@
   },
   "principles": {
     "no_principles": false,
-    "principles_md_sha256": "fbb5d74162556e19434e90ae5c92964bd226b3963257d4c9819995ddbe842b9b"
+    "principles_md_sha256": "4d244eb50a0c9f5badec1b8bf946642b9da5b3bc723d06f1f152d2892ba227d7"
   },
   "questions": {
     "questions/01-example.md": {
       "body_sha256": "ccbde9b3917816950cf5522b9df513d5bddf1f07a934b1f30f0058faf82e354f",
-      "settling": "python3 zreflect/facts.py --selftest —— rc=0 ⇒ 两道守卫的断言全过，本单可结案；rc≠0 ⇒ 有断言失效，先修守卫",
-      "sha256": "ed7cfa96b44ff71936a7fdfe8767642e4fcb83bde384d0734593508c1ed164ef",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"有断言失效，先修守卫\",\"on_zero\":\"两道守卫的断言全过，本单可结案\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/facts.py\",\"--selftest\"]}]}",
+      "sha256": "e0d272d72287fca55152697daf31ec38ebb7143bc20339eb7b687cc32a35e8da",
       "status": "resolved"
     },
     "questions/02-comment-triage.md": {
       "body_sha256": "d3d53c70a7a6c3c2e50223d72acd0b171214444804325f7c81b83d857ca63921",
-      "settling": "python3 zreflect/check_explain.py —— rc=0 ⇒ 原分类裁决已由 04 改用复杂度额度模型接管；rc≠0 ⇒ 注释纪律失败",
-      "sha256": "311747d869a6e48950843f13ecb4f79d0fec848defb40b2f7d59f84ca17e5dcb",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"注释纪律失败\",\"on_zero\":\"原分类裁决已由 04 改用复杂度额度模型接管\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_explain.py\"]}]}",
+      "sha256": "2551fbcacb3806de41510e82012a72f6288977c37de3f57407d09e16473d08bb",
       "status": "resolved"
     },
     "questions/12-spec-honesty-readme-and-history.md": {
       "body_sha256": "60f9020a8632ef210d29076894437e55ede373c84a813cc3ebecee6f5d774f32",
-      "settling": "python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_readme_sync.py --selftest && python3 zreflect/check_history.py --selftest && python3 zreflect/check_secrets.py —— rc=0 ⇒ 活文档无 HIST_MARK 免检、secrets 覆盖全仓库 git ls-files、三语 README 结构同构、HISTORY 格式有效；rc≠0 ⇒ 仍有 spec/文档诚实度缺口",
-      "sha256": "6819e023e9c65eed77e11df63427c3aa03aa53ebe4853767475d5991f69e5871",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有 spec/文档诚实度缺口\",\"on_zero\":\"活文档无 HIST_MARK 免检、secrets 覆盖全仓库 git ls-files、三语 README 结构同构、HISTORY 格式有效\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_secrets.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_readme_sync.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_history.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_secrets.py\"]}]}",
+      "sha256": "ce56b9ce6086282ff643e188c36c682706b102b3b91eb4c0018493c8c716f3ef",
       "status": "resolved"
     },
     "questions/13-wire-start-of-work-and-coverage-gaps.md": {
       "body_sha256": "0b70bcffb47c1f6ed0d2dde5e3fc35631a8097ec40f273866c830af409837c56",
-      "settling": "python3 zreflect/registry.py --run start-of-work && python3 zreflect/check_i18n.py --selftest && python3 zreflect/next.py --selftest && python3 zreflect/trust_core.py --selftest —— rc=0 ⇒ start-of-work 纳入 CI 且 i18n/next/seal/knobs 盲区全部受控；rc≠0 ⇒ 仍有执行面盲区",
-      "sha256": "b1d007779c693f8ab2288a3ee827e2a21f92331bdf356ca19652b7847d050545",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有执行面盲区\",\"on_zero\":\"start-of-work 纳入 CI 且 i18n/next/seal/knobs 盲区全部受控\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"start-of-work\"]},{\"argv\":[\"{python}\",\"zreflect/check_i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/next.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]}]}",
+      "sha256": "301508f6d455ffddc220bc5b38b06bbbd60d1d969b1bd04df047a44448b4a41a",
       "status": "resolved"
     },
     "questions/15-harden-gate-wire-and-doc-exec.md": {
       "body_sha256": "6c9a4bb17e329633e014c4f2b901802924bf6a13aa7bd3ac811bc2c62715cc77",
-      "settling": "python3 zreflect/gate.py --selftest && python3 zreflect/i18n.py --selftest && python3 zreflect/doc.py --selftest && python3 zreflect/next.py --selftest —— rc=0 ⇒ gate/i18n/doc/next 执行位置与线协议漏洞全部收口；rc≠0 ⇒ 仍有执行位置绕过",
-      "sha256": "a087dcd6e29474906a20802510eb19c31c626d2d3e85b624816b8a8fa26a2686",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有执行位置绕过\",\"on_zero\":\"gate/i18n/doc/next 执行位置与线协议漏洞全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/gate.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/doc.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/next.py\",\"--selftest\"]}]}",
+      "sha256": "e70bc1cf04cf15a4d78639a2b7b5d45665779245f2c37981aedb03bee7145c1b",
       "status": "resolved"
     },
     "questions/16-harden-facts-and-replay-integrity.md": {
       "body_sha256": "3e70a676de8e573f656eee4aac895c4b030f65bc19dbb3a9229f425a7908524d",
-      "settling": "python3 zreflect/facts.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest —— rc=0 ⇒ facts/check_facts/check_facts_replay 台账守卫与重放漏洞全部收口；rc≠0 ⇒ 仍有台账或裸数绕过",
-      "sha256": "edcd6ed42da01b4520bbe6ed152cc67b84ec1f0cf03d508b478e0a692a120b67",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有台账或裸数绕过\",\"on_zero\":\"facts/check_facts/check_facts_replay 台账守卫与重放漏洞全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]}]}",
+      "sha256": "38fef6a4310e06b3f59828c819bbda59ad9d71603f471a1299819ae1099b16c6",
       "status": "resolved"
     },
     "questions/17-harden-text-and-question-ledgers.md": {
       "body_sha256": "c1fc8b0f44c2caddee93c9d579602e45895a8c6b11fe721b09d0dc4e1b8cebdd",
-      "settling": "python3 zreflect/check_stale.py --selftest && python3 zreflect/check_questions.py --selftest && python3 zreflect/check_history.py --selftest && python3 zreflect/check_readme_sync.py --selftest —— rc=0 ⇒ 文本、陈旧、悬案、历史与 README 细节漏洞全部收口；rc≠0 ⇒ 仍有文本/解析边界绕过",
-      "sha256": "2ab2f2cf5c9928f48e4eae3ff43acc9b2272ffb0fd00550f3fb9100088d15bb3",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有文本/解析边界绕过\",\"on_zero\":\"文本、陈旧、悬案、历史与 README 细节漏洞全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_stale.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_questions.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_history.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_readme_sync.py\",\"--selftest\"]}]}",
+      "sha256": "4d6fc96d361ed62bd08238a8515928a5bb93e021a8151ef2c3e53fd78cd11d75",
       "status": "resolved"
     },
     "questions/18-harden-spec-gates-and-probes.md": {
       "body_sha256": "79bc4a89f9fdbfc79b661c7f5cd4ee0ef22dd87b3466914597c41ecba86d1ade",
-      "settling": "python3 zreflect/check_ab.py --selftest && python3 zreflect/check_invariants.py --selftest && python3 zreflect/check_locks.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/doctor.py --selftest —— rc=0 ⇒ 7 个 Spec 配置型闸门与探针漏洞全部收口；rc≠0 ⇒ 仍有类型、路径或探测绕过",
-      "sha256": "bfbd05e2de5f4a6565b6adb9141380d623a411c6f33c40e156eb954ccd754577",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有类型、路径或探测绕过\",\"on_zero\":\"7 个 Spec 配置型闸门与探针漏洞全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_ab.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_invariants.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_locks.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_pins.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_secrets.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_world.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/doctor.py\",\"--selftest\"]}]}",
+      "sha256": "b11885e64bb48e705a856153715e85252542978727c5c6847b72f09561060cbe",
       "status": "resolved"
     },
     "questions/19-harden-python-static-gates-and-examples.md": {
       "body_sha256": "3229c5317aa889563cb2342ce878e0d0cfb66650c14a7fc91580b12e897c3668",
-      "settling": "python3 zreflect/check_i18n.py --selftest && python3 zreflect/check_snapshots.py --selftest && python3 zreflect/check_explain.py --selftest && python3 zreflect/check_lint.py --selftest && python3 zreflect/harness.py && python3 zreflect/examples.py --all —— rc=0 ⇒ Python 静态闸门、harness 与 examples 覆盖盲区全部收口；rc≠0 ⇒ 仍有静态门禁或假绿口子",
-      "sha256": "ca73ee793e8a83aea4a91180464a06e539b4e3a58a41d48d3dc92a3eed13a751",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有静态门禁或假绿口子\",\"on_zero\":\"Python 静态闸门、harness 与 examples 覆盖盲区全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_snapshots.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_explain.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_lint.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]},{\"argv\":[\"{python}\",\"zreflect/examples.py\",\"--all\"]}]}",
+      "sha256": "38ba2f901ddb213c6d3ed8055d59a7464fb629b1ff235f65d785cce889d19a76",
       "status": "resolved"
     },
     "questions/20-eliminate-off-skip-warn-and-optional-downgrades.md": {
       "body_sha256": "4409385f945a1585733e433e67e71677b0a5c06ddf917ea67885c55711115351",
-      "settling": "`python3 zreflect/registry.py --selftest && python3 zreflect/gate.py --selftest && python3 zreflect/check_ab.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_locks.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest` -- rc=0 => core OFF/SKIP/WARN/optional guards hold; rc!=0 => bypass regression",
-      "sha256": "854f2212e70a61cc466f4bb9114877a8507465e187d37aa077f51d26193d599a",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"bypass regression\",\"on_zero\":\"core OFF/SKIP/WARN/optional guards hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/gate.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_ab.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_pins.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_locks.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]}]}",
+      "sha256": "37c7d0935413d85596ae047adab1f6a78dae20792a53b8889cdc077ce254ee34",
       "status": "resolved"
     },
     "questions/21-enforce-full-replay-of-questions-retractions-and-hooks.md": {
       "body_sha256": "c35a4d470b73f9e5663e3c4b7e0920cb86f8beb897cb9860b155289cb1d83345",
-      "settling": "`python3 zreflect/check_questions.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 reflect-local/hook.py --selftest` -- rc=0 => full replay and hook checks hold; rc!=0 => replay or hook regression",
-      "sha256": "56459976b7bbf09c69831e6bb759cc6de4b86b5656ff6ce1113cc8991a800577",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"replay or hook regression\",\"on_zero\":\"full replay and hook checks hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_questions.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"reflect-local/hook.py\",\"--selftest\"]}]}",
+      "sha256": "ba9ac4d5a4a0af4fb342a66be0bee9875ef1d7ca453335bbfff663ea97e291bc",
       "status": "resolved"
     },
     "questions/23-close-exec-position-and-i18n-wire-escapes.md": {
       "body_sha256": "a13b881aa9d33c31b3b0814344cd04b3c3289d86b70eff16d108e8a78a6f4852",
-      "settling": "`python3 zreflect/gate.py --selftest && python3 zreflect/i18n.py --selftest && python3 zreflect/check_i18n.py --selftest && python3 zreflect/doc.py --selftest` -- rc=0 => exec-position prose/escapes and i18n guards hold; rc!=0 => escape regression",
-      "sha256": "37ae5a76c210ddc6ec214a20af513aa02beb8db1346859c8f15375334c31b055",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"escape regression\",\"on_zero\":\"exec-position prose/escapes and i18n guards hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/gate.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/doc.py\",\"--selftest\"]}]}",
+      "sha256": "26d45b16443b16ad30045a3ce3f15cede8be4a58631016e17f3432dcf768f174",
       "status": "resolved"
     },
     "questions/24-eliminate-handwritten-prose-in-living-docs-and-python.md": {
       "body_sha256": "b6ada5d83f43d5ba158823859bda317a9357572987a9da84002c3e5f722b88f1",
-      "settling": "`python3 zreflect/check_explain.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_stale.py --selftest && python3 zreflect/check_explain.py && python3 zreflect/check_facts.py && python3 zreflect/check_stale.py` -- rc=0 => all living-doc and Python prose/number/SHA guards hold; rc!=0 => bypass regression",
-      "sha256": "d829d30d49a20b903928f786dbd55cb8259459c0ff79a422d181384be90b6313",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"bypass regression\",\"on_zero\":\"all living-doc and Python prose/number/SHA guards hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_explain.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_stale.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_explain.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_stale.py\"]}]}",
+      "sha256": "0070a236926f4dcbe056a5fa4753122941a728c1db17ac41c7e3bdecfef8b721",
       "status": "resolved"
     },
     "questions/25-close-static-spec-and-harness-remaining-gaps.md": {
       "body_sha256": "a6ab1c7ba260bbc62d12840d7d27833b910c1ca33e5fb4846117db341330d37a",
-      "settling": "python3 zreflect/check_snapshots.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/examples.py --check && python3 zreflect/harness.py -- rc=0 => all static snapshot, spec gate, secrets reason, harness and examples coverage gaps closed; rc!=0 => gap regression",
-      "sha256": "513836746690c84a224a4798ac90a1d319f4d013049adef66273d1db92377598",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"gap regression\",\"on_zero\":\"all static snapshot, spec gate, secrets reason, harness and examples coverage gaps closed\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_snapshots.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_secrets.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/examples.py\",\"--check\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
+      "sha256": "2a6c4db101dc33df669bda926a49c84390e88377d8f0cb2cda7d5dcf20a82cf4",
       "status": "resolved"
     },
     "questions/27-parallel-settling-replay-semantics.md": {
       "body_sha256": "1534b96ee9d1b98d76e0337dddb6f6cf6065122d29a16f73a839c94314d3b8c2",
-      "settling": "`python3 zreflect/check_questions.py --selftest && python3 zreflect/check_lint.py` -- rc=0 => Parallel field validation, sub-command dedup, and parallel replay hold; rc!=0 => parallel replay regression",
-      "sha256": "856137abae51a70e002907f09524ab48fe4f8ef6544ab82fa2c85291786bd16f",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"parallel replay regression\",\"on_zero\":\"Parallel field validation, sub-command dedup, and parallel replay hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_questions.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_lint.py\"]}]}",
+      "sha256": "5466bf2441b7c5905fdb9c544f3b34dd9c29aee2541828e23f727994c8314000",
       "status": "resolved"
     },
     "questions/28-mechanical-affected-gate-rerun.md": {
       "body_sha256": "4ceb6aa043d1bf96bf26baf9146b378d2383b9ef520a0bfe0b2dc1bf6b3c06cc",
-      "settling": "python3 zreflect/impact.py --selftest && python3 zreflect/registry.py --selftest && python3 zreflect/harness.py --selftest -- rc=0 => pure mechanical affected-gate planner, registry --affected, harness --affected and cross-gate run cache pass; rc!=0 => impact regression",
-      "sha256": "86fb81148b5e9f560d770269ac2261b2574cf55351fff052991eb7bc18645614",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"impact regression\",\"on_zero\":\"pure mechanical affected-gate planner, registry --affected, harness --affected and cross-gate run cache pass\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/impact.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\",\"--selftest\"]}]}",
+      "sha256": "feab8af20a7de136cb76a6c2b757044c475af15c4201708e9ef657ab4eb4f7c4",
       "status": "resolved"
     },
     "questions/35-inprocess-selftest-and-perf.md": {
       "body_sha256": "09e3573a47bb0f542cd20db9c868d4b6f1676d3344eae1e2e3d6fcbeb544cd1b",
-      "settling": "python3 zreflect/gate.py --selftest -- rc=0 => pure in-process script/selftest execution, _INPROC_CACHE dedup, forged env/cache rejection, and red selftest rc!=0 pass; rc!=0 => Q35 regression",
-      "sha256": "7266c492aebcad1c5bb42d27956e9d4a9812ea3bbed78b7522206c918a1c648c",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q35 regression\",\"on_zero\":\"pure in-process script/selftest execution, _INPROC_CACHE dedup, forged env/cache rejection, and red selftest rc!=0 pass\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/gate.py\",\"--selftest\"]}]}",
+      "sha256": "61723d7db46dcb8d105540bc8c3e771f8f8596b5f60d38134def6b63c973be0e",
       "status": "resolved"
     },
     "questions/38-consolidate-trust-facts-and-impact.md": {
       "body_sha256": "7d3f1e79afb8cd3345eb27808ef5fad46c546767e27f704f43cf6126aa8c0aec",
-      "settling": "python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/facts.py --selftest && python3 zreflect/check_facts.py --selftest && python3 zreflect/check_facts_replay.py --selftest && python3 zreflect/impact.py --selftest && python3 zreflect/harness.py --selftest -- rc=0 => Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests; rc!=0 => Q38 incomplete or regression",
-      "sha256": "6c7764b38a71197e65b106e463b6e8f2ac76578d988fe4c3638ffb586e76fe19",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q38 incomplete or regression\",\"on_zero\":\"Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/impact.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\",\"--selftest\"]}]}",
+      "sha256": "08e532c3b9be8067ca88f0d7dbb545b058a31e53a612883e2b7be0a986d4571c",
       "status": "resolved"
     },
     "questions/39-unify-doc-seal-authorization.md": {
       "body_sha256": "db6427e2c508c885d5f8d8e54fbc86f37bd131968cde149abee399a754457b52",
-      "settling": "python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => doc.py governed solely by SEAL.json/SUITE.sig, seal.doc retired, legacy doc_py_sha256 cleaned; rc!=0 => Q39 regression",
-      "sha256": "dc771d2d9b1b0c72fa9de0012bebbcc9935a8519fd0361349e3585171249c78d",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q39 regression\",\"on_zero\":\"doc.py governed solely by SEAL.json/SUITE.sig, seal.doc retired, legacy doc_py_sha256 cleaned\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]}]}",
+      "sha256": "f4d4e0d5c91659db34d1164979375631bf600a9b76aa9f745cb93740dfbd1180",
       "status": "resolved"
     },
     "questions/40-decide-suite-signature-lifetime.md": {
       "body_sha256": "f86cb73e3bc652992e1d262fc4075d4b97c2cc1ee8eb66d490f6033ec79d9fef",
-      "settling": "python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => suite.release verification ignores expiry while enforcing revocation/scope/seq/sig and legacy compat upgrade passes; rc!=0 => Q40 regression",
-      "sha256": "94557445304543b0367a70f572ff85cdfa4a8dcd2c425ee503f848244513396d",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q40 regression\",\"on_zero\":\"suite.release verification ignores expiry while enforcing revocation/scope/seq/sig and legacy compat upgrade passes\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]}]}",
+      "sha256": "f06fc51a9b3d0b473385fbca22a3b92388df68bd3347b4101f8d35373ce24fc0",
       "status": "resolved"
     },
     "questions/41-upgrade-retired-items-hint.md": {
       "body_sha256": "ac1dad8a5b631051a89d5dcd568a70f885c5d3f6e177afb4d7e7bb8f7216805e",
-      "settling": "python3 -m ruff check zreflect/trust.py -- rc=0 => retired-items check in cmd_upgrade passes static lint; rc!=0 => Q41 regression",
-      "sha256": "98bc7abdeab9c8047335290bfd4476f8d4fd0e30f88571c6c0d3dc98ef4caf50",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q41 regression\",\"on_zero\":\"retired-items check in cmd_upgrade passes static lint\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\"zreflect/trust.py\"]}]}",
+      "sha256": "9ac06b6a746213df9ab80d45c977d8624e09d55391b2be6e9cc662046fa90f5a",
       "status": "resolved"
     },
     "questions/42-audit-remediation-code-items.md": {
       "body_sha256": "f50e32a96c13542a4a6945713972bc3666cecb5a3e0f41760b8eb7abf388e5be",
-      "settling": "python3 -m ruff check . && python3 zreflect/trust.py --selftest && python3 zreflect/doctor.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/check_facts_replay.py --selftest -- rc=0 => all remediation code items pass lint and selftests; rc!=0 => Q42 incomplete or regression",
-      "sha256": "61bc312c751e4a23a79e02d3a705a54d49dce622b57f6d300e6b244237530e76",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q42 incomplete or regression\",\"on_zero\":\"all remediation code items pass lint and selftests\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/doctor.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_world.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]}]}",
+      "sha256": "aa5a4c9277728549b9ec08853c4aac4c610ba529d9e0a2cdebff8bd5f7d069c1",
       "status": "resolved"
     },
     "questions/43-pqc-hybrid-crypto-agility.md": {
       "body_sha256": "3351a55087fae6f630b44117da7cd6aebeb0fb01d39a97322b238d125d36d2b9",
-      "settling": "python3 -m ruff check . && python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest -- rc=0 => PQC hybrid signing & multi-algorithm verification pass lint and selftests; rc!=0 => Q43 incomplete or regression",
-      "sha256": "c4bba4345cd05210c76a30c31ccfe252f1b5a0bde0e0842813ddfffdf0862e2a",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q43 incomplete or regression\",\"on_zero\":\"PQC hybrid signing & multi-algorithm verification pass lint and selftests\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]}]}",
+      "sha256": "54d09262eb048f826498a0161ee23db074c805ad88a9f169a3a5fa1331df416c",
       "status": "resolved"
     },
     "questions/44-forbid-history-md-in-folder-mode.md": {
       "body_sha256": "34420c5d53adccaaab1af7afdfa7cefc9d25d99fb2c98a2acf6dbac207a3ef1b",
-      "settling": "python3 -m ruff check . && python3 zreflect/check_history.py --selftest && python3 zreflect/check_i18n.py --selftest -- rc=0 => folder mode forbids HISTORY.md and passes lint/i18n/history selftests; rc!=0 => Q44 incomplete or regression",
-      "sha256": "3f91963260b4fcceaf13b1e676ad5de0eb25392613618d4765927d316872acaa",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q44 incomplete or regression\",\"on_zero\":\"folder mode forbids HISTORY.md and passes lint/i18n/history selftests\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/check_history.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_i18n.py\",\"--selftest\"]}]}",
+      "sha256": "f0c89d41d2dc88afceb973971d311de9f98f31c6685d435b8dd2d90909152a58",
       "status": "resolved"
     },
     "questions/45-no-middle-layers-gate.md": {
       "body_sha256": "abb856b91b4862d045ef5c239355823ad1d1417d49760399625dfa21325bac96",
-      "settling": "python3 -m ruff check . && python3 zreflect/check_layers.py && python3 zreflect/check_layers.py --selftest && python3 zreflect/examples.py check_layers -- rc=0 => no_middle_layers gate, example, and suite scan pass; rc!=0 => Q45 incomplete or middle-layer regression",
-      "sha256": "03f4f33502191725fce7943c0c8bda8ea8a94966f8e1cd14dd35eef12207431e",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q45 incomplete or middle-layer regression\",\"on_zero\":\"no_middle_layers gate, example, and suite scan pass\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/check_layers.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_layers.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/examples.py\",\"check_layers\"]}]}",
+      "sha256": "1dd80089ada969515b25f4f55dda55c0f5162c2e5b07bba9c715ce3fc2b8ed45",
       "status": "resolved"
     },
     "questions/46-split-local-and-upstream-release-anchors.md": {
       "body_sha256": "b3a7f6f75ea7d32f4762701db3aae3ba341521022f53334fe0365f74d40e2dab",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust_core; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from cryptography.hazmat.primitives import serialization; pem=lambda k: k.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode(); h={'schema':2,'repo':'c/a','approver_pub':pem(Ed25519PrivateKey.generate()),'upstream_repo':'fork/einfacht','upstream_workflow':'fork/einfacht/.github/workflows/attest-suite.yml','upstream_ref':'refs/heads/main','lock_core':True,'suite_seq':1}; c=dict(h, upstream_workflow='evil/einfacht/.github/workflows/attest-suite.yml'); sys.exit(0 if any(p.code in ('approval.anchors_broken','approval.receipt_required') for p in trust_core.eval_anchors_integrity(h, c, receipt={'receipts':[]}, repo_name='c/a')) else 1)\" -- rc=0 => upstream static contract (upstream_repo/workflow/ref) is modeled and tamper-locked independently of local approver_pub; rc!=0 => upstream anchor lock missing",
-      "sha256": "71bb1bae2e1979323a8bb7f3c825cef906acbc4f793415b308e39d464a7d9f33",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"upstream anchor lock missing\",\"on_zero\":\"upstream static contract (upstream_repo/workflow/ref) is modeled and tamper-locked independently of local approver_pub\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q46.py\"]}]}",
+      "sha256": "96cd0b055067af21f4da82adf168cfa2c94a97ce7abfbc8b481ea2a5bddfdb0a",
       "status": "resolved"
     },
     "questions/47-signed-key-rotation-receipt.md": {
       "body_sha256": "4c9b7b138c4bb745c3bea374a80e10661a8ebe4bfa51a2e69aa3640033a586e2",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust_core; sys.exit(0 if getattr(trust_core, 'KEY_ROTATE_ACTION', None) == 'key.rotate' else 1)\" -- rc=0 => signed key.rotate receipt contract is implemented and enforced; rc!=0 => key rotation receipt not implemented",
-      "sha256": "29d1700745454807816fd8d51fa9a7c94cb58631bc430edba4613324109c3634",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"key rotation receipt not implemented\",\"on_zero\":\"signed key.rotate receipt contract is implemented and enforced\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q47.py\"]}]}",
+      "sha256": "e768cb3925001f3b888aeb2674adf06d5be4e7e8738804fbddc42dd859727742",
       "status": "resolved"
     },
     "questions/48-clean-consumer-bootstrap-and-deps.md": {
       "body_sha256": "144892ce8d82531424cbfdf554b656376fd943f07204c208936b75c1563769d7",
-      "settling": "python3 -c \"import pathlib,sys; bad=[f for f in ('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md') if '<suite>/reflect-local' in pathlib.Path(f).read_text(encoding='utf-8')]; miss=[f for f in ('README.md','README.zh.md','README.de.md') if 'cryptography' not in pathlib.Path(f).read_text(encoding='utf-8')]; sys.exit(1 if (bad or miss) else 0)\" -- rc=0 => bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency; rc!=0 => consumer reflect-local leak or dependency note missing",
-      "sha256": "2d5030cd22e405a03b73751759e15284c398bb544971e79d5a7e134678a41fce",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"consumer reflect-local leak or dependency note missing\",\"on_zero\":\"bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q48.py\"]}]}",
+      "sha256": "d73ce9f4c7cb120064599d8d26253b229ab0c36f5a2c2b1f7b4f740635508723",
       "status": "resolved"
     },
     "questions/49-external-pr-authors-policy.md": {
       "body_sha256": "ec5d515e65e013860d8fd40c235b1e29b215002fa3fcb990ad665f4161df1c65",
-      "settling": "python3 -c \"import pathlib,subprocess,sys,tempfile; td=tempfile.TemporaryDirectory(); d=td.name; subprocess.run(['git','init','-q',d],check=True); subprocess.run(['git','-C',d,'config','user.email','ext@example.com'],check=True); subprocess.run(['git','-C',d,'config','user.name','Ext'],check=True); open(pathlib.Path(d)/'a.txt','w',encoding='utf-8').write('x'); subprocess.run(['git','-C',d,'add','a.txt'],check=True); subprocess.run(['git','-C',d,'commit','-q','-m','pr'],check=True); mod=pathlib.Path('reflect-local/authors.py').read_text(encoding='utf-8').replace('\\\"noreply@github.com\\\",','\\\"noreply@github.com\\\", \\\"ext@example.com\\\",'); tmp_a=pathlib.Path(d)/'authors.py'; tmp_a.write_text(mod,encoding='utf-8'); r_bad=subprocess.run([sys.executable,'reflect-local/authors.py',d]); r_ok=subprocess.run([sys.executable,str(tmp_a),d]); docs_ok=all('reflect-local/authors.py' in pathlib.Path(f).read_text(encoding='utf-8') for f in ('README.md','README.zh.md','README.de.md')); td.cleanup(); sys.exit(0 if r_bad.returncode==1 and r_ok.returncode==0 and docs_ok else 1)\" && python3 zreflect/check_readme_sync.py -- rc=0 => external PRs adding contributor email to authors.py ALLOW pass while unapproved external commits remain blocked, and trilingual READMEs document the workflow; rc!=0 => authors policy, Settling, or trilingual README docs fail",
-      "sha256": "2db7d16990538d8b17f4c4ce8df03beb653bf93bdd1d2d625732a8774e0877c8",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"authors policy, Settling, or trilingual README docs fail\",\"on_zero\":\"external PRs adding contributor email to authors.py ALLOW pass while unapproved external commits remain blocked, and trilingual READMEs document the workflow\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q49.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_readme_sync.py\"]}]}",
+      "sha256": "ad32700ff8f0c5ca2bad1bf855a3d3ba82271e84f0e8b86c8a3915ca7bd22a48",
       "status": "resolved"
     },
     "questions/50-ci-pr-anchor-base-diff.md": {
       "body_sha256": "5ec868aabe3dc61acb92f6ceb697790adda7d62117d5cd1f778b0ef9c9c04d0a",
-      "settling": "python3 -c \"import pathlib,sys; y=pathlib.Path('.github/workflows/gates.yml').read_text(encoding='utf-8'); sys.exit(0 if 'github.base_ref' in y else 1)\" -- rc=0 => gates.yml verifies pull_request anchors and seal diff against github.base_ref; rc!=0 => CI lacks base_ref baseline verification",
-      "sha256": "3be9397c38eb42d3b00697a05372d3b861657635219f8835fbf2c7f1cae1372e",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"CI lacks base_ref baseline verification\",\"on_zero\":\"gates.yml verifies pull_request anchors and seal diff against github.base_ref\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q50.py\"]}]}",
+      "sha256": "9f62d479a1e9b8f65a447f1ee0435dee2cda9755f7224c73f93af5b6edd6f37c",
       "status": "resolved"
     },
     "questions/51-reissue-suite-sig-for-v1.md": {
       "body_sha256": "dcd954146cf515047733ab60361ad58f0a11fd5e2373be01552e14905e047574",
-      "settling": "python3 -c \"import pathlib,sys; sys.path.insert(0,'zreflect'); import trust_core; att=pathlib.Path('.github/workflows/attest-suite.yml').is_file(); legacy=pathlib.Path('zreflect/SUITE.sig').exists(); ok=att and not legacy and callable(getattr(trust_core,'verify_suite_attestation',None)) and not hasattr(trust_core,'verify_suite_sig'); sys.exit(0 if ok else 1)\" -- rc=0 => v1 SUITE.sig reissue superseded by v2 OIDC attest-suite.yml and verify_suite_attestation; rc!=0 => legacy SUITE.sig or v1 verify_suite_sig still present or attest-suite.yml missing",
-      "sha256": "c9c3ab34b9846489dc2ce97fbfc0408c2a542d3e058b303f00da2705d0e058af",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"legacy SUITE.sig or v1 verify_suite_sig still present or attest-suite.yml missing\",\"on_zero\":\"v1 SUITE.sig reissue superseded by v2 OIDC attest-suite.yml and verify_suite_attestation\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q51.py\"]}]}",
+      "sha256": "64196f5d70dcca4f92369ecd2c9b96cafba9494f3ed01ed7fa727780ba98dad9",
       "status": "resolved"
     },
     "questions/52-suite-switch-action-contract.md": {
       "body_sha256": "85348b1efd25d80d0feab0db5003c33157b138e05f884c2b2e50ce0c66978486",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust_core; sys.exit(0 if getattr(trust_core, 'SUITE_SWITCH_ACTION', None) == 'suite.switch' else 1)\" -- rc=0 => suite.switch action contract is defined; rc!=0 => suite.switch contract not yet implemented",
-      "sha256": "19dcf6ae048ac6edcafa4b5bed5a179d0ca5627b7e637d1e2d7e46719d5c57a5",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"suite.switch contract not yet implemented\",\"on_zero\":\"suite.switch action contract is defined\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q52.py\"]}]}",
+      "sha256": "78e3a5acf009a7de9863c30e06253af86c37eeb6411edfab757e185f1a0b31e1",
       "status": "resolved"
     },
     "questions/53-allow-approved-seq-downgrade-in-core.md": {
       "body_sha256": "21fd322194d1108f6fc3757b52b18419eda6b8fe4949147ecbf23fcbf2b16c1f",
-      "settling": "python3 -c \"import inspect,sys; sys.path.insert(0,'zreflect'); import trust_core; fn=getattr(trust_core,'migrate_anchors',None); sys.exit(1 if not fn or 'allow_switch' not in inspect.signature(fn).parameters else (0 if (lambda r: not r[1] and r[0] and r[0]['suite_seq']==2)(fn({'schema':2,'repo':'o/r','approver_pub':'P','suite_seq':19,'suite_tree_sha256':'a'}, suite_seq=2, suite_tree_sha='b', allow_switch=True)) else 1))\" -- rc=0 => migrate_anchors permits authorized non-monotonic suite_seq switches (19 -> 2); rc!=0 => monotonic suite_seq constraint still blocks switching",
-      "sha256": "0d1d720df54d97e13599b275db75c018e119dc4a9be7a70fc4f205a393c9a8cc",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"monotonic suite_seq constraint still blocks switching\",\"on_zero\":\"migrate_anchors permits authorized non-monotonic suite_seq switches (19 -> 2)\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q53.py\"]}]}",
+      "sha256": "471cb6a3b47e19298a325bfeccc8eb2be20102c4d17e4fc238393c3633c22512",
       "status": "resolved"
     },
     "questions/54-cross-distro-and-approved-downgrade-upgrade.md": {
       "body_sha256": "8aef34f001dc14ce55c5c1876381d71dc2bff02625572587a257edcbd2768214",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'verify_suite_switch', None)) else 1)\" -- rc=0 => trust.py supports approved arbitrary-direction downgrade and cross-distro suite switching; rc!=0 => trust.py still hard-blocks seq decreases",
-      "sha256": "9dd4003e703725967b5b6c08984434e87faa33b70bfdda5004f3506f0d346938",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"trust.py still hard-blocks seq decreases\",\"on_zero\":\"trust.py supports approved arbitrary-direction downgrade and cross-distro suite switching\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q54.py\"]}]}",
+      "sha256": "52764d8d55360f1b2907cfc96846fd8be40f4afcf02dfefa27cfdfeeab62dafb",
       "status": "resolved"
     },
     "questions/55-stateless-compat-check-and-hint.md": {
       "body_sha256": "941e49c821dda501fee39fcdac1070dea750d24fdff722b972775181d4c9eae3",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'compat_report', None)) else 1)\" -- rc=0 => stateless compat_report and --check-upgrade hint inspector are available; rc!=0 => upgrade compatibility hints not yet implemented",
-      "sha256": "eae978a86f611e725516e3a8202a251c2504c3011c108169d3061f93f62d2924",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"upgrade compatibility hints not yet implemented\",\"on_zero\":\"stateless compat_report and --check-upgrade hint inspector are available\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q55.py\"]}]}",
+      "sha256": "02271bc0211db5d01b3e126e86263829246db2688bdad7a5502b8e5135c65d90",
       "status": "resolved"
     },
     "questions/56-non-blocking-retired-gate-switch-hint.md": {
       "body_sha256": "05b2ef82e5cf69e05e785d89635b5200463893c7f66a9474724c6f4798b11513",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if callable(getattr(trust, 'format_compat_hints', None)) else 1)\" -- rc=0 => compat hints are surfaced on upgrade/downgrade instead of hard-blocking clean cross-version switches; rc!=0 => cross-version switches remain blocked on retired gate lists",
-      "sha256": "5dcc417d704b17d95350c49a27846e8cc4de7fd63b05fba97ae886a01b116f1a",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"cross-version switches remain blocked on retired gate lists\",\"on_zero\":\"compat hints are surfaced on upgrade/downgrade instead of hard-blocking clean cross-version switches\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q56.py\"]}]}",
+      "sha256": "44e0b1b04494ab4a14aa6e941c59ecbc22d4018b5f4fd5317dfabc96f8e193c9",
       "status": "resolved"
     },
     "questions/57-approver-block-delegate-suite-switch.md": {
       "body_sha256": "728bab4cd15dc5ef71e3e9c54d25b83f2df9bed806366ff90a686fd6059c1ece",
-      "settling": "python3 -c \"import os,pathlib,sys; sys.path.insert(0,'zreflect'); import trust_core; cands=[pathlib.Path(p)/'approver/store.py' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; p=next((x for x in cands if x.is_file()),None); s=p.read_text(encoding='utf-8') if p else ''; ok_app=('NON_DELEGABLE_ACTIONS' in s and 'suite.switch' in s) if p else True; sys.exit(0 if trust_core.SUITE_SWITCH_ACTION=='suite.switch' and ok_app else 1)\" -- rc=0 => approver control plane (when present) and trust_core enforce single-approval-only for suite.switch; rc!=0 => approver or trust_core does not enforce suite.switch",
-      "sha256": "bc92a55935f7d0763a5a0d42acbe68970b61fba6de183dddc063452313993d02",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"approver or trust_core does not enforce suite.switch\",\"on_zero\":\"approver control plane (when present) and trust_core enforce single-approval-only for suite.switch\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q57.py\"]}]}",
+      "sha256": "cdbf206ab5afad9410cd4caaaed10e228ca5d42554d192cb2825290a4f748d98",
       "status": "resolved"
     },
     "questions/58-version-switching-docs-and-i18n.md": {
       "body_sha256": "b757c9ebe50347d42f39f85b745b18a385020f00de1cc633e0e7ebd6a7b8dbd5",
-      "settling": "python3 -c \"import pathlib,sys; docs=('README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md'); sys.exit(0 if all('suite.switch' in pathlib.Path(d).read_text(encoding='utf-8') for d in docs) else 1)\" -- rc=0 => all three READMEs and SKILL.md document approved version switching and compat hints; rc!=0 => version-switching docs missing",
-      "sha256": "1a7eef98093cdbd523f6a8ee8789930daf5f2d99c3d5ca14156f4fbe9d4daa26",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"version-switching docs missing\",\"on_zero\":\"all three READMEs and SKILL.md document approved version switching and compat hints\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q58.py\"]}]}",
+      "sha256": "2adf1237c077b7ac88894775ef1f87783d760fac0941498aaa6ee9b08a34aed5",
       "status": "resolved"
     },
     "questions/59-e2e-three-distro-switch-roundtrip.md": {
       "body_sha256": "198d3dace230846dd4374ef03d45fb646e650e4aeea746d86174664421d20996",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if any('three_distro' in name for name, _ in trust._cases()) else 1)\" -- rc=0 => E2E three-distro (19 -> 2 -> 3 -> 19) switch selftest is registered and passes; rc!=0 => three-distro switch selftest missing",
-      "sha256": "79299cc292878c06477a606ebce7692a68b8bed0b7faee5769fc9bad94509dc5",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"three-distro switch selftest missing\",\"on_zero\":\"E2E three-distro (19 -> 2 -> 3 -> 19) switch selftest is registered and passes\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q59.py\"]}]}",
+      "sha256": "ead9e58e32e7c0e7db19b81c7d7080d3ff83a670c0700e87508aa499b622ad32",
       "status": "resolved"
     },
     "questions/60-v2-upstream-static-contract.md": {
       "body_sha256": "5b033b3b89247df9c64bddf43d735400458f015fe1561654dbdafe1fa44267cf",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust_core; sys.exit(0 if callable(getattr(trust_core, 'upstream_static_contract', None)) and hasattr(trust_core, 'DEFAULT_UPSTREAM_WORKFLOW') and hasattr(trust_core, 'DEFAULT_UPSTREAM_REF') and getattr(trust_core, 'ATTEST_BUNDLE_NAME', None) == 'SUITE.sig.jsonl' else 1)\" -- rc=0 => v2 static contract model and default constants exist in trust_core; rc!=0 => v2 static contract model not yet defined",
-      "sha256": "8f4dfe49ae8d0e0fe1d6212090dcc3f289329e9113984746a1eca48abaa6a56b",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v2 static contract model not yet defined\",\"on_zero\":\"v2 static contract model and default constants exist in trust_core\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q60.py\"]}]}",
+      "sha256": "a6328f8c91f2e283c88a96c715db39e301415b7d84b37b0c0484364745b7e803",
       "status": "resolved"
     },
     "questions/61-v2-lock-workflow-and-ref-anchors.md": {
       "body_sha256": "2e329d7551a74f252ffaac30fdcd3a2609268cf5af8c632158161ff772ad5404",
-      "settling": "python3 -c \"import inspect,sys; sys.path.insert(0,'zreflect'); import trust_core; fn=getattr(trust_core,'suite_switch_digest',None); sig=inspect.signature(fn) if fn else None; sys.exit(0 if sig and 'upstream_workflow' in sig.parameters and 'upstream_ref' in sig.parameters else 1)\" -- rc=0 => suite_switch_digest and anchor locks cover upstream_workflow and upstream_ref; rc!=0 => static contract fields not yet bound in switch digest",
-      "sha256": "a347fa0f0c116556ab08804ba83198686443b4a49c63e90f5ad7a2b25ab523a9",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"static contract fields not yet bound in switch digest\",\"on_zero\":\"suite_switch_digest and anchor locks cover upstream_workflow and upstream_ref\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q61.py\"]}]}",
+      "sha256": "beb57dd9c5c0eb7668396373149b66eb9430d2ac0f9022a6bd63f996566e5105",
       "status": "resolved"
     },
     "questions/62-v2-gh-attestation-verifier.md": {
       "body_sha256": "70354a7d80fb61d48f86e86bbaba4d1cca6c9cf62b6e24c3a9530f7cd162d6a3",
-      "settling": "python3 -c \"import inspect,sys; sys.path.insert(0,'zreflect'); import trust,trust_core; fn=getattr(trust,'verify_gh_attestation',None); core=getattr(trust_core,'verify_suite_attestation',None); sys.exit(0 if callable(core) and callable(fn) and {'repo','workflow','source_ref','bundle_path'}.issubset(inspect.signature(fn).parameters) else 1)\" -- rc=0 => verify_suite_attestation and verify_gh_attestation adapter exist with full contract parameters; rc!=0 => v2 gh attestation verifier missing",
-      "sha256": "2567bd00327f7e219ece8eff2e5395afff096aebc645c3aab07cf614ac67e3b5",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v2 gh attestation verifier missing\",\"on_zero\":\"verify_suite_attestation and verify_gh_attestation adapter exist with full contract parameters\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q62.py\"]}]}",
+      "sha256": "91d34248d43f4f610a9f19f3a180f8432d0477bc753a9e6314dcd3a17b3a1421",
       "status": "resolved"
     },
     "questions/63-github-actions-oidc-attest-workflow.md": {
       "body_sha256": "df0bf2cdfbf9faf9b12534208e747e3302898f60960ed9408a913e0df2eb1b74",
-      "settling": "python3 -c \"import pathlib,sys; p=pathlib.Path('.github/workflows/attest-suite.yml'); t=p.read_text(encoding='utf-8') if p.is_file() else ''; sys.exit(0 if p.is_file() and 'attest-build-provenance' in t and 'id-token: write' in t and 'attestations: write' in t and 'pull_request' not in t else 1)\" -- rc=0 => attest-suite.yml exists with OIDC provenance permissions and no pull_request trigger; rc!=0 => OIDC attestation workflow missing or unsafe",
-      "sha256": "7b8bffab04da40ca8d8ab395638a46eabd3dcf200dcd68e53a5bbeca21eed41c",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"OIDC attestation workflow missing or unsafe\",\"on_zero\":\"attest-suite.yml exists with OIDC provenance permissions and no pull_request trigger\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q63.py\"]}]}",
+      "sha256": "6c369fd470126783c735ea671b38046d29b049abefac5df48cef972613b479ed",
       "status": "resolved"
     },
     "questions/64-upgrade-and-switch-use-v2-attestation.md": {
       "body_sha256": "ad0b4f8a08455834ea4154e326a3866266d8b88c87aefba7a3b9671fbc06a45f",
-      "settling": "python3 -c \"import pathlib,sys; t=pathlib.Path('zreflect/trust.py').read_text(encoding='utf-8'); sys.exit(0 if 'SUITE.sig.jsonl' in t and 'verify_suite_attestation' in t and 'verify_gh_attestation' in t else 1)\" -- rc=0 => upgrade, suite switch, and verification flows in trust.py use v2 SUITE.sig.jsonl attestation; rc!=0 => trust.py not yet switched to v2 attestation",
-      "sha256": "2b88214a1a24fe909b3baa66f043a60dfb114974d65e87b132ee47cf710ee360",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"trust.py not yet switched to v2 attestation\",\"on_zero\":\"upgrade, suite switch, and verification flows in trust.py use v2 SUITE.sig.jsonl attestation\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q64.py\"]}]}",
+      "sha256": "d96cc1e35c119b5c53c0b13dba8275b6789f950b8be9501bc99484f3b13531b0",
       "status": "resolved"
     },
     "questions/65-retire-v1-upstream-key-and-release-cli.md": {
       "body_sha256": "ff00151f98a77d1a24b5f92277677af29778ee6dd50df16bcf3eae5ef622ec6d",
-      "settling": "python3 -c \"import pathlib,sys; sys.path.insert(0,'zreflect'); import trust,trust_core; tc=pathlib.Path('zreflect/trust_core.py').read_text(encoding='utf-8'); tr=pathlib.Path('zreflect/trust.py').read_text(encoding='utf-8'); ok=(not hasattr(trust_core,'verify_suite_sig') and not hasattr(trust,'_cmd_release') and 'upstream_release_pub' not in tc and 'upstream_release_pub' not in tr and not pathlib.Path('zreflect/SUITE.sig').exists()); sys.exit(0 if ok else 1)\" -- rc=0 => all v1 upstream_release_pub, verify_suite_sig, --release, and SUITE.sig artifacts are retired; rc!=0 => v1 upstream release code still exists",
-      "sha256": "1ea43acf1ee7ec881f96fcc26bf33680c2e9a0d9d0f5f6eb761baea8f5c10da5",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v1 upstream release code still exists\",\"on_zero\":\"all v1 upstream_release_pub, verify_suite_sig, --release, and SUITE.sig artifacts are retired\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q65.py\"]}]}",
+      "sha256": "a106ecce1990ca6172ec35401eb285e877d2cc0b66125af4255ea6284331a19c",
       "status": "resolved"
     },
     "questions/66-approver-drop-suite-release-v1.md": {
       "body_sha256": "c9c5f5557a778dea01121ce1492e703eddcc2a1ee55063fbdfd52d245aa5d212",
-      "settling": "python3 -c \"import os,pathlib,sys; sys.path.insert(0,'zreflect'); import trust_core; cands=[pathlib.Path(p)/'approver/store.py' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; p=next((x for x in cands if x.is_file()),None); s=p.read_text(encoding='utf-8') if p else ''; ok_app=('suite.switch' in s and 'key.rotate' in s and 'suite.release' not in s) if p else True; ok_core='suite.release' not in pathlib.Path('zreflect/trust_core.py').read_text(encoding='utf-8') and 'suite.release' not in pathlib.Path('zreflect/trust.py').read_text(encoding='utf-8'); sys.exit(0 if trust_core.SUITE_SWITCH_ACTION=='suite.switch' and ok_app and ok_core else 1)\" -- rc=0 => approver store (when present) and core drop retired suite.release while retaining key.rotate and suite.switch guards; rc!=0 => v1 suite.release still active",
-      "sha256": "8d6389d8fe43bfee6a502b98839a3361ed0ed0fd6f5f605e17a01dbf90bbf8ce",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v1 suite.release still active\",\"on_zero\":\"approver store (when present) and core drop retired suite.release while retaining key.rotate and suite.switch guards\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q66.py\"]}]}",
+      "sha256": "e0f46e25e8979b3ffa276a1fdf55afe89be517a1e8bc7d09ba915394804f45f3",
       "status": "resolved"
     },
     "questions/67-v2-e2e-oidc-upgrade-and-switch-selftest.md": {
       "body_sha256": "4a127a13d5ca5f6c10787fb80e93a620f3734c7a43ecec9cd76d846709c77acf",
-      "settling": "python3 zreflect/trust_core.py --selftest && python3 zreflect/trust.py --selftest && python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; sys.exit(0 if any('oidc' in n or 'attest' in n for n,_ in trust._cases()) else 1)\" -- rc=0 => v2 OIDC attestation selftests pass cleanly; rc!=0 => v2 OIDC selftest missing or failing",
-      "sha256": "94c707a875d77e391d8395487395ebc2449e72916259247fde29c44d00e82761",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v2 OIDC selftest missing or failing\",\"on_zero\":\"v2 OIDC attestation selftests pass cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"reflect-local/settlers/q67.py\"]}]}",
+      "sha256": "6ff93fc56bf5ecc9f34146ffc957945877ae5504e4ded330ca8e7fa9f0e58bd7",
       "status": "resolved"
     },
     "questions/68-v2-i18n-trilingual-docs-and-skill-sync.md": {
       "body_sha256": "978b12fe9ca39e132cc8768a18314b7f72b1ed033ef35bdf5bc70cd5eb6c9bca",
-      "settling": "python3 -c \"import pathlib,re,sys; files=['README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md']; txt='\\n'.join(pathlib.Path(f).read_text(encoding='utf-8') for f in files); bad=re.search(r'upstream_release_pub|--release|SUITE\\.sig(?!\\.jsonl)', txt); sys.exit(0 if 'gh attestation' in txt and 'upstream_workflow' in txt and not bad else 1)\" -- rc=0 => trilingual READMEs and SKILL.md document v2 OIDC contract cleanly; rc!=0 => docs still mention retired v1 release flow or lack v2 OIDC docs",
-      "sha256": "b99dd32d11fc8e79391643a34033ce1fb08d8dbe889db22f554c8b661b8ae855",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"docs still mention retired v1 release flow or lack v2 OIDC docs\",\"on_zero\":\"trilingual READMEs and SKILL.md document v2 OIDC contract cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q68.py\"]}]}",
+      "sha256": "a8cd73e819a6cfd348b69c2e7581cecbb60e2c3855c2e5e18499b2487f118143",
       "status": "resolved"
     },
     "questions/69-ci-and-gates-v2-final-audit.md": {
       "body_sha256": "bf41859d7022af860f803f084fe36d686c4d32b06e377dbc6195a05899ae6945",
-      "settling": "python3 -c \"import pathlib,sys; q51=pathlib.Path('questions/51-reissue-suite-sig-for-v1.md').read_text(encoding='utf-8').lower(); att=pathlib.Path('.github/workflows/attest-suite.yml').is_file(); legacy=pathlib.Path('zreflect/SUITE.sig').exists(); sys.exit(0 if att and not legacy and 'resolved' in q51 else 1)\" -- rc=0 => v2 workflow exists, legacy SUITE.sig retired, and Q51 closed cleanly; rc!=0 => v2 finalization incomplete",
-      "sha256": "cadc25051ecb74daa208502fd693725d7b641a01f88b5616a11c1b688318dc8e",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v2 finalization incomplete\",\"on_zero\":\"v2 workflow exists, legacy SUITE.sig retired, and Q51 closed cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q69.py\"]}]}",
+      "sha256": "095b2e973f436ad35b16e7ed040f57e6a38766400d91ce1bf2197316ff4f5620",
       "status": "resolved"
     },
     "questions/70-v2-naming-and-stale-suite-sig-cleanup.md": {
       "body_sha256": "5a7a95cfac8723ef71309894a6e8b63745219a66cbbaf12339b174e322c928ae",
-      "settling": "python3 -c \"import inspect,pathlib,re,sys; sys.path.insert(0,'zreflect'); import trust,trust_core; p=pathlib.Path('reflect-local/principles.json').read_text(encoding='utf-8'); c=pathlib.Path('reflect-local/check_skill_sync.py').read_text(encoding='utf-8'); ok=(not hasattr(trust,'_try_suite_sig_lock') and not hasattr(trust,'_try_attest_bundle_lock') and 'dst_anc' not in inspect.signature(trust.verify_suite_switch).parameters and 'seal_path' not in inspect.signature(trust.verify_gh_attestation).parameters and 'FBT002' not in inspect.getsource(trust.verify_gh_attestation) and 'seal_and_suite_sig' not in pathlib.Path('zreflect/trust_core.py').read_text(encoding='utf-8') and not re.search(r'SUITE\\.sig(?!\\.jsonl)', p+'\\n'+c)); sys.exit(0 if ok else 1)\" -- rc=0 => v2 OIDC naming, parameters, principles text, and selftest labels match SUITE.sig.jsonl contract cleanly; rc!=0 => stale v1 SUITE.sig names or misleading parameter names remain",
-      "sha256": "5bbe72881327a2bb38d43c6f1970f4f809ca2783100922064a3b1c71190eb3d1",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"stale v1 SUITE.sig names or misleading parameter names remain\",\"on_zero\":\"v2 OIDC naming, parameters, principles text, and selftest labels match SUITE.sig.jsonl contract cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q70.py\"]}]}",
+      "sha256": "c09d2b6e537047c9d414d13bff12f5b99c729340de9ffe87281019d317c7c8ad",
       "status": "resolved"
     },
     "questions/71-collapse-v2-middle-layers-under-c901.md": {
       "body_sha256": "d4d4887948f48afb72279f3560b818d355fc9a55584261daeb259b1c5e5d54db",
-      "settling": "python3 -c \"import inspect,sys; sys.path.insert(0,'zreflect'); import facts,trust,trust_core; ok=(not hasattr(trust,'pinned_upstream_repo') and not hasattr(trust,'_switch_diff_summary') and not hasattr(trust,'_switch_direction') and not hasattr(trust_core,'_verify_sig') and not hasattr(facts,'_doc') and 'default_upstream_repo' not in inspect.signature(trust_core.eval_anchors_integrity).parameters and 'default_upstream_repo' not in inspect.signature(trust_core.anchor_keys_digest).parameters); sys.exit(0 if ok else 1)\" -- rc=0 => redundant pass-throughs and single-use wrapper layers collapsed while keeping C901 within budget; rc!=0 => redundant middle-layer wrappers still present",
-      "sha256": "f679668bd9e44d7c05fefebf0b9c28124348d342c4a1767ca86bcddf68872524",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"redundant middle-layer wrappers still present\",\"on_zero\":\"redundant pass-throughs and single-use wrapper layers collapsed while keeping C901 within budget\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q71.py\"]}]}",
+      "sha256": "444ce0cf29520209b68d313f40793f5da7a639344e04d5681f8a8045fd91b318",
       "status": "resolved"
     },
     "questions/72-fix-select-receipt-shadowing-bug.md": {
       "body_sha256": "dcdc893327f71682370dbb9151f5a6bfe240fc28ad6dcc6568f8ed676141adc4",
-      "settling": "python3 -c \"import datetime,sys; sys.path.insert(0,'zreflect'); import trust_core; pub='dGVzdC1wdWI='; exp=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=1)).isoformat(); bad={'action':'question.modify','repo':'o/r','target':'questions/1.md','prev_sha256':'p_old','target_sha256':'t1','expires_at':exp,'id':'r1','sig':'bad'}; good={'action':'question.modify','repo':'o/r','target':'questions/1.md','prev_sha256':'p_cur','target_sha256':'t1','expires_at':exp,'id':'r2','sig':'ok'}; fn=lambda _b,s,_p:(s=='ok',None); probs=trust_core.verify_receipt({'receipts':[bad,good]},repo_name='o/r',action='question.modify',target='questions/1.md',prev_sha256='p_cur',target_sha256='t1',pub_b64=pub,verify_sig_fn=fn); sys.exit(0 if probs==[] else 1)\" -- rc=0 => select_receipt skips mismatched prev_sha256 or invalid candidates so valid receipt later in bundle succeeds; rc!=0 => earlier stale or bad receipt shadows valid receipt",
-      "sha256": "6852f071178335a88bb5478421024a54a4ce7a313a32239f1c31b3d62cd00bdc",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"earlier stale or bad receipt shadows valid receipt\",\"on_zero\":\"select_receipt skips mismatched prev_sha256 or invalid candidates so valid receipt later in bundle succeeds\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q72.py\"]}]}",
+      "sha256": "7e3ac0f3f58ddc6f47e0ad8e31ff85dfc793a348217bc102c860a0552ed1930f",
       "status": "resolved"
     },
     "questions/73-safe-auto-gc-for-stale-and-invalid-receipts.md": {
       "body_sha256": "87a94612d9922d1532dfbf2a20d33e6b20e697edc69627aa5792bdb09a2f698c",
-      "settling": "python3 -c \"import datetime,json,pathlib,subprocess,tempfile,sys; sys.path.insert(0,'zreflect'); import trust; fut=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=30)).isoformat(); td=tempfile.TemporaryDirectory(); d=td.name; subprocess.run(['git','init','-q',d],check=True); bp=pathlib.Path(d)/'.git'/'einfacht-receipt.json'; anc={'repo':'o/r','approver_pub':'pub','revoked_ids':['rev1'],'questions':{'questions/1.md':{'sha256':'t1'}}}; (pathlib.Path(d)/'ANCHORS.json').write_text(json.dumps(anc),encoding='utf-8'); bp.write_text(json.dumps({'receipts':[{'action':'suite.release','repo':'o/r','target':'zreflect/SEAL.json','prev_sha256':'a','target_sha256':'b','expires_at':4102444800,'id':'old'},{'action':'question.modify','repo':'other/repo','target':'questions/1.md','prev_sha256':'a','target_sha256':'b','expires_at':fut,'id':'wrongrepo'},{'action':'question.modify','repo':'o/r','target':'questions/1.md','prev_sha256':'a','target_sha256':'b','expires_at':fut,'id':'rev1','sig':'s'}]}),encoding='utf-8'); trust.gc_receipts(d); left=json.loads(bp.read_text(encoding='utf-8'))['receipts']; td.cleanup(); sys.exit(0 if left==[] else 1)\" -- rc=0 => gc_receipts prunes retired suite.release, wrong-repo, and revoked receipts automatically; rc!=0 => dead or revoked receipts remain stuck in local bundle",
-      "sha256": "04c0fecf10580c4c3f38071a4c21da8c9abadba3ba1ef43e67639466c7a5857f",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"dead or revoked receipts remain stuck in local bundle\",\"on_zero\":\"gc_receipts prunes retired suite.release, wrong-repo, and revoked receipts automatically\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q73.py\"]}]}",
+      "sha256": "a47e7fa61237f431b638446d5ca22ab515cdb8379c8701d795a9f9cdee951f35",
       "status": "resolved"
     },
     "questions/74-sync-uncommitted-anchors-split-baseline.md": {
       "body_sha256": "6825d1a5ff2b55d6665f172953cdb7fc3c8441e9b5dfceb8adc7d0542b60b743",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import trust; cases=dict(trust._cases()); fn=next((v for k,v in cases.items() if 'split_baseline' in k or 'uncommitted_anchors' in k),None); sys.exit(0 if callable(fn) and fn() else 1)\" -- rc=0 => split uncommitted ANCHORS.json baseline between --submit and --sync converges cleanly without fallback and passes selftest; rc!=0 => uncommitted ANCHORS.json split baseline remains unhandled or fails selftest",
-      "sha256": "cc7d3156ccc99be7ee0a7f37ee1fe5efd125b2bef504589be3204ee97130b803",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"uncommitted ANCHORS.json split baseline remains unhandled or fails selftest\",\"on_zero\":\"split uncommitted ANCHORS.json baseline between --submit and --sync converges cleanly without fallback and passes selftest\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q74.py\"]}]}",
+      "sha256": "50646d7c895aa112653977b5711306181650a4a2cb1a85d6618d352b0afab33c",
       "status": "resolved"
     },
     "questions/75-windows-approver-paths-and-acl-isolation.md": {
       "body_sha256": "5bf4a6da1827c5cb2a6819d879eeeb72cb95e04d13f7f4600a20cbbd77ff5133",
-      "settling": "python3 -c \"import os,pathlib,sys; from unittest.mock import patch; sys.path.insert(0,'zreflect'); import trust; has_fn=callable(getattr(trust,'default_system_pub_dir',None)); ok_win=False; ok_app=True; cands=[pathlib.Path(p)/'approver/cli.py' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; app_cli=next((x for x in cands if x.is_file()),None); exec(\\\"with patch.object(os,'name','nt'), patch.dict(os.environ,{'ProgramData':'C:/ProgramData'}): ok_win=has_fn and 'ProgramData' in str(trust.default_system_pub_dir())\\\"); ok_app=('ProgramData' in app_cli.read_text(encoding='utf-8') and 'S-1-5-32-544' in (app_cli.parent/'crypto.py').read_text(encoding='utf-8')) if app_cli else True; sys.exit(0 if has_fn and ok_win and ok_app else 1)\" -- rc=0 => trust.py and approver support Windows ProgramData paths and SID-based NTFS ACL isolation cleanly; rc!=0 => POSIX-only /etc or /var/lib defaults remain unadapted for Windows",
-      "sha256": "f71e4e57494e78ee624457cf60b7d83f10173c931fcbc54ac6e879e4a130dc16",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"POSIX-only /etc or /var/lib defaults remain unadapted for Windows\",\"on_zero\":\"trust.py and approver support Windows ProgramData paths and SID-based NTFS ACL isolation cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q75.py\"]}]}",
+      "sha256": "44600199470673f02e3934c14ec7bf453770feba49f348f95fe5eb1210466c07",
       "status": "resolved"
     },
     "questions/76-windows-ci-for-approver-and-e2e-integration.md": {
       "body_sha256": "44bed0e9bb43d8b84128f63a6095c93b62fef1e75bd42d5ed0bbb9c89d67206c",
-      "settling": "python3 -c \"import os,pathlib,sys; cands=[pathlib.Path(p)/'.github/workflows/ci.yml' for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p]; wf=next((x for x in cands if x.is_file()),None); has_app_root=any((pathlib.Path(p)/'approver/cli.py').is_file() for p in (os.environ.get('EINFACHT_APPROVER_ROOT',''),'../Einfacht-approve-individual','/mnt/hdd/t3code-projects/Einfacht-approve-individual') if p); txt=wf.read_text(encoding='utf-8') if wf else ''; ok=(True if not has_app_root else bool(wf and 'windows-latest' in txt and 'ubuntu-latest' in txt and 'EINFACHT_ROOT' in txt and 'unittest' in txt)); sys.exit(0 if ok else 1)\" -- rc=0 => Einfacht-approve-individual ships Ubuntu+Windows CI running full tests and EINFACHT_ROOT integration; rc!=0 => Windows Approver CI workflow missing or incomplete",
-      "sha256": "f6506c69786bd771fe73d1728436fc1c9f0013ec5e7cc0de38349e7b0ebe3df8",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Windows Approver CI workflow missing or incomplete\",\"on_zero\":\"Einfacht-approve-individual ships Ubuntu+Windows CI running full tests and EINFACHT_ROOT integration\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q76.py\"]}]}",
+      "sha256": "d6956969ad3e0b8f7402125b56538dff45d4170c55140b8955cef117d48c6b86",
       "status": "resolved"
     },
     "questions/77-trilingual-docs-and-release-readiness-checklist.md": {
       "body_sha256": "63815efe2f729ee300d0863085e9448afc10f3b33ea1a5671635e44aa5f83b13",
-      "settling": "python3 -c \"import pathlib,sys; docs=[pathlib.Path(f).read_text(encoding='utf-8') for f in ('README.md','README.zh.md','README.de.md')]; ok=all(('ProgramData' in d or 'Windows' in d) and 'NTFS' in d for d in docs); sys.exit(0 if ok else 1)\" && python3 zreflect/check_readme_sync.py -- rc=0 => trilingual READMEs document verified Windows NTFS/ProgramData Approver deployment in sync; rc!=0 => trilingual Windows deployment docs not yet added",
-      "sha256": "33b06e2b1d292af32df51ba53f76fdb4d7575f1a1c8dcdaa8881a23366454209",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"trilingual Windows deployment docs not yet added\",\"on_zero\":\"trilingual READMEs document verified Windows NTFS/ProgramData Approver deployment in sync\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q77.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_readme_sync.py\"]}]}",
+      "sha256": "f858b7f887baec75e9ca05e7e2e35c2e034a8a2b97c3e013fcfe002f2bdecb32",
       "status": "resolved"
     },
     "questions/78-purify-layer0-to-layer2-seams.md": {
       "body_sha256": "5c4e376ad47f1eba08f8572ae3f900ea0cf2b77a0285bc5c48f5b74941a1b7c9",
-      "settling": "python3 -c \"import ast,sys; k=ast.parse(open('zreflect/knobs.py',encoding='utf-8').read()); g=ast.parse(open('zreflect/gate.py',encoding='utf-8').read()); i=open('zreflect/i18n.py',encoding='utf-8').read(); imps=lambda t:[a.name.split('.')[0] for n in ast.walk(t) if isinstance(n,ast.Import) for a in n.names]+[n.module.split('.')[0] for n in ast.walk(t) if isinstance(n,ast.ImportFrom) and n.module]; g_src=open('zreflect/gate.py',encoding='utf-8').read(); ok=('ast' not in imps(k) and 'ast' not in imps(g) and 'doc' not in imps(g) and 'PROSE_EXEMPT' not in i and '_repo_root' not in i and 'declares_itself' not in g_src and 'suite_sources' not in g_src and 'scanned_sources' not in g_src and 'direct_environ_problems' not in open('zreflect/knobs.py',encoding='utf-8').read()); sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => Layer 0-2 modules (knobs, i18n, gate) hold clean single boundaries with all commit gates and selftest harness green; rc!=0 => AST/audit/doc leakage or gate/harness regression remains",
-      "sha256": "cb3119ad9db2da6ff418d926b97a40358869b7404de689f98ae1683d587ab91e",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"AST/audit/doc leakage or gate/harness regression remains\",\"on_zero\":\"Layer 0-2 modules (knobs, i18n, gate) hold clean single boundaries with all commit gates and selftest harness green\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q78.py\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
+      "sha256": "26ff9fde49536ab05f86ef968a14146db44cbdb045736529732c3875bd533ae0",
       "status": "resolved"
     },
     "questions/79-unify-question-parser-and-check-consumers.md": {
       "body_sha256": "051cd153ecc1153fec11b85c047c97b570f14afdd5118041338dc8cdc2604369",
-      "settling": "python3 -c \"import ast,os,sys; files=['zreflect/doc.py','zreflect/next.py','zreflect/trust.py']; imps=lambda p:{n.split('.')[0] for node in ast.walk(ast.parse(open(p,encoding='utf-8').read())) for n in ([a.name for a in node.names] if isinstance(node,ast.Import) else ([node.module] if isinstance(node,ast.ImportFrom) and node.module else []))}; no_cq=all('check_questions' not in imps(f) for f in files); tc=open('zreflect/trust_core.py',encoding='utf-8').read(); no_dup='_SETTLING_HDR_RE' not in tc and 'strip_status_settling' not in tc; no_ret=all('check_retractions' not in open(os.path.join('zreflect',f),encoding='utf-8').read() for f in os.listdir('zreflect') if f.endswith('.py')); cs=open('zreflect/check_stale.py',encoding='utf-8').read(); cfr=open('zreflect/check_facts_replay.py',encoding='utf-8').read(); ok=no_cq and no_dup and no_ret and 'HIST_SECS =' not in cs and 'trusted_replay_depth' in cfr; sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => unified question parser, one-way DAG without check_questions back-imports, single run cache, and cleaned check_* consumers pass commit gates and harness; rc!=0 => circular imports, duplicated parser/caches, or gate regressions remain",
-      "sha256": "88536f3cf0f08544453de385d9c5df88aa3dfcf56b09c3bce4d0f9da6223323b",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"circular imports, duplicated parser/caches, or gate regressions remain\",\"on_zero\":\"unified question parser, one-way DAG without check_questions back-imports, single run cache, and cleaned check_* consumers pass commit gates and harness\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q79.py\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
+      "sha256": "e385c97691ee12a2912f2e3fb13d462c6638c1854e3ebdbbdfdc705d4c811726",
       "status": "resolved"
     },
     "questions/80-decompose-registry-facts-and-trust-boundaries.md": {
       "body_sha256": "21b101d296d01b9e8f857f6c7aeb0e7df0859b73733d02ac67833617d49f25ac",
-      "settling": "python3 -c \"import ast,os,sys; hk=open('reflect-local/hook.py',encoding='utf-8').read(); both=[f for f in os.listdir('zreflect') if f.endswith('.py') and {'GATE','MODULE'}<={t.id for s in ast.parse(open(os.path.join('zreflect',f),encoding='utf-8').read()).body if isinstance(s,ast.Assign) for t in s.targets if isinstance(t,ast.Name)}]; d_src=open('zreflect/doc.py',encoding='utf-8').read(); f_src=open('zreflect/facts.py',encoding='utf-8').read(); r_src=open('zreflect/registry.py',encoding='utf-8').read(); t_src=open('zreflect/trust.py',encoding='utf-8').read(); tc_src=open('zreflect/trust_core.py',encoding='utf-8').read(); ok=('GATE =' not in hk and not both and 'def enforced_by(' not in d_src and 'fixture_env' not in f_src and 'FIXTURE_RENAMES' not in r_src and 'ed25519_verify' not in t_src and 'def sha256_file(' not in t_src and 'def select_receipt(' not in tc_src); sys.exit(0 if ok else 1)\" && python3 zreflect/registry.py --run commit && python3 zreflect/examples.py --all && python3 zreflect/harness.py -- rc=0 => platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass; rc!=0 => role overlap, dual declarations, or dead helpers remain",
-      "sha256": "ab9043138c292af04293af4b905d51a3eac9013b5a6e6a5615698a7f7930a7c8",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"role overlap, dual declarations, or dead helpers remain\",\"on_zero\":\"platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q80.py\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"{python}\",\"zreflect/examples.py\",\"--all\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
+      "sha256": "00d20bf8e93e78dc007370c29fe1049c24ca96db8b9001268ae690095f25eb6e",
       "status": "resolved"
     },
     "questions/81-lock-module-boundary-principles.md": {
       "body_sha256": "20bc10c0f7c88f53feda385b46a1a27152d92e9a98bfb44604d57de4e0d2c711",
-      "settling": "python3 -c \"import sys; sys.path.insert(0,'zreflect'); import doc; ids={r.id for r in doc.RULES}; need={'pure_knobs_config','pure_gate_platform','dag_no_upward_imports','layer_dag_acyclic','hook_not_a_gate','gate_and_module_disjoint'}; sys.exit(0 if need<=ids else 1)\" && python3 zreflect/check_facts_replay.py && python3 zreflect/registry.py --run commit && python3 zreflect/harness.py -- rc=0 => all 6 boundary principles registered in doc.RULES, rendered, and enforced cleanly via check_facts_replay; rc!=0 => missing principle rule or architectural regression detected",
-      "sha256": "f7266572ee8eebe977a09a073ad489987377d3ee6cec67cdcf97c0ecf6e542be",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"missing principle rule or architectural regression detected\",\"on_zero\":\"all 6 boundary principles registered in doc.RULES, rendered, and enforced cleanly via check_facts_replay\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q81.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
+      "sha256": "bbf65129bb69019c687af5b93b24833e07cbe0fa6c272c517de31bca55cea365",
       "status": "resolved"
+    },
+    "questions/82-structured-question-header-and-run-steps.md": {
+      "body_sha256": "696c4aa4ce1e04f6a1aa5aaca6fdafec146bdebcb85925165e1646700b3ae396",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Phase 1 migration incomplete\",\"on_zero\":\"Phase 1 complete with byte-0 JSON headers, shared gate.run_steps, and structured Rule commands\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q82.py\"]}]}",
+      "sha256": "84fe4ed20b6234e9137377ddfb095b5c82e1f8f1f2637261b87e219419e7a3c1",
+      "status": "ready-for-agent"
+    },
+    "questions/83-migrate-facts-and-calibrate-to-run-steps.md": {
+      "body_sha256": "9c1c0640b3277549b54ca7ccde59560004daac2edbf3af4bcd11adfe65e926ee",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Phase 2 migration incomplete or shell helpers removed prematurely\",\"on_zero\":\"FACTS.json and calibrate migrated to steps/argv and _PIPE_* regexes removed while run_cmd remains for shell callers\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q83.py\"]}]}",
+      "sha256": "6b93d791b2511d99d75b99cdcf7b42f13d524b66dc1b86c99cfd137c078d0f76",
+      "status": "ready-for-agent"
+    },
+    "questions/84-retire-question-dual-read-and-parser-reanchor.md": {
+      "body_sha256": "bc5d71e64eeb638800358564cca104545a4450ff2a0bc0bc677880184d8e701f",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"legacy markdown question parser regexes still present\",\"on_zero\":\"legacy question dual-read regexes retired from doc.py after consumer migration window closed\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q84.py\"]}]}",
+      "sha256": "1bc0555b6569d9c48efdbab487a7f10f00bd5e93dc04e711f69800061dc80fd1",
+      "status": "ready-for-human"
     }
   },
   "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 36,
-  "suite_tree_sha256": "e71403774b26285a975d053354deae49a7f90bf17bdc13ae5c9992ebae0632de",
+  "suite_seq": 37,
+  "suite_tree_sha256": "c76eb785b6124af411f3990004577376e1ac482fab33cb16c4a9a0bb4ac44fa7",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

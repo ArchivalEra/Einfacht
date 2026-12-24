@@ -1,3 +1,39 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "-m",
+          "ruff",
+          "check",
+          "."
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_history.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_i18n.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "folder mode forbids HISTORY.md and passes lint/i18n/history selftests",
+    "on_nonzero": "Q44 incomplete or regression"
+  }
+}
+```
+
 # 44: 文件夹模式下禁止 `HISTORY.md` 并存
 
 **What to build:** 在 `REFLECT_HISTORY_MODE=folder`（`fold`）模式下，禁止仓库根目录残留或新建 `HISTORY.md`（避免双载体歧义），并在 [skills/einfacht/SKILL.md](../skills/einfacht/SKILL.md) 明确说明 `REFLECT_HISTORY_MODE=folder` 文件夹模式与该约束：
@@ -6,7 +42,3 @@
 3. `skills/einfacht/SKILL.md`：补全 `REFLECT_HISTORY_MODE=folder`（与 `HISTORY/` 目录模式、禁止 `HISTORY.md` 并存）的说明。
 
 **Blocked by:** None
-
-**Status:** resolved
-
-**Settling:** python3 -m ruff check . && python3 zreflect/check_history.py --selftest && python3 zreflect/check_i18n.py --selftest -- rc=0 => folder mode forbids HISTORY.md and passes lint/i18n/history selftests; rc!=0 => Q44 incomplete or regression

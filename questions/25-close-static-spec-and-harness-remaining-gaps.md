@@ -1,12 +1,50 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_snapshots.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_secrets.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/examples.py",
+          "--check"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/harness.py"
+        ]
+      }
+    ],
+    "on_zero": "all static snapshot, spec gate, secrets reason, harness and examples coverage gaps closed",
+    "on_nonzero": "gap regression"
+  }
+}
+```
+
 # 25: 补齐 `check_snapshots`、Spec 闸门类型崩溃/路径穿透与 `harness`/`examples` 覆盖缺口
 
 **What to build:** 补齐 `check_snapshots` 原地修改/星号/相对导入、Spec 闸门顶层非对象崩溃与中间软链接穿透、`secrets.json` 豁免理由、以及 `harness`/`examples` 名录与模块覆盖率检查。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/check_snapshots.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/examples.py --check && python3 zreflect/harness.py -- rc=0 => all static snapshot, spec gate, secrets reason, harness and examples coverage gaps closed; rc!=0 => gap regression
 
 ## 实测问题清单
 

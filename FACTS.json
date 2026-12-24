@@ -1,45 +1,92 @@
 {
- "schema": 1,
- "generated": "2026-12-20T12:57:49+0800",
+ "schema": 2,
+ "generated": "2026-12-24T08:30:48+0800",
  "_why": "facts.ledger_why",
  "facts": {
   "py_files": {
-   "value": 47,
-   "cmd": "python3 zreflect/facts.py --count -files .py",
+   "value": 86,
    "source": "repo",
-   "measured_at": "2026-12-20T12:57:49+0800",
-   "first_seen": "2026-12-02",
+   "measured_at": "2026-12-24T08:30:48+0800",
+   "first_seen": "2026-12-22",
+   "steps": [
+    {
+     "argv": [
+      "{python}",
+      "zreflect/facts.py",
+      "--count",
+      "-files",
+      ".py"
+     ]
+    }
+   ],
    "note": "facts.note.example_fact"
   },
   "md_files": {
-   "value": 82,
-   "cmd": "python3 zreflect/facts.py --count -files .md",
+   "value": 85,
    "source": "repo",
-   "measured_at": "2026-12-20T12:57:49+0800",
-   "first_seen": "2026-12-03"
+   "measured_at": "2026-12-24T08:30:48+0800",
+   "first_seen": "2026-12-22",
+   "steps": [
+    {
+     "argv": [
+      "{python}",
+      "zreflect/facts.py",
+      "--count",
+      "-files",
+      ".md"
+     ]
+    }
+   ]
   },
   "py_lines": {
-   "value": 18243,
-   "cmd": "python3 zreflect/facts.py --count -lines .py",
+   "value": 19512,
    "source": "repo",
-   "measured_at": "2026-12-20T12:57:49+0800",
-   "first_seen": "2026-12-20",
+   "measured_at": "2026-12-24T08:30:48+0800",
+   "first_seen": "2026-12-23",
+   "steps": [
+    {
+     "argv": [
+      "{python}",
+      "zreflect/facts.py",
+      "--count",
+      "-lines",
+      ".py"
+     ]
+    }
+   ],
    "note": "facts.note.bare_number_demo"
   },
   "md_lines": {
-   "value": 1740,
-   "cmd": "python3 zreflect/facts.py --count -md",
+   "value": 3370,
    "source": "repo",
-   "measured_at": "2026-12-20T12:57:49+0800",
-   "first_seen": "2026-12-18",
+   "measured_at": "2026-12-24T08:30:48+0800",
+   "first_seen": "2026-12-24",
+   "steps": [
+    {
+     "argv": [
+      "{python}",
+      "zreflect/facts.py",
+      "--count",
+      "-md"
+     ]
+    }
+   ],
    "note": "facts.note.excludes_machine_block"
   },
   "core_seal": {
-   "value": "e71403774b26285a975d053354deae49a7f90bf17bdc13ae5c9992ebae0632de",
-   "cmd": "python3 zreflect/trust.py --verify-seal",
+   "value": "c76eb785b6124af411f3990004577376e1ac482fab33cb16c4a9a0bb4ac44fa7",
    "source": "seal",
-   "measured_at": "2026-12-20T12:57:49+0800",
-   "first_seen": "2026-12-20",
+   "measured_at": "2026-12-24T08:30:48+0800",
+   "first_seen": "2026-12-23",
+   "steps": [
+    {
+     "argv": [
+      "{python}",
+      "zreflect/trust.py",
+      "--verify-seal"
+     ]
+    }
+   ],
    "note": "facts.note.core_seal"
   }
  }

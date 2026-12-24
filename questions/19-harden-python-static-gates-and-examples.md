@@ -1,12 +1,64 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_i18n.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_snapshots.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_explain.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_lint.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/harness.py"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/examples.py",
+          "--all"
+        ]
+      }
+    ],
+    "on_zero": "Python 静态闸门、harness 与 examples 覆盖盲区全部收口",
+    "on_nonzero": "仍有静态门禁或假绿口子"
+  }
+}
+```
+
 # 19: Python 静态闸门、`harness` 与 `examples` 覆盖盲区
 
 **What to build:** 补全 `check_i18n`、`check_snapshots`、`check_explain`、`check_lint` 的 AST/作用域盲区，并堵住 `harness` 与 `examples` 对 `OFF:`/`SKIP:` 与平台跳过的虚假绿灯。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/check_i18n.py --selftest && python3 zreflect/check_snapshots.py --selftest && python3 zreflect/check_explain.py --selftest && python3 zreflect/check_lint.py --selftest && python3 zreflect/harness.py && python3 zreflect/examples.py --all —— rc=0 ⇒ Python 静态闸门、harness 与 examples 覆盖盲区全部收口；rc≠0 ⇒ 仍有静态门禁或假绿口子
 
 ## 实测问题清单
 

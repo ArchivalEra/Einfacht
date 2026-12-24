@@ -1,12 +1,52 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/registry.py",
+          "--run",
+          "start-of-work"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_i18n.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/next.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/trust_core.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "start-of-work 纳入 CI 且 i18n/next/seal/knobs 盲区全部受控",
+    "on_nonzero": "仍有执行面盲区"
+  }
+}
+```
+
 # 13: 补齐 `start-of-work`、`hook`、`i18n` 与 `next.py` 执行面盲区
 
 **What to build:** 把长期只在文档里存在、实际从不自动触发或存在检查盲区的角落全部接进执行面。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/registry.py --run start-of-work && python3 zreflect/check_i18n.py --selftest && python3 zreflect/next.py --selftest && python3 zreflect/trust_core.py --selftest —— rc=0 ⇒ start-of-work 纳入 CI 且 i18n/next/seal/knobs 盲区全部受控；rc≠0 ⇒ 仍有执行面盲区
 
 ## 实测问题清单
 

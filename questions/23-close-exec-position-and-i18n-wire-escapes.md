@@ -1,12 +1,51 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/gate.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/i18n.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_i18n.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/doc.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "exec-position prose/escapes and i18n guards hold",
+    "on_nonzero": "escape regression"
+  }
+}
+```
+
 # 23: 彻底堵死执行位英文散文/换行注入与 `i18n` 伪造豁免
 
 **What to build:** 收口 `gate.starts_with_interpreter` 的英文散文与 `\n`/`$(...)` 命令链绕过、`i18n._SHARP` 标题伪造以及 `check_i18n` 中 `PINNED:`、`M(var)`、点分前缀与未翻译语言包漏洞。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** `python3 zreflect/gate.py --selftest && python3 zreflect/i18n.py --selftest && python3 zreflect/check_i18n.py --selftest && python3 zreflect/doc.py --selftest` -- rc=0 => exec-position prose/escapes and i18n guards hold; rc!=0 => escape regression
 
 ## 实测问题清单
 

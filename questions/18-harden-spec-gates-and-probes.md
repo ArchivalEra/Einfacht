@@ -1,12 +1,72 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_ab.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_invariants.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_locks.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_pins.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_secrets.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_world.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/doctor.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "7 个 Spec 配置型闸门与探针漏洞全部收口",
+    "on_nonzero": "仍有类型、路径或探测绕过"
+  }
+}
+```
+
 # 18: Spec 配置型闸门与探针漏洞（`ab` / `invariants` / `instruments` / `locks` / `pins` / `secrets` / `world` / `doctor`）
 
 **What to build:** 修复 8 个 Spec 配置型闸门中的类型崩溃、空规则静默通过、字符串匹配绕过、路径逃逸、密钥漏扫与 HTTP/端口探测失真。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/check_ab.py --selftest && python3 zreflect/check_invariants.py --selftest && python3 zreflect/check_locks.py --selftest && python3 zreflect/check_pins.py --selftest && python3 zreflect/check_secrets.py --selftest && python3 zreflect/check_world.py --selftest && python3 zreflect/doctor.py --selftest —— rc=0 ⇒ 7 个 Spec 配置型闸门与探针漏洞全部收口；rc≠0 ⇒ 仍有类型、路径或探测绕过
 
 ## 实测问题清单
 

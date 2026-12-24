@@ -1,12 +1,44 @@
+```json
+{
+  "status": "resolved",
+  "settling": {
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "zreflect/impact.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/registry.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/harness.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "pure mechanical affected-gate planner, registry --affected, harness --affected and cross-gate run cache pass",
+    "on_nonzero": "impact regression"
+  }
+}
+```
+
 # 28: 非自愿式纯机械波及闸门筛选与重跑机制
 
 **What to build:** 基于 `codebase-design` 深模块原则，新增纯机械的改动波及分析模块（`zreflect/impact.py`）并接入 `zreflect/registry.py`（`--affected`）与 `zreflect/harness.py`（`--affected`），根据 `git diff`（或注入的变更路径列表）+ 静态 AST import 反向依赖图 + `GATE = meta(knobs=...)` 声明自动计算必须重跑的闸门与 `--selftest` 集合；任何无法机械证明无波及的变更（核心模块、全局配置、未知路径或 `git` 读取失败）保守退化为全量重跑。
 
 **Blocked by:** None (can start immediately)
 
-**Status:** resolved
 
-**Settling:** python3 zreflect/impact.py --selftest && python3 zreflect/registry.py --selftest && python3 zreflect/harness.py --selftest -- rc=0 => pure mechanical affected-gate planner, registry --affected, harness --affected and cross-gate run cache pass; rc!=0 => impact regression
 
 ## 设计约束（`codebase-design`）
 
