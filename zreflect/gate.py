@@ -326,8 +326,13 @@ def _kill_proc_tree(proc):
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
                        capture_output=True, check=False)
         return
+    killpg = getattr(os, "killpg", None)
+    sigkill = getattr(signal, "SIGKILL", None)
+    if killpg is None or sigkill is None:
+        proc.kill()
+        return
     try:
-        os.killpg(proc.pid, signal.SIGKILL)
+        killpg(proc.pid, sigkill)
     except OSError:
         proc.kill()
 
