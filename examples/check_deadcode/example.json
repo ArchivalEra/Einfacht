@@ -1,0 +1,7 @@
+{
+  "description": "Report OFF when REFLECT_DEADCODE is unset and pass selftest",
+  "platforms": ["posix", "windows"],
+  "steps": [
+    {"argv": ["{python}", "exercise.py"], "contains": ["check_deadcode example ok"]}
+  ]
+}

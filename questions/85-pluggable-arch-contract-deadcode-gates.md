@@ -1,9 +1,39 @@
 ```json
 {
-  "status": "ready-for-agent",
+  "status": "resolved",
   "settling": {
-    "kind": "none",
-    "first_deliverable": "建立可插拔的架构分层(check_arch/import-linter)、调用点契约与跨文件薄包装(check_contracts/Opengrep)、增量死代码(check_deadcode/Skylos)三道闸门及对应 examples/ 与 impact scopes/knobs，并以显式 OFF: 与 ANCHORS.json 接入默认执行面"
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "reflect-local/settlers/q85.py"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_arch.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_contracts.py",
+          "--selftest"
+        ]
+      },
+      {
+        "argv": [
+          "{python}",
+          "zreflect/check_deadcode.py",
+          "--selftest"
+        ]
+      }
+    ],
+    "on_zero": "check_arch, check_contracts, check_deadcode, ruff TID251/TID253, forbid-run-steps-timeout rule, examples, and impact scopes all landed and green",
+    "on_nonzero": "missing pluggable gate, rule, example, or impact scoping regression"
   }
 }
 ```

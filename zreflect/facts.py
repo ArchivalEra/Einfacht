@@ -724,7 +724,7 @@ def cmd_get(argv):
 def _init_skeleton(root, state):
     import trust_core  # noqa: PLC0415
     readme_name = (knobs.readme_names() or ["README.md"])[0]
-    init_off_knobs = set(trust_core.POLICY_KNOBS) - {"REFLECT_SECRETS"}
+    init_off_knobs = (set(trust_core.POLICY_KNOBS) | {"REFLECT_DEADCODE"}) - {"REFLECT_SECRETS"}
     off_gates = ",".join(sorted(
         os.path.basename(g["file"]) for g in registry.gates()[0]
         if g.get("off_reason") and (set(g.get("knobs") or ()) & init_off_knobs)

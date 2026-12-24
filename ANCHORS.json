@@ -1,6 +1,6 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "75fac3e56e35eba8e9a82c77fdbd2dd44194ab3bc0acb8afb05f1de8a18b1f3d",
+  "knobs_sha256": "eb070f310a5c95f30c64e7518a8c3a1219cd011f643f88399a946a2d150e6faf",
   "local_scripts": {
     "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
     "reflect-local/check_skill_sync.py": "01d1db4a209d81e578c9066513b3dab36d44c7acc98a1460b737504912aac09f",
@@ -44,11 +44,15 @@
     "reflect-local/settlers/q81.py": "7dc13ae079afac2913035ca12cfbef25747cd22a5e3e03a39ad488c822686cf3",
     "reflect-local/settlers/q82.py": "2b04eede87739e5c9acf33048f76e4184b3047fc96e914d7e297eb45fd8f113d",
     "reflect-local/settlers/q83.py": "1273b3345614b09d7378a462324636cd23540a0c95c4504bf76b8ef780b035b8",
-    "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d"
+    "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
+    "reflect-local/settlers/q85.py": "ffb678d1f22f056d77c49c0cf9da8a6221e19abe65a4b3fe94ec8ae2b5a43c14"
   },
   "lock_core": true,
   "off_gates": [
     "check_ab.py",
+    "check_arch.py",
+    "check_contracts.py",
+    "check_deadcode.py",
     "check_invariants.py",
     "check_locks.py",
     "check_pins.py",
@@ -56,7 +60,7 @@
     "doctor.py"
   ],
   "policy_files": {
-    "secrets.json": "fd3863d8c3b9c4232a6f8be4f5330716e161adc6819748460b54dbaf15fa0b91"
+    "secrets.json": "61d78cded87997c9cda4236f779645ae206e33f6b43e2a257d34c53430033a42"
   },
   "principles": {
     "no_principles": false,
@@ -449,17 +453,17 @@
     },
     "questions/85-pluggable-arch-contract-deadcode-gates.md": {
       "body_sha256": "f5c2974e501f5a65d9e91e230b17ac8d05833c749b3d28632ceb095d4d18433c",
-      "settling": "{\"first_deliverable\":\"建立可插拔的架构分层(check_arch/import-linter)、调用点契约与跨文件薄包装(check_contracts/Opengrep)、增量死代码(check_deadcode/Skylos)三道闸门及对应 examples/ 与 impact scopes/knobs，并以显式 OFF: 与 ANCHORS.json 接入默认执行面\",\"kind\":\"none\"}",
-      "sha256": "7a1d80f0dc93e3710feb081e6e9356041dd3940b45ddd2eb5dc07281b2bad32b",
-      "status": "ready-for-agent"
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"missing pluggable gate, rule, example, or impact scoping regression\",\"on_zero\":\"check_arch, check_contracts, check_deadcode, ruff TID251/TID253, forbid-run-steps-timeout rule, examples, and impact scopes all landed and green\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q85.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_arch.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_contracts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_deadcode.py\",\"--selftest\"]}]}",
+      "sha256": "c8d20d5e2f6eaffc717ba9c477dc3b11290b227e4619f24aa65a84518ed9ccfe",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 39,
-  "suite_tree_sha256": "19708c085b8f1c2f05da804f7de4949fafe67a952ea3e19257525c2514fe8db3",
+  "suite_seq": 41,
+  "suite_tree_sha256": "2cd2c69d7ca285be361370eb387034bb35db1776725054f0086ee832a7d4f302",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

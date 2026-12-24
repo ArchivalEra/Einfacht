@@ -101,6 +101,8 @@ def _extra_gate_match(rel, gate_file):
     base = os.path.basename(gate_file)
     if rel.startswith("reflect-local/settlers/") and rel.endswith(".py"):
         return base == "check_questions.py"
+    if rel == "sgconfig.yml" or (rel.startswith("contracts/") and rel.endswith((".yml", ".yaml"))):
+        return base == "check_contracts.py"
     return base in _LOCAL_SCOPED_GATES.get(rel, ())
 
 

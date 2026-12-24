@@ -28,6 +28,7 @@
 !/questions/
 !/skills/
 !/examples/
+!/contracts/
 !/.github/
 
 # ---- build / runtime noise: ignored even inside whitelisted dirs ----

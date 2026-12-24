@@ -1,0 +1,7 @@
+{
+  "description": "Report OFF when contracts config is unset and FATAL when explicitly missing",
+  "platforms": ["posix", "windows"],
+  "steps": [
+    {"argv": ["{python}", "exercise.py"], "contains": ["check_contracts example ok"]}
+  ]
+}
