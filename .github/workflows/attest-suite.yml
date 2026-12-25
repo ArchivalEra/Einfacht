@@ -1,20 +1,59 @@
 name: attest-suite
 
 on:
-  push:
+  workflow_run:
+    workflows: ["gates"]
+    types: [completed]
     branches: [main]
-    tags: ["v*"]
 
 permissions:
   id-token: write
   attestations: write
   contents: read
+  actions: read
 
 jobs:
   attest-seal:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Require readme-sync success on the same commit
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, time
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["HEAD_SHA"]
+          for attempt in range(7):
+              raw = subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/actions/runs?head_sha={sha}&event=push&per_page=50"],
+                  text=True,
+              )
+              runs = json.loads(raw).get("workflow_runs", [])
+              readme_runs = [r for r in runs if r.get("name") == "readme-sync"]
+              if readme_runs:
+                  latest = max(readme_runs, key=lambda r: r.get("run_number", 0))
+                  status = latest.get("status")
+                  conclusion = latest.get("conclusion")
+                  if status == "completed":
+                      if conclusion == "success":
+                          print(f"readme-sync ok on {sha} (run #{latest.get('run_number')})")
+                          sys.exit(0)
+                      print(f"FATAL: readme-sync concluded {conclusion!r} on {sha}", file=sys.stderr)
+                      sys.exit(1)
+              if attempt < 6:
+                  time.sleep(5)
+          print(f"FATAL: readme-sync did not complete with success on {sha}", file=sys.stderr)
+          sys.exit(1)
+          PY
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

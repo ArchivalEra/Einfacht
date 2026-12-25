@@ -27,19 +27,19 @@ Mensch und Coding-Agent teilen sich genau eine Quelle — [skills/einfacht/SKILL
 
 Für Out-of-Band-Signaturen läuft [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) unter POSIX als `root` bzw. unter Windows als `SYSTEM`/Administrator mit `%ProgramData%\einfacht-approver\{config,state}`, abgesichert über `icacls` **NTFS**-ACLs (`--harden-win-acl`); einzige Laufzeitabhängigkeit ist unverändertes, nicht mitgeliefertes `cryptography` (optional: `ruff`, `mypy`).
 
-## Entwicklungspfad (2026-09-26 bis 2026-12-24)
+## Entwicklungspfad
 
-Am `2026-09-26` noch als hausinternes „Faktensystem“ in `Octave-Full-Wasm` begonnen, am `2026-09-27` zur eigenständigen Pflege ausgegliedert (`zcode-reflect` `v0.1.0`), danach über strukturelle Aufblähung („unendliche Fäulnis“) hin zu strikt getrennten Modulgrenzen, schneller Ausführung und schlüssellosen OIDC-Releases gereift (Hintergründe in [HISTORY.md](HISTORY.md)):
+Ursprünglich als hausinternes „Faktensystem“ in `Octave-Full-Wasm` begonnen, zur eigenständigen Pflege ausgegliedert (`zcode-reflect` `v0.1.0`), danach über strukturelle Aufblähung („unendliche Fäulnis“) hin zu strikt getrennten Modulgrenzen, schneller Ausführung und schlüssellosen OIDC-Releases gereift (vollständiger Verlauf in [HISTORY.md](HISTORY.md)):
 
-| Zeitraum | Meilenstein | Ergebnis |
-|---|---|---|
-| `2026-09-26`–`2026-10-01` | Faktensystem -> Eigenständig (`v0.1.0` -> `Einfacht`) | Start am `2026-09-26` als `Octave-Full-Wasm`-Faktensystem, Ausgliederung am `2026-09-27` (`v0.1.0`); Trennung von Fakten (`FACTS.json` / `STATE.md`), `Settling:`-Aufgaben, Red-First-`--selftest`-Harness und dreisprachige README-Prüfung (`2026-10-01`). |
-| `2026-10-02`–`2026-11-20` | Schnelles Wachstum & Drift | Plug-in-Tore, Hook-Shims, Trust v1 und fragmentierte Sprachpakete führten zu Zyklen, Durchreich-Schichten und langsamen Commits. |
-| `2026-10-07`–`2026-12-02` | Vertiefung & Bereinigung | Shell-Shims, Paket-Fragmente und Kleinstmodule (`criteria`, `ledger`, `living`, `runner`, `machine`, `echoes`) entfernt; Bündelung auf `knobs.REGISTRY`, AST-Erkennung, `impact.py`, `check_layers` (`2026-12-02`), `check_explain` und [`SKILL.md`](skills/einfacht/SKILL.md). |
-| `2026-11-21`–`2026-12-02` | Trust v2 & OIDC-Release | Reine Verifikationsalgebra (`trust_core.py`) von Adaptern (`trust.py`) getrennt, Ed25519 + ML-DSA-65 an `Einfacht-Approver` ausgelagert und Upstream-Releases auf GitHub Actions OIDC (`attest-suite.yml`, `--upgrade`, `suite.switch`) umgestellt. |
-| `2026-12-03` | Strikter Schichten-DAG & CI | Einweg-Hierarchie (`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`) über 6 AST-Regeln in [`PRINCIPLES.md`](PRINCIPLES.md) festgezogen, veraltete Meilensteine archiviert; CI auf ~4 Min. (Linux) / ~7 Min. (Windows) beschleunigt. |
-| `2026-12-23`–`2026-12-24` | Strukturierte Header & `run_steps` (Q82–Q83) | Alle Fragen auf JSON-Header ab Byte 0 umgestellt, `Rule`, `principles.json` und `FACTS.json` (Schema 2 + `calibrate`) auf das gemeinsame `gate.run_steps` (`argv`, `shell=False`) migriert, lange Inline-Checks nach `reflect-local/settlers/` ausgelagert, `_PIPE_*`-Regex-Wächter entfernt und formatgetrenntes Dual-Read für nicht migrierte Konsumenten beibehalten (Rückbau in Q84). |
-| `2026-12-25` | Einheitlicher Parallel-Pool & CI (Q86) | Pflicht-JSON-Boolean `REFLECT_PARALLEL` in `knobs.json` (Env verboten, `--init` Standard `false`), einheitliche `Local > Global`-Regel pro Eigentümer bei seriellen `steps`, thread-isoliertes `i18n.bind()` / `_INPROC_DEPTH`, `reflect-local/check_parallel.py` sowie 3 parallele CI-Jobs (`gates` / `examples` / `harness` + paralleles `en`/`zh`/`de`-Smoke). |
+| Meilenstein | Ergebnis |
+|---|---|
+| Faktensystem -> Eigenständig (`v0.1.0` -> `Einfacht`) | Start als `Octave-Full-Wasm`-Faktensystem, Ausgliederung als eigenes Repo (`v0.1.0`); Trennung von Fakten (`FACTS.json` / `STATE.md`), `Settling:`-Aufgaben, Red-First-`--selftest`-Harness und dreisprachige README-Prüfung. |
+| Schnelles Wachstum & Drift | Plug-in-Tore, Hook-Shims, Trust v1 und fragmentierte Sprachpakete führten zu Zyklen, Durchreich-Schichten und langsamen Commits. |
+| Vertiefung & Bereinigung | Shell-Shims, Paket-Fragmente und Kleinstmodule (`criteria`, `ledger`, `living`, `runner`, `machine`, `echoes`) entfernt; Bündelung auf `knobs.REGISTRY`, AST-Erkennung, `impact.py`, `check_layers`, `check_explain` und [`SKILL.md`](skills/einfacht/SKILL.md). |
+| Trust v2 & OIDC-Release | Reine Verifikationsalgebra (`trust_core.py`) von Adaptern (`trust.py`) getrennt, Ed25519 + ML-DSA-65 an `Einfacht-Approver` ausgelagert und Upstream-Releases auf GitHub Actions OIDC (`attest-suite.yml`, `--upgrade`, `suite.switch`) umgestellt. |
+| Strikter Schichten-DAG | Einweg-Hierarchie (`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`) über 6 AST-Regeln in [`PRINCIPLES.md`](PRINCIPLES.md) festgezogen und veraltete Meilensteine archiviert. |
+| Strukturierte Header & `run_steps` (Q82–Q83) | Alle Fragen auf JSON-Header ab Byte 0 umgestellt, `Rule`, `principles.json` und `FACTS.json` (Schema 2 + `calibrate`) auf das gemeinsame `gate.run_steps` (`argv`, `shell=False`) migriert, lange Inline-Checks nach `reflect-local/settlers/` ausgelagert, `_PIPE_*`-Regex-Wächter entfernt und formatgetrenntes Dual-Read für nicht migrierte Konsumenten beibehalten (Rückbau in Q84). |
+| Einheitlicher Parallel-Pool & CI (Q86) | Pflicht-JSON-Boolean `REFLECT_PARALLEL` in `knobs.json` (Env verboten, `--init` Standard `false`), einheitliche `Local > Global`-Regel pro Eigentümer bei seriellen `steps`, thread-isoliertes `i18n.bind()` / `_INPROC_DEPTH`, `reflect-local/check_parallel.py`, 3 parallele CI-Jobs (`gates` / `examples` / `harness` + paralleles `en`/`zh`/`de`-Smoke) und OIDC-Attest erst nach grünem `gates` + `readme-sync`. |
 
 ## Repository-Karte
 

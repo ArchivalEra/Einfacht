@@ -27,19 +27,19 @@ Einfacht 把仓库事实拆成**状态**（`STATE.md`）、**原则**（`PRINCIP
 
 配套带外审批后端见 [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver)：POSIX 以 `root` 运行，Windows 以 `SYSTEM` / 管理员运行并将 `%ProgramData%\einfacht-approver\{config,state}` 用 `icacls` 锁定为 **NTFS** 私有 ACL（`--harden-win-acl`）；运行期仅依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
 
-## 演进历程（2026-09-26 → 2026-12-24）
+## 演进历程
 
-`2026-09-26` 起步时还只是 `Octave-Full-Wasm` 内部的一套“事实系统”土特产，`2026-09-27` 摘出独立维护（`zcode-reflect` `v0.1.0`）；随后经历功能扩张带来的“无限腐烂”，最终收敛到模块职责刚性隔离、高性能执行与零密钥 OIDC 自由发版（完整背景见 [HISTORY.md](HISTORY.md)）：
+起步时只是 `Octave-Full-Wasm` 内部的一套“事实系统”土特产，随后摘出独立维护（`zcode-reflect` `v0.1.0`）；经历功能扩张带来的“无限腐烂”，最终收敛到模块职责刚性隔离、高性能执行与零密钥 OIDC 自由发版（完整时间线见 [HISTORY.md](HISTORY.md)）：
 
-| 阶段 | 关键演进 | 收口结果 |
-|---|---|---|
-| `2026-09-26`–`2026-10-01` | 事实系统 → 独立立规（`v0.1.0` → `Einfacht`） | `2026-09-26` 作为 `Octave-Full-Wasm` 事实系统起步，`2026-09-27` 拆库独立维护（`v0.1.0`）；确立 `FACTS.json` / `STATE.md`、`Settling:` 悬案结算、红绿 `--selftest` 框架，并于 `2026-10-01` 更名与确立三语 README 同构校验。 |
-| `2026-10-02`–`2026-11-20` | 快速膨胀与架构腐烂 | 可插拔闸门族、钩子垫片、Trust v1 与多语言小分片叠加出跨层循环依赖、透传中间层与分钟级提交拖慢。 |
-| `2026-10-07`–`2026-12-02` | 深化与铁腕裁剪 | 彻底清除旧 shell 垫片、语言包碎片及碎模块（`criteria`/`ledger`/`living`/`runner`/`machine`/`echoes`），收拢为单一旋钮表、AST 发现名录、`impact.py` 范围筛选、`check_layers`（`2026-12-02`）、`check_explain` 与单源 [`SKILL.md`](skills/einfacht/SKILL.md)。 |
-| `2026-11-21`–`2026-12-02` | Trust v2 与自由发版 | 拆分纯验签代数（`trust_core.py`）与适配层（`trust.py`），将 Ed25519 + ML-DSA-65 签批隔离进外部 `Einfacht-Approver`，上游切换为无密钥 GitHub Actions OIDC 证明发版（`attest-suite.yml`、`--upgrade`、`suite.switch`）。 |
-| `2026-12-03` | 单向分层与极速 CI | 用 [`PRINCIPLES.md`](PRINCIPLES.md) 新增 6 条 AST 原则锁死单向分层 DAG（`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`），归档过时里程碑，全量 CI 降至 Linux 约 4 分钟 / Windows 约 7 分钟。 |
-| `2026-12-23`–`2026-12-24` | 结构化 JSON 头与 `run_steps`（Q82–Q83） | 全部题单迁至第 0 字节定界 JSON 头，`Rule`、`principles.json` 与 `FACTS.json`（schema 2 + `calibrate`）统一迁至公共 `gate.run_steps`（`argv`、`shell=False`），长内联判据沉淀到 `reflect-local/settlers/`，移除 `_PIPE_*` 正则守卫，并保留按格式分流的双读兼容未迁移消费仓（撤除见 Q84）。 |
-| `2026-12-25` | 统一并行池与并行 CI（Q86） | `knobs.json` 新增必填严格 JSON 布尔 `REFLECT_PARALLEL`（禁环境变量，`--init` 默认 `false`），全仓单一 `Local > Global` 归属物级并发池且 `steps` 内强制串行，修复线程隔离 `i18n.bind()` / `_INPROC_DEPTH`，新增 `reflect-local/check_parallel.py`，CI 拆为 3 并行 job（`gates` / `examples` / `harness` + 并发 `en`/`zh`/`de` 冒烟）。 |
+| 关键演进 | 收口结果 |
+|---|---|
+| 事实系统 → 独立立规（`v0.1.0` → `Einfacht`） | 从 `Octave-Full-Wasm` 事实系统起步并拆库独立维护（`v0.1.0`）；确立 `FACTS.json` / `STATE.md`、`Settling:` 悬案结算、红绿 `--selftest` 框架，并更名与确立三语 README 同构校验。 |
+| 快速膨胀与架构腐烂 | 可插拔闸门族、钩子垫片、Trust v1 与多语言小分片叠加出跨层循环依赖、透传中间层与提交拖慢。 |
+| 深化与铁腕裁剪 | 彻底清除旧 shell 垫片、语言包碎片及碎模块（`criteria`/`ledger`/`living`/`runner`/`machine`/`echoes`），收拢为单一旋钮表、AST 发现名录、`impact.py` 范围筛选、`check_layers`、`check_explain` 与单源 [`SKILL.md`](skills/einfacht/SKILL.md)。 |
+| Trust v2 与自由发版 | 拆分纯验签代数（`trust_core.py`）与适配层（`trust.py`），将 Ed25519 + ML-DSA-65 签批隔离进外部 `Einfacht-Approver`，上游切换为无密钥 GitHub Actions OIDC 证明发版（`attest-suite.yml`、`--upgrade`、`suite.switch`）。 |
+| 单向分层 | 用 [`PRINCIPLES.md`](PRINCIPLES.md) 新增 6 条 AST 原则锁死单向分层 DAG（`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`）并归档过时里程碑。 |
+| 结构化 JSON 头与 `run_steps`（Q82–Q83） | 全部题单迁至第 0 字节定界 JSON 头，`Rule`、`principles.json` 与 `FACTS.json`（schema 2 + `calibrate`）统一迁至公共 `gate.run_steps`（`argv`、`shell=False`），长内联判据沉淀到 `reflect-local/settlers/`，移除 `_PIPE_*` 正则守卫，并保留按格式分流的双读兼容未迁移消费仓（撤除见 Q84）。 |
+| 统一并行池与并行 CI（Q86） | `knobs.json` 新增必填严格 JSON 布尔 `REFLECT_PARALLEL`（禁环境变量，`--init` 默认 `false`），全仓单一 `Local > Global` 归属物级并发池且 `steps` 内强制串行，修复线程隔离 `i18n.bind()` / `_INPROC_DEPTH`，新增 `reflect-local/check_parallel.py`，CI 拆为 3 并行 job（`gates` / `examples` / `harness` + 并发 `en`/`zh`/`de` 冒烟），并将 OIDC 发版证明置于 `gates` 与 `readme-sync` 全部通过之后。 |
 
 ## 仓库文件地图
 
