@@ -1005,6 +1005,11 @@ def _record_ok_gate(res, f, out):
 
 
 def _record_gate_result(res, f, rc, out):
+    if rc is None:
+        res["error"] += 1
+        res["error_list"].append(f)
+        res["fail_out"][f] = out or i18n.emit("fatal", f"timeout: {f}")
+        return
     if rc == 0:
         _record_ok_gate(res, f, out)
         return
@@ -1373,12 +1378,13 @@ def _cases():
         ("★ gate.empty_input_fatals", lambda: raises(lambda: require_nonempty("x", []))),
         ("★ gate.phase_tracks_four_tiers",
          lambda: (lambda ph: ph["fatal_list"] == ["d.py"] and ph["skip_list"] == ["e.py"]
+                  and ph["error_list"] == ["t.py"] and "timeout" in ph["fail_out"].get("t.py", "")
                   and ph["ran"] == 1
                   and "FATAL: cfg" in ph["fail_out"].get("d.py", ""))(
-             run_phase("commit", ["a.py", "b.py", "c.py", "d.py", "e.py"],
+             run_phase("commit", ["a.py", "b.py", "c.py", "d.py", "e.py", "t.py"],
                        runner=lambda f: {"a.py": (0, ""), "b.py": (0, "OFF: x"),
                                          "c.py": (1, "bad"), "d.py": (2, "FATAL: cfg"),
-                                         "e.py": (0, "SKIP: opt")}[f],
+                                         "e.py": (0, "SKIP: opt"), "t.py": (None, "")}[f],
                        default_parallel=False))),
         ("★ gate.phase_catches_stderr_skip_after_ok",
          lambda: (lambda ph: ph["skipped"] == 1 and ph["ran"] == 0 and ph["skip_list"] == ["s.py"])(

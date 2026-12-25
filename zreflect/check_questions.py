@@ -573,7 +573,7 @@ def _anchor_before_exec_case():
 
 
 GATE = meta("Question ledger gate", "an unresolved question must carry a runnable settler",
-            knobs=("REFLECT_QUESTIONS",), name_dependent=True)
+            knobs=("REFLECT_QUESTIONS",), name_dependent=True, parallel=False)
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.questions"),

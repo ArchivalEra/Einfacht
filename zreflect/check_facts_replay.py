@@ -407,7 +407,8 @@ GATE = meta("Replay gate", "ledger cmds re-run verbatim (bare-value contract: st
             knobs=("REFLECT_FACTS", "REFLECT_QUESTIONS", "REFLECT_REPLAY", "REFLECT_REPLAY_TIMEOUT"),
             scopes=("PRINCIPLES.md",),
             name_dependent=True,
-            off_reason="closes only when REFLECT_REPLAY=off is explicitly set")
+            off_reason="closes only when REFLECT_REPLAY=off is explicitly set",
+            parallel=False)
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.facts_replay"), _cases, run))
