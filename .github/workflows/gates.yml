@@ -137,4 +137,4 @@ jobs:
       - name: 语言包端到端自证（en / zh / de 并发）
         shell: bash
         run: |
-          python -c "import concurrent.futures,os,subprocess,sys; langs=('en','zh','de'); run=lambda l:(l,subprocess.run([sys.executable,'zreflect/harness.py','--lang-smoke'],env={**os.environ,'REFLECT_LANG':l},capture_output=True,text=True,encoding='utf-8',errors='replace')); res=list(concurrent.futures.ThreadPoolExecutor(max_workers=3).map(run,langs)); [print(f'--- REFLECT_LANG={l}\n{p.stdout}{p.stderr}',end='') for l,p in res]; sys.exit(1 if any(p.returncode!=0 for _,p in res) else 0)"
+          python -c "import concurrent.futures,os,subprocess,sys; sys.stdout.reconfigure(encoding='utf-8',errors='replace'); langs=('en','zh','de'); run=lambda l:(l,subprocess.run([sys.executable,'zreflect/harness.py','--lang-smoke'],env={**os.environ,'REFLECT_LANG':l,'PYTHONUTF8':'1'},capture_output=True,text=True,encoding='utf-8',errors='replace')); res=list(concurrent.futures.ThreadPoolExecutor(max_workers=3).map(run,langs)); [print(f'--- REFLECT_LANG={l}\n{p.stdout}{p.stderr}',end='') for l,p in res]; sys.exit(1 if any(p.returncode!=0 for _,p in res) else 0)"
