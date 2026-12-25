@@ -169,10 +169,16 @@ def run_gates(repo, listing=None):
     for rel in missing_decl:
         lines.append(str(M("registry.missing_declaration", files=rel)))
         bad += 1
-    import concurrent.futures  # noqa: PLC0415
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 4, max(1, len(listing)))) as pool:
-        env = {**os.environ, "GATE_REPO": repo}
-        results = list(pool.map(lambda r: _run_selftest_target(repo, r, check_advert=True, env=env), listing))
+    import gate  # noqa: PLC0415
+    import knobs  # noqa: PLC0415
+    env = {**os.environ, "GATE_REPO": repo}
+    par, err = knobs.parallel_with_status(repo)
+    use_par = bool(par) if err is None else False
+    results = gate.pool_map(
+        listing,
+        lambda r: _run_selftest_target(repo, r, check_advert=True, env=env),
+        parallel=use_par,
+    )
     for passed, out in results:
         lines += out
         n += 1
@@ -225,11 +231,15 @@ def run_modules(repo, *, lang_smoke=False):
     gates = {g["file"] for g in gs}
     lines = []
     n = bad = 0
-    import concurrent.futures  # noqa: PLC0415
+    import gate  # noqa: PLC0415
+    import knobs  # noqa: PLC0415
     targets = [m for m in mods if m not in gates
                and (not lang_smoke or os.path.basename(m) not in _LANG_INVARIANT_MODULES)]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 4, max(1, len(targets)))) as pool:
-        results = list(pool.map(lambda m: _run_selftest_target(repo, m), targets))
+    results = gate.pool_map(
+        targets,
+        lambda m: _run_selftest_target(repo, m),
+        parallel=knobs.parallel_default(repo),
+    )
     for ok, mod_lines in results:
         n += 1
         lines += mod_lines
@@ -279,6 +289,8 @@ def _configurable_fixture(repo, tmp, registry):
     for f in ("R1", "R2", "R3"):
         open(os.path.join(tmp, f + ".md"), "w", encoding="utf-8").write(
             "# %s\n\n[R1](R1.md) [R2](R2.md) [R3](R3.md)\n" % f)
+    open(os.path.join(tmp, "knobs.json"), "w", encoding="utf-8").write(
+        '{"REFLECT_PARALLEL": false}\n')
 
     env = dict(os.environ)
     env["GATE_REPO"] = tmp
@@ -305,19 +317,19 @@ def _core_must_run(repo):
 
 def _renamed_all_green(repo, gates, env):
     """After renaming, every single gate must be green (and core gates not OFF). Returns `(ok_count, [(rel, detail)])`."""
-    import concurrent.futures  # noqa: PLC0415
+    import gate  # noqa: PLC0415
+    import knobs  # noqa: PLC0415
     bad = []
     core = _core_must_run(repo)
 
     def _one(rel):
         return rel, *_run([sys.executable, os.path.join(repo, rel)], cwd=repo, env=env)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 4, max(1, len(gates)))) as pool:
-        for rel, rc, out in pool.map(_one, gates):
-            if rc != 0:
-                bad.append((rel, " | ".join(_tail(out, 2)) or ("rc=%d" % rc)))
-            elif os.path.basename(rel) in core and (out or "").lstrip().startswith("OFF:"):
-                bad.append((rel, "unexpected OFF in configurable fixture"))
+    for rel, rc, out in gate.pool_map(gates, _one, parallel=knobs.parallel_default(repo)):
+        if rc != 0:
+            bad.append((rel, " | ".join(_tail(out, 2)) or ("rc=%d" % rc)))
+        elif os.path.basename(rel) in core and (out or "").lstrip().startswith("OFF:"):
+            bad.append((rel, "unexpected OFF in configurable fixture"))
     return len(gates) - len(bad), bad
 
 
@@ -328,16 +340,19 @@ def _default_names_go_red(repo, gates, tmp):
     knobs -- the fixture's `env` still runs renamed, and this criterion cannot
     hold.
     """
-    import concurrent.futures  # noqa: PLC0415
+    import gate  # noqa: PLC0415
+    import knobs  # noqa: PLC0415
     clean = {k: v for k, v in os.environ.items() if not k.startswith("REFLECT_")}
     clean["GATE_REPO"] = tmp
     red = set()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 4, max(1, len(gates)))) as pool:
-        for rel, (rc, _o) in zip(gates, pool.map(
-            lambda r: _run([sys.executable, os.path.join(repo, r)], cwd=repo, env=clean), gates
-        ), strict=True):
-            if rc != 0:
-                red.add(os.path.basename(rel))
+    res = gate.pool_map(
+        gates,
+        lambda r: _run([sys.executable, os.path.join(repo, r)], cwd=repo, env=clean),
+        parallel=knobs.parallel_default(repo),
+    )
+    for rel, (rc, _o) in zip(gates, res, strict=True):
+        if rc != 0:
+            red.add(os.path.basename(rel))
     import registry  # noqa: PLC0415
     gs, _ = registry.gates(os.path.join(repo, "zreflect"))
     need = red_need(gs)

@@ -1,5 +1,8 @@
-from facts import fact
-
-
 def measure():
-    return {"answer": fact(42, "python3 -c \"print(42)\"", "custom collector")}
+    return {
+        "answer": {
+            "value": 42,
+            "steps": [{"argv": ["{python}", "-c", "print(42)"]}],
+            "source": "custom collector",
+        }
+    }

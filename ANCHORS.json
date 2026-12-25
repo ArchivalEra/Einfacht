@@ -1,10 +1,10 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "eb070f310a5c95f30c64e7518a8c3a1219cd011f643f88399a946a2d150e6faf",
+  "knobs_sha256": "a8edf98ea1db7d3349c22614ae89a53c0287901317df5840587b21e033195358",
   "local_scripts": {
     "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
     "reflect-local/check_skill_sync.py": "01d1db4a209d81e578c9066513b3dab36d44c7acc98a1460b737504912aac09f",
-    "reflect-local/hook.py": "133ef51078819b0c09e9da75d2630a389b991b465991380dfb748a58318fbeea",
+    "reflect-local/hook.py": "2f8253f3d3aab217a858ce2b8d475aeb7efbba501b915f2c27d7b331e85fa2f7",
     "reflect-local/principles.json": "88b3218d2c2c97e2ab52a60b45645dabcf7338b6837b60ff42d3f7af71820c1f",
     "reflect-local/settlers/q46.py": "5493a4db8fde1d32ef0c78f5c12f35f7d43fe9ebec05f44a85b1583881f5c9f8",
     "reflect-local/settlers/q47.py": "2a72939a87779ad56fd4daf577cb33bd0b1d3d58c4251ac8d389caaf666da43b",
@@ -45,7 +45,8 @@
     "reflect-local/settlers/q82.py": "2b04eede87739e5c9acf33048f76e4184b3047fc96e914d7e297eb45fd8f113d",
     "reflect-local/settlers/q83.py": "1273b3345614b09d7378a462324636cd23540a0c95c4504bf76b8ef780b035b8",
     "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
-    "reflect-local/settlers/q85.py": "ffb678d1f22f056d77c49c0cf9da8a6221e19abe65a4b3fe94ec8ae2b5a43c14"
+    "reflect-local/settlers/q85.py": "ffb678d1f22f056d77c49c0cf9da8a6221e19abe65a4b3fe94ec8ae2b5a43c14",
+    "reflect-local/settlers/q86.py": "03981bcec0a7c778e061be28a580a10dbc7f3160d24305a030793984b5562502"
   },
   "lock_core": true,
   "off_gates": [
@@ -456,14 +457,20 @@
       "settling": "{\"kind\":\"command\",\"on_nonzero\":\"missing pluggable gate, rule, example, or impact scoping regression\",\"on_zero\":\"check_arch, check_contracts, check_deadcode, ruff TID251/TID253, forbid-run-steps-timeout rule, examples, and impact scopes all landed and green\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q85.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_arch.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_contracts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_deadcode.py\",\"--selftest\"]}]}",
       "sha256": "c8d20d5e2f6eaffc717ba9c477dc3b11290b227e4619f24aa65a84518ed9ccfe",
       "status": "resolved"
+    },
+    "questions/86-unified-owner-parallel-pool-and-retirement.md": {
+      "body_sha256": "d18ea7566b5b66e0a7b5a5e9fda5217bfd106096a9dd79a401ca93fbded16358",
+      "settling": "{\"first_deliverable\":\"新增 reflect-local/settlers/q86.py（校验统一归属物级并发池、Local > Global 真值表、REFLECT_PARALLEL 必填严格布尔校验、退休项清零、并发陷阱修复与同轮缓存覆盖 reflect-local/check_*.py），并在落地后联动 gate.py / knobs.py / check_questions.py / check_facts_replay.py --selftest\",\"kind\":\"none\"}",
+      "sha256": "0daf0ab76f40ac904b07aecd3753332ea543291d39cd67705e9131695b9ceb33",
+      "status": "ready-for-agent"
     }
   },
   "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 42,
-  "suite_tree_sha256": "cce2b927310ffd7daf0a3571de840d1b0d7bead96696ca7867a1efde4c58efd9",
+  "suite_seq": 43,
+  "suite_tree_sha256": "b79b77adfd2555deae389ba83b627a5371d70b64f4038de6aed0dea4d7f44b4d",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

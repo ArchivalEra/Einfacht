@@ -15,7 +15,7 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
 import registry  # noqa: E402
-from gate import fatal, fatal_exit, main_selftest_or, module_meta, repo  # noqa: E402
+from gate import fatal, fatal_exit, module_meta, repo  # noqa: E402
 from i18n import M, Message  # noqa: E402
 
 BLOCK_BEGIN = "<!-- AUTO:FACTS -->"
@@ -754,6 +754,7 @@ def _init_skeleton(root, state):
                       "measured state lives in `" + state + "`.\n\n```bash\n"
                       "python3 zreflect/registry.py --run commit\npython3 zreflect/harness.py\n```\n"),
         knobs.CONFIG_NAME: json.dumps({
+            "REFLECT_PARALLEL": False,
             "REFLECT_MEASURE_MODULE": "measure_example",
             "REFLECT_OFF_GATES": off_gates,
             **({"REFLECT_HISTORY_MODE": "fold"} if knobs.history_mode(root) == "folder" else {}),
@@ -1171,4 +1172,11 @@ def _cases():
 MODULE = module_meta("Facts ledger CLI", "ledger, guards, renderer, living-state, CLI", selftest=True)
 
 if __name__ == "__main__":
-    sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.facts_cli"), _cases, main))
+    _args = sys.argv[1:]
+    _is_init = "--init" in _args and "--selftest" not in _args
+    _rc = gate.activate_or_fatal(require_parallel=not _is_init)
+    if _rc:
+        sys.exit(_rc)
+    if "--selftest" in _args:
+        sys.exit(gate.selftest(M("gate.title.facts_cli"), _cases()))
+    sys.exit(main(_args))

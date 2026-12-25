@@ -150,26 +150,55 @@ def _probe_one(key, raw_entry, run, seconds, out, stats, *, raw_runner=None):
         stats["calibrated"] += 1
 
 
-def _run_probes(f, run, seconds, out, stats, *, raw_runner=None):
-    for key in sorted(f):
-        _probe_one(key, f[key], run, seconds, out, stats, raw_runner=raw_runner)
+def _entry_parallel_pref(k, entry, out):
+    if "parallel" not in entry:
+        return None
+    val = entry.get("parallel")
+    if isinstance(val, bool):
+        return val
+    out.append(M("replay.command_failed", key=k, return_code=2,
+                 command="parallel", detail=quote(repr(val)[:60])))
+    return False
 
 
-def _collect_replay_cmds(f):
-    cmds, steps = [], []
-    for k in sorted(f):
-        entry = f[k] if isinstance(f[k], dict) else {"value": f[k]}
-        if entry.get("replay") is False:
-            continue
-        if "steps" in entry:
-            raw_steps = entry.get("steps")
-            if isinstance(raw_steps, list) and not doc.steps_shape_problems(raw_steps):
-                steps.extend(raw_steps)
-            continue
-        cmd = str(entry.get("cmd") or "").strip()
-        if cmd:
-            cmds.append(cmd)
-    return cmds, steps
+def _run_entry_replay(k, raw_entry, run, seconds, rule_keys, runner_is_mock):
+    entry = raw_entry if isinstance(raw_entry, dict) else {"value": raw_entry}
+    probs: list[i18n.Message] = []
+    st = {"ok": 0, "attempts": 0, "ran": 0}
+    if "parallel" in entry and not isinstance(entry.get("parallel"), bool):
+        _entry_parallel_pref(k, entry, probs)
+        return probs, st
+    _replay_one(k, entry, run, seconds, probs, st, rule_keys=rule_keys,
+                raw_runner=(run if runner_is_mock else None))
+    return probs, st
+
+
+def _run_entry_probe(key, raw_entry, run, seconds, runner_is_mock):
+    probs: list[i18n.Message] = []
+    st = {"calibrate_attempts": 0, "calibrated": 0}
+    _probe_one(key, raw_entry, run, seconds, probs, st, raw_runner=(run if runner_is_mock else None))
+    return probs, st
+
+
+def _entry_par_of(item):
+    entry = item[1]
+    if isinstance(entry, dict) and isinstance(entry.get("parallel"), bool):
+        return entry["parallel"]
+    return None
+
+
+def _run_probes(f, run, seconds, out, stats, *, runner_is_mock=False, default_parallel=None):
+    items = [(k, f[k]) for k in sorted(f)]
+    results = gate.run_owners(
+        items,
+        lambda it: _run_entry_probe(it[0], it[1], run, seconds, runner_is_mock),
+        parallel_of=_entry_par_of,
+        default_parallel=default_parallel,
+    )
+    for probs, st in results:
+        out.extend(probs)
+        stats["calibrate_attempts"] += st["calibrate_attempts"]
+        stats["calibrated"] += st["calibrated"]
 
 
 def _dedup_runner(fn):
@@ -183,28 +212,35 @@ def _dedup_runner(fn):
     return _run
 
 
-def _replay_body(f, rule_keys, run, prewarm, *, raw_runner=None):
+def _replay_body(f, rule_keys, run, *, runner_is_mock=False, default_parallel=None):
     stats: dict[str, Any] = {
         "ok": 0, "attempts": 0, "ran": 0, "calibrate_attempts": 0, "calibrated": 0,
         "problems": [],
     }
     out: list[i18n.Message] = []
-    if prewarm:
-        cmds, steps = _collect_replay_cmds(f)
-        gate.prewarm_cmds(cmds)
-        gate.prewarm_steps(steps)
     seconds = default_timeout()
-    for k in sorted(f):
-        _replay_one(k, f[k], run, seconds, out, stats, rule_keys=rule_keys, raw_runner=raw_runner)
+    base_par = (False if runner_is_mock else knobs.parallel_default()) if default_parallel is None else default_parallel
+    items = [(k, f[k]) for k in sorted(f)]
+    results = gate.run_owners(
+        items,
+        lambda it: _run_entry_replay(it[0], it[1], run, seconds, rule_keys, runner_is_mock),
+        parallel_of=_entry_par_of,
+        default_parallel=base_par,
+    )
+    for probs, st in results:
+        out.extend(probs)
+        stats["ok"] += st["ok"]
+        stats["attempts"] += st["attempts"]
+        stats["ran"] += st["ran"]
     if stats["attempts"] and stats["ran"] == 0:
         out.append(M("replay.none_ran", attempts=stats["attempts"]))
-    _run_probes(f, run, seconds, out, stats, raw_runner=raw_runner)
+    _run_probes(f, run, seconds, out, stats, runner_is_mock=runner_is_mock, default_parallel=base_par)
     stats["problems"] = out
     return stats
 
 
 def replay_all(ledger, runner=None, *, include_principles=False):
-    """Replay ledger entries and optionally active rules, deduplicating commands."""
+    """Replay ledger entries and optionally active rules via unified owner pool."""
     f, rule_keys = ledger_mod.facts_with_principles(ledger, include_principles=include_principles)
     if runner is None:
         depth = gate.trusted_replay_depth()
@@ -215,9 +251,8 @@ def replay_all(ledger, runner=None, *, include_principles=False):
         return {"problems": [M("replay.empty_ledger")],
                 "ok": 0, "attempts": 0, "ran": 0, "calibrate_attempts": 0, "calibrated": 0}
     if runner is None:
-        return gate.with_run_cache(lambda: _replay_body(f, rule_keys, gate.run_cmd_cached, True))
-    dedup = _dedup_runner(runner)
-    return _replay_body(f, rule_keys, dedup, False, raw_runner=dedup)
+        return gate.with_run_cache(lambda: _replay_body(f, rule_keys, gate.run_cmd_cached))
+    return _replay_body(f, rule_keys, _dedup_runner(runner), runner_is_mock=True)
 
 
 def run(argv):

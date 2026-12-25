@@ -2,6 +2,7 @@
 """Zero-language message core (`M(code, **params)`) and machine-line protocol (`ROWS`)."""
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import re
@@ -172,7 +173,7 @@ def _validate(table, lang):
             raise MissingPack("i18n.value_not_string", lang=lang, key=code) from exc
         hit = reject(value)
         if hit:
-            cur = _DEFAULT[0].table if _DEFAULT else None
+            cur = current().table
             raise MissingPack("i18n.value_masquerades_contract", _table=cur,
                               lang=lang, key=code, line=hit[0], value=value[:40])
 
@@ -317,7 +318,13 @@ class Message(str):
 
 
 NULL = object()
-_DEFAULT = [Catalog.null()]
+_PROCESS_CAT = Catalog.null()
+_SCOPED_CAT: contextvars.ContextVar[Catalog | None] = contextvars.ContextVar("einfacht_catalog", default=None)
+
+
+def current():
+    """Return the active Catalog (thread/context-scoped `bind()` over process `activate()`)."""
+    return _SCOPED_CAT.get() or _PROCESS_CAT
 
 
 def _resolve_lang(lang):
@@ -331,20 +338,21 @@ def _resolve_lang(lang):
 class _Bound:
     def __init__(self, catalog):
         self.catalog = catalog
-        self.prev = None
+        self.token = None
 
     def __enter__(self):
-        self.prev = _DEFAULT[0]
-        _DEFAULT[0] = self.catalog
+        self.token = _SCOPED_CAT.set(self.catalog)
         return self.catalog
 
     def __exit__(self, *exc):
-        _DEFAULT[0] = self.prev
+        if self.token is not None:
+            _SCOPED_CAT.reset(self.token)
+            self.token = None
         return False
 
 
 def bind(catalog):
-    """Scoped context manager temporarily switching the active Catalog."""
+    """Scoped context manager temporarily switching the active Catalog (isolated per thread)."""
     if isinstance(catalog, Catalog):
         return _Bound(catalog)
     return _Bound(Catalog.load(_resolve_lang(catalog)))
@@ -352,14 +360,15 @@ def bind(catalog):
 
 def activate(lang=None, tables=None):
     """Activate process-wide Catalog from `lang` (or `REFLECT_LANG`)."""
+    global _PROCESS_CAT
     cat = Catalog.load(_resolve_lang(lang), tables)
-    _DEFAULT[0] = cat
+    _PROCESS_CAT = cat
     return cat.lang
 
 
 def M(code, **params):
     """Render `code` with `params` against the active Catalog."""
-    return _DEFAULT[0].msg(code, **params)
+    return current().msg(code, **params)
 
 
 def _raises(fn):

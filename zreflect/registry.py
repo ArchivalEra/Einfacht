@@ -69,12 +69,16 @@ def _eval_call_decl(call, func, rel):
         return None
     if func == "module_meta":
         return {"file": rel, "name": name, "desc": desc, "selftest": bool(kw.get("selftest", True))}
+    par = kw.get("parallel")
+    if par is not None and not isinstance(par, bool):
+        return None
     return {"file": rel, "name": name, "desc": desc,
             "knobs": tuple(kw.get("knobs", ())),
             "name_dependent": bool(kw.get("name_dependent", False)),
             "runs_at": str(kw.get("runs_at", "commit")),
             "off_reason": kw.get("off_reason"),
-            "scopes": tuple(kw.get("scopes", ()))}
+            "scopes": tuple(kw.get("scopes", ())),
+            "parallel": par}
 
 
 def _inspect_py(path, rel):

@@ -143,7 +143,7 @@ Every invocation (CLI, git hooks, CI) resolves knobs in the same order:
 | Place | Takes effect in | Use for |
 |---|---|---|
 | process environment / CI `env:` | one invocation | temporary overrides, e.g. `REFLECT_LANG=zh` |
-| `knobs.json` (optional, repo root) | every invocation (hooks, CLI, CI) | per-repo knob values, e.g. `REFLECT_DOCS`, `REFLECT_READMES`, `REFLECT_MEASURE_MODULE` |
+| `knobs.json` (repo root; mandatory for `REFLECT_PARALLEL`) | every invocation (hooks, CLI, CI) | per-repo knob values, e.g. `REFLECT_PARALLEL` (strict JSON bool, env forbidden), `REFLECT_DOCS`, `REFLECT_READMES`, `REFLECT_MEASURE_MODULE` |
 | `zreflect/knobs.py` `REGISTRY` | the default for everything | declarations: name, kind, default, meaning -- never a per-repo value |
 
 Policy data is a **fourth** thing and is neither: `ab.json`, `doctor.json`,

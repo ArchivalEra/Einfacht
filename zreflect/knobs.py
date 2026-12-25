@@ -57,6 +57,7 @@ REGISTRY = {
     "REFLECT_HISTORY": ("path", "HISTORY.md", _Semantic("knobs.sem.reflect_history")),
     "REFLECT_HISTORY_MODE": ("value", "file", _Semantic("knobs.sem.reflect_history_mode")),
     "REFLECT_INVARIANTS": ("file", "", _Semantic("knobs.sem.reflect_invariants")),
+    "REFLECT_PARALLEL": ("bool", "false", _Semantic("knobs.sem.reflect_parallel")),
     "REFLECT_DOCTOR": ("file", "doctor.json", _Semantic("knobs.sem.reflect_doctor")),
     "REFLECT_DOCTOR_TIMEOUT": ("number", "2", _Semantic("knobs.sem.reflect_doctor_timeout")),
     "REFLECT_WORLD": ("file", "world.json", _Semantic("knobs.sem.reflect_world")),
@@ -86,8 +87,9 @@ REGISTRY = {
     "REFLECT_OFF_GATES": ("list", "", _Semantic("knobs.sem.reflect_off_gates")),
 }
 
-KINDS = ("file", "list", "dir", "path", "number", "flag", "value")
+KINDS = ("file", "list", "dir", "path", "number", "flag", "bool", "value")
 CONFIG_NAME = "knobs.json"
+PARALLEL_KNOB = "REFLECT_PARALLEL"
 FLAG_TRUTHY = ("1", "true", "yes", "on")
 FLAG_FALSY = ("0", "false", "no", "off")
 HISTORY_FILE_MODES = ("file",)
@@ -136,20 +138,54 @@ def off_gates(root=None):
     return [s.strip() for s in raw_val.split(",") if s.strip()]
 
 
-def repo_config(root=None):
-    """Read optional `<repo>/knobs.json`; absent/invalid yields `{}`."""
-    path = os.path.join(repo_root(root), CONFIG_NAME)
-    if not os.path.isfile(path):
-        return {}
+def _load_config_dict(path):
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, ValueError):
-        return {}
+    except (OSError, ValueError) as exc:
+        return None, exc
     if not isinstance(data, dict):
+        return None, "not a JSON object"
+    return data, None
+
+
+def repo_config(root=None):
+    """Read optional `<repo>/knobs.json` stringifiable entries (skips strict-bool `REFLECT_PARALLEL`)."""
+    path = os.path.join(repo_root(root), CONFIG_NAME)
+    if not os.path.isfile(path):
+        return {}
+    data, err = _load_config_dict(path)
+    if err is not None or data is None:
         return {}
     return {k: str(v).strip() for k, v in data.items()
-            if isinstance(k, str) and isinstance(v, (str, int, float, bool))}
+            if isinstance(k, str) and k != PARALLEL_KNOB and isinstance(v, (str, int, float, bool))}
+
+
+def parallel_with_status(root=None):
+    """Return `(bool_or_None, err_or_None)` for mandatory strict JSON bool `REFLECT_PARALLEL`."""
+    msg = _msg_fn()
+    if PARALLEL_KNOB in os.environ:
+        return None, msg("knobs.env_forbidden", knob=PARALLEL_KNOB)
+    path = os.path.join(repo_root(root), CONFIG_NAME)
+    if not os.path.exists(path):
+        return None, msg("knobs.config_missing_file", path=CONFIG_NAME, knob=PARALLEL_KNOB)
+    data, err = _load_config_dict(path)
+    if err is not None or data is None:
+        return None, msg("knobs.config_corrupt", path=CONFIG_NAME, error=err)
+    if PARALLEL_KNOB not in data:
+        return None, msg("knobs.config_missing_required", path=CONFIG_NAME, knob=PARALLEL_KNOB)
+    val = data[PARALLEL_KNOB]
+    if not isinstance(val, bool):
+        return None, msg("knobs.config_invalid_bool", knob=PARALLEL_KNOB)
+    return val, None
+
+
+def parallel_default(root=None):
+    """Return strict JSON bool `REFLECT_PARALLEL` from `knobs.json` (raises ValueError if invalid)."""
+    val, err = parallel_with_status(root)
+    if err is not None or val is None:
+        raise ValueError(str(err))
+    return val
 
 
 def raw(name, root=None):
@@ -279,6 +315,8 @@ def _config_kind_problem(base, k, val, msg):
 def _config_entry_problems(base, k, v, msg):
     if k not in REGISTRY:
         return [msg("knobs.phantom_token", token=k)]
+    if k == PARALLEL_KNOB:
+        return [] if isinstance(v, bool) else [msg("knobs.config_invalid_bool", knob=k)]
     if not isinstance(v, str):
         return [msg("knobs.config_invalid_value", knob=k)]
     val = v.strip()
@@ -287,22 +325,23 @@ def _config_entry_problems(base, k, v, msg):
     return _config_kind_problem(base, k, val, msg)
 
 
-def config_problems(root=None):
-    """Validate `<repo>/knobs.json` structure, keys, and referenced file/dir targets."""
+def config_problems(root=None, *, require_parallel=True):
+    """Validate `<repo>/knobs.json` structure, keys, mandatory `REFLECT_PARALLEL`, and targets."""
     msg = _msg_fn()
+    probs = [msg("knobs.env_forbidden", knob=PARALLEL_KNOB)] if PARALLEL_KNOB in os.environ else []
     base = repo_root(root)
     path = os.path.join(base, CONFIG_NAME)
     if not os.path.exists(path):
-        return []
-    try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, ValueError) as exc:
-        return [msg("knobs.config_corrupt", path=CONFIG_NAME, error=exc)]
-    if not isinstance(data, dict):
-        return [msg("knobs.config_corrupt", path=CONFIG_NAME, error="not a JSON object")]
-    return [p for k, v in sorted(data.items())
-            for p in _config_entry_problems(base, k, v, msg)]
+        if require_parallel:
+            probs.append(msg("knobs.config_missing_file", path=CONFIG_NAME, knob=PARALLEL_KNOB))
+        return probs
+    data, err = _load_config_dict(path)
+    if err is not None or data is None:
+        return probs + [msg("knobs.config_corrupt", path=CONFIG_NAME, error=err)]
+    if require_parallel and PARALLEL_KNOB not in data:
+        probs.append(msg("knobs.config_missing_required", path=CONFIG_NAME, knob=PARALLEL_KNOB))
+    return probs + [p for k, v in sorted(data.items())
+                    for p in _config_entry_problems(base, k, v, msg)]
 
 
 def _docs_follow_case():
@@ -328,6 +367,8 @@ def _docs_follow_case():
 def _config_problems_case():
     import tempfile  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as d:
+        if [x.code for x in config_problems(d)] != ["knobs.config_missing_file"]:
+            return False
         p = os.path.join(d, CONFIG_NAME)
         open(p, "w", encoding="utf-8").write("{broken")
         if [x.code for x in config_problems(d)] != ["knobs.config_corrupt"]:
@@ -335,7 +376,46 @@ def _config_problems_case():
         ghost = "REFLECT_" + "GHOST"
         open(p, "w", encoding="utf-8").write('{"%s": "1", "REFLECT_FACTS": "missing.json"}\n' % ghost)
         return [x.code for x in config_problems(d)] == [
-            "knobs.config_missing_target", "knobs.phantom_token"]
+            "knobs.config_missing_required", "knobs.config_missing_target", "knobs.phantom_token"]
+
+
+def _parallel_env_forbidden_ok(d):
+    for env_val in ("true", "false", "True", "1", ""):
+        os.environ[PARALLEL_KNOB] = env_val
+        if [x.code for x in config_problems(d)] != ["knobs.env_forbidden"]:
+            return False
+        if parallel_with_status(d)[1].code != "knobs.env_forbidden":
+            return False
+    return True
+
+
+def _parallel_values_ok(d, p):
+    if parallel_with_status(d)[1].code != "knobs.config_missing_file":
+        return False
+    for bad in ('"true"', '"false"', "1", "0", "null"):
+        open(p, "w", encoding="utf-8").write('{"%s": %s}\n' % (PARALLEL_KNOB, bad))
+        if ([x.code for x in config_problems(d)] != ["knobs.config_invalid_bool"]
+                or parallel_with_status(d)[1].code != "knobs.config_invalid_bool"):
+            return False
+    open(p, "w", encoding="utf-8").write('{"%s": true}\n' % PARALLEL_KNOB)
+    if config_problems(d) != [] or parallel_default(d) is not True or PARALLEL_KNOB in repo_config(d):
+        return False
+    open(p, "w", encoding="utf-8").write('{"%s": false}\n' % PARALLEL_KNOB)
+    return config_problems(d) == [] and parallel_default(d) is False
+
+
+def _parallel_strict_case():
+    import tempfile  # noqa: PLC0415
+    prev = os.environ.pop(PARALLEL_KNOB, None)
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, CONFIG_NAME)
+            return _parallel_values_ok(d, p) and _parallel_env_forbidden_ok(d)
+    finally:
+        if prev is None:
+            os.environ.pop(PARALLEL_KNOB, None)
+        else:
+            os.environ[PARALLEL_KNOB] = prev
 
 
 def _flag_case():
@@ -420,6 +500,7 @@ def _cases():
         ("★ knobs.flag_three_states", lambda: _flag_case()),
         ("★ knobs.docs_names_follow_registry", lambda: _docs_follow_case()),
         ("★ knobs.config_problems_detected", lambda: _config_problems_case()),
+        ("★ knobs.parallel_strict_contract", lambda: _parallel_strict_case()),
         ("knobs.get_and_helpers", _get_helpers_case),
     ]
 

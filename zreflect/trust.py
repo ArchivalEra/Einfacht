@@ -24,7 +24,7 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
 import trust_core  # noqa: E402
-from gate import fatal, main_selftest_or, module_meta  # noqa: E402
+from gate import fatal, module_meta  # noqa: E402
 from i18n import M  # noqa: E402
 
 MODULE = module_meta("trust", "Trust v2 adapters: suite seal, local anchors, multi-alg/PQ receipts, migrate & upgrade")
@@ -2761,7 +2761,7 @@ def _selftest_hybrid_suite_upgrade(rt, pub_pem, pq_pub_pem):
     _write_stub_oidc_bundle(os.path.join(src, "zreflect"))
     os.makedirs(os.path.join(dst, "zreflect"))
     with open(os.path.join(dst, _KNOBS_JSON), "w", encoding="utf-8") as fh:
-        fh.write('{"REFLECT_MEASURE_MODULE": "measure_example"}\n')
+        fh.write('{"REFLECT_PARALLEL": false, "REFLECT_MEASURE_MODULE": "measure_example"}\n')
     k_sha = _sha256_norm_file(os.path.join(dst, _KNOBS_JSON)) or "NONE"
     write_anchors(dst, {"schema": 2, "repo": _TEST_CONSUMER, "approver_pub": pub_pem, "pq_pub": pq_pub_pem,
                         "upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO,
@@ -2810,7 +2810,7 @@ def _selftest_multi_alg_and_pq():
         repo_rt = os.path.join(rt, "repo")
         os.makedirs(repo_rt)
         with open(os.path.join(repo_rt, _KNOBS_JSON), "w", encoding="utf-8") as fh:
-            fh.write("{}\n")
+            fh.write('{"REFLECT_PARALLEL": false}\n')
         write_anchors(repo_rt, {
             "schema": 2, "repo": _TEST_ORG, "approver_pub": pub_pem, "pq_pub": pq_pub_pem,
             "lock_core": False, "revoked_ids": [], "suite_seq": 1, "knobs_sha256": "NONE",
@@ -2845,7 +2845,7 @@ def _selftest_split_local_and_upstream_anchors():
         _write_stub_oidc_bundle(os.path.join(src, "zreflect"), repo="fork/einfacht")
         os.makedirs(os.path.join(dst, "zreflect"))
         with open(os.path.join(dst, _KNOBS_JSON), "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_MEASURE_MODULE": "measure_example"}\n')
+            fh.write('{"REFLECT_PARALLEL": false, "REFLECT_MEASURE_MODULE": "measure_example"}\n')
         k_sha = _sha256_norm_file(os.path.join(dst, _KNOBS_JSON)) or "NONE"
         write_anchors(dst, {
             "schema": 2, "repo": _TEST_CONSUMER, "approver_pub": local_pub,
@@ -3006,7 +3006,7 @@ def _selftest_suite_switch_and_downgrade():
         subprocess.run(["git", "-C", dst, "config", "user.name", "t"], check=True, env=genv)
         os.makedirs(os.path.join(dst, "zreflect"))
         with open(os.path.join(dst, _KNOBS_JSON), "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_NO_PRINCIPLES": "1", "REFLECT_MEASURE_MODULE": "measure_example"}\n')
+            fh.write('{"REFLECT_PARALLEL": false, "REFLECT_NO_PRINCIPLES": "1", "REFLECT_MEASURE_MODULE": "measure_example"}\n')
         k_sha = _sha256_norm_file(os.path.join(dst, _KNOBS_JSON)) or "NONE"
         anc19 = {
             "schema": 2, "repo": _TEST_CONSUMER, "approver_pub": loc_pub,
@@ -3176,7 +3176,7 @@ def _selftest_three_distro_switch_roundtrip():
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         shutil.copy2(os.path.join(src_off, _RUFF_TOML), os.path.join(dst, _RUFF_TOML))
         with open(os.path.join(dst, _KNOBS_JSON), "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_NO_PRINCIPLES": "1", "REFLECT_MEASURE_MODULE": "measure_example", "REFLECT_OFF_GATES": "check_legacy.py"}\n')
+            fh.write('{"REFLECT_PARALLEL": false, "REFLECT_NO_PRINCIPLES": "1", "REFLECT_MEASURE_MODULE": "measure_example", "REFLECT_OFF_GATES": "check_legacy.py"}\n')
         subprocess.run(["git", "init", "-q", dst], check=True, env=genv)
         subprocess.run(["git", "-C", dst, "config", "user.email", "t@e.com"], check=True, env=genv)
         subprocess.run(["git", "-C", dst, "config", "user.name", "t"], check=True, env=genv)
@@ -3628,7 +3628,7 @@ def _selftest_v1_sig19_bridge():
             fh.write("{}\n")
         inv_sha = _sha256_norm_file(inv_p) or ""
         with open(os.path.join(dst, _KNOBS_JSON), "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_NO_PRINCIPLES": "1", "REFLECT_MEASURE_MODULE": "measure_example", "REFLECT_OFF_GATES": "check_right.py"}\n')
+            fh.write('{"REFLECT_PARALLEL": false, "REFLECT_NO_PRINCIPLES": "1", "REFLECT_MEASURE_MODULE": "measure_example", "REFLECT_OFF_GATES": "check_right.py"}\n')
         subprocess.run(["git", "init", "-q", dst], check=True, env=genv)
         subprocess.run(["git", "-C", dst, "config", "user.email", "t@e.com"], check=True, env=genv)
         subprocess.run(["git", "-C", dst, "config", "user.name", "t"], check=True, env=genv)
@@ -4048,4 +4048,11 @@ def _main_cli(argv):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main_selftest_or(sys.argv[1:], M("seal.title"), _cases, _main_cli))
+    _args = sys.argv[1:]
+    _boot = any(f in _args for f in ("--upgrade", "--check-upgrade", "--init", "--migrate")) and "--selftest" not in _args
+    _rc = gate.activate_or_fatal(require_parallel=not _boot)
+    if _rc:
+        raise SystemExit(_rc)
+    if "--selftest" in _args:
+        raise SystemExit(gate.selftest(M("seal.title"), _cases()))
+    raise SystemExit(_main_cli(_args))

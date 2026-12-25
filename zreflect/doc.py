@@ -330,6 +330,7 @@ class Rule(NamedTuple):
     text: str
     steps: tuple[dict[str, Any], ...] = ()
     cmd: str = ""
+    parallel: bool | None = None
 
 
 def _read_json_checked(path):
@@ -632,16 +633,19 @@ def _validate_local_entry(item, seen):
         return None, f"rule {rid or '?'!r} needs non-empty id, text, steps/argv"
     if not re.fullmatch(r"[a-z][a-z0-9_]*", rid) or rid in _RESERVED_RULE_IDS or rid in seen:
         return None, f"invalid or duplicate rule id {rid!r}"
+    par = item.get("parallel")
+    if "parallel" in item and not isinstance(par, bool):
+        return None, f"rule {rid!r} parallel must be boolean"
     raw_steps = _local_item_steps(item)
     if isinstance(raw_steps, list):
-        rule_obj = Rule(rid, text, tuple(raw_steps))
+        rule_obj = Rule(rid, text, tuple(raw_steps), "", par if "parallel" in item else None)
         return (None, f"rule {rid!r} steps invalid") if _cmd_shape_problems([rule_obj]) else (rule_obj, None)
     if "steps" in item or "argv" in item:
         return None, f"rule {rid!r} steps invalid"
     legacy_cmd = str(item.get("cmd") or "").strip()
     if not legacy_cmd:
         return None, f"rule {rid!r} needs non-empty id, text, steps/argv"
-    rule_obj = Rule(rid, text, (), legacy_cmd)
+    rule_obj = Rule(rid, text, (), legacy_cmd, par if "parallel" in item else None)
     return (None, f"rule {rid!r} cmd invalid") if _cmd_shape_problems([rule_obj]) else (rule_obj, None)
 
 
@@ -740,6 +744,8 @@ def _rule_fact_entry(r, now, today):
         base["steps"] = [dict(s) for s in r.steps]
     else:
         base["cmd"] = r.cmd
+    if r.parallel is not None:
+        base["parallel"] = r.parallel
     return base
 
 

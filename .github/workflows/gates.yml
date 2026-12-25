@@ -34,7 +34,6 @@ jobs:
         python: ["3.11"]
     runs-on: ${{ matrix.os }}
     env:
-      EINFACHT_RUN_CACHE: ""
       EINFACHT_REPLAY_DEPTH: ""
       REFLECT_QUESTIONS: ""
     steps:
