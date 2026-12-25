@@ -1,0 +1,9 @@
+{
+  "description": "Require orchestrator gates and rules/facts invoking them to declare parallel=False",
+  "platforms": ["posix", "windows"],
+  "steps": [
+    {"argv": ["{python}", "reflect-local/check_parallel.py"], "contains": ["parallel_safety=ok"]},
+    {"argv": ["{python}", "-c", "import json,pathlib; pathlib.Path('FACTS.json').write_text(json.dumps({'schema':2,'facts':{'bad':{'value':'1','steps':[{'argv':['{python}','zreflect/check_questions.py']}]}}}),encoding='utf-8')"]},
+    {"argv": ["{python}", "reflect-local/check_parallel.py"], "rc": 1, "contains": ["parallel.entry_calls_orchestrator_not_serial"]}
+  ]
+}

@@ -545,7 +545,8 @@ RULES = (
          _enforced("check_stale.py")),
     Rule("open_questions_settle",
          "every unresolved open question must carry a runnable settler",
-         _enforced("check_questions.py")),
+         _enforced("check_questions.py"),
+         parallel=False),
     Rule("selfcert_harness",
          "every declared module must have a --selftest entry",
          ({"argv": ["{python}", "-c", (

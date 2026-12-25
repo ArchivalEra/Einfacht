@@ -9,11 +9,11 @@
 
 | key | value | measured at | replay cmd |
 |---|---|---|---|
-| `core_seal` | `3bd723a102f6939f...` | 2026-12-25T13:38:26+0800 | `python3 zreflect/trust.py --verify-seal` |
-| `md_files` | **87** | 2026-12-25T13:38:26+0800 | `python3 zreflect/facts.py --count -files .md` |
-| `md_lines` | **3599** | 2026-12-25T13:38:26+0800 | `python3 zreflect/facts.py --count -md` |
-| `py_files` | **94** | 2026-12-25T13:38:26+0800 | `python3 zreflect/facts.py --count -files .py` |
-| `py_lines` | **20916** | 2026-12-25T13:38:26+0800 | `python3 zreflect/facts.py --count -lines .py` |
+| `core_seal` | `21ed6036048b487d...` | 2026-12-25T14:02:33+0800 | `python3 zreflect/trust.py --verify-seal` |
+| `md_files` | **87** | 2026-12-25T14:02:33+0800 | `python3 zreflect/facts.py --count -files .md` |
+| `md_lines` | **3599** | 2026-12-25T14:02:33+0800 | `python3 zreflect/facts.py --count -md` |
+| `py_files` | **95** | 2026-12-25T14:02:33+0800 | `python3 zreflect/facts.py --count -files .py` |
+| `py_lines` | **21124** | 2026-12-25T14:02:33+0800 | `python3 zreflect/facts.py --count -lines .py` |
 
 5 facts.
 <!-- /AUTO:FACTS -->
@@ -24,6 +24,7 @@
 
 | Gate | Phase | What it guards | Knobs consumed | Why it may be off |
 |---|---|---|---|---|
+| `check_parallel.py`（Parallel safety gate） | commit | orchestrator gates and entries invoking them must explicitly declare parallel=False | `REFLECT_FACTS`, `REFLECT_LOCAL_DIR` | -- |
 | `check_skill_sync.py`（Skill sync gate） | commit | every commit updating zreflect/SUITE.sig.jsonl must also stage skills/einfacht/SKILL.md | -- | -- |
 | `check_ab.py`（A/B gate） | commit | A/B same-flags invariant (a difference outside the allow axis = confounding variable, A/B void) | `REFLECT_AB` | repos that run no A/B experiments do not need it: spec unset => explicitly not enabled |
 | `check_arch.py`（Architecture layer gate） | commit | pluggable import-linter/grimp check: layers, forbidden imports, indirect chains, deferred imports | `REFLECT_ARCH_CONFIG` | import-linter not installed or REFLECT_ARCH_CONFIG unset => explicitly off (pluggable) |
@@ -47,5 +48,5 @@
 | `check_history.py`（History document） | start-of-work | the one carrier where prose is allowed: single file or fold directory must exist and stay off every scan surface | `REFLECT_HISTORY`, `REFLECT_HISTORY_MODE`, `REFLECT_DOCS`, `REFLECT_READMES`, `REFLECT_QUESTIONS`, `REFLECT_FACTS` | a repo that keeps no history document states so by pointing REFLECT_HISTORY at nothing; the exemption then has no subject |
 | `doctor.py`（start-of-work doctor） | start-of-work | process / port liveness (probes things that can die => runs_at=start-of-work, not in pre-commit) | `REFLECT_DOCTOR`, `REFLECT_DOCTOR_TIMEOUT` | this repo has no doctor.json spec: no process/port liveness is checked => state it is off |
 
-22 gates; 15 may be disabled.
+23 gates; 15 may be disabled.
 <!-- /AUTO:GATES -->
