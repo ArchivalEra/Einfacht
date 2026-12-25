@@ -23,7 +23,7 @@ Einfacht 把仓库事实拆成**状态**（`STATE.md`）、**原则**（`PRINCIP
 
 ## 唯一操作手册与接入
 
-人类读者与 Coding Agent 共用唯一事实源——[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)（README 不再抄录第二套 CLI 文档）。直接看它就能掌握 Agent 的全部动作边界：消费仓初始化（`facts.py --init`）、`knobs.json`、OIDC 升级（`main` 滚动主干发版：每次经 `gh attestation verify` 校验 `upstream_workflow` 的提交都可直接验证并升级，无需手动发 GitHub Releases；降级/换源走 `suite.switch`）以及 `--auto` / `--submit` / `--sync` 带外审批闭环。
+人类读者与 Coding Agent 共用唯一事实源——[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)（README 不再抄录第二套 CLI 文档；初始化与旋钮注册表见 [AGENTS.md](AGENTS.md)）。直接看它就能掌握全部易错陷阱与闭环：`REFLECT_PARALLEL`、OIDC 升级（`main` 滚动主干发版：每次经 `gh attestation verify` 校验 `upstream_workflow` 的提交都可直接验证并升级，无需手动发 GitHub Releases；降级/换源走 `suite.switch`）以及 `--auto` / `--submit` / `--sync` 带外审批闭环。
 
 配套带外审批后端见 [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver)：POSIX 以 `root` 运行，Windows 以 `SYSTEM` / 管理员运行并将 `%ProgramData%\einfacht-approver\{config,state}` 用 `icacls` 锁定为 **NTFS** 私有 ACL（`--harden-win-acl`）；运行期仅依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
 
@@ -39,6 +39,7 @@ Einfacht 把仓库事实拆成**状态**（`STATE.md`）、**原则**（`PRINCIP
 | `2026-11-21`–`2026-12-02` | Trust v2 与自由发版 | 拆分纯验签代数（`trust_core.py`）与适配层（`trust.py`），将 Ed25519 + ML-DSA-65 签批隔离进外部 `Einfacht-Approver`，上游切换为无密钥 GitHub Actions OIDC 证明发版（`attest-suite.yml`、`--upgrade`、`suite.switch`）。 |
 | `2026-12-03` | 单向分层与极速 CI | 用 [`PRINCIPLES.md`](PRINCIPLES.md) 新增 6 条 AST 原则锁死单向分层 DAG（`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`），归档过时里程碑，全量 CI 降至 Linux 约 4 分钟 / Windows 约 7 分钟。 |
 | `2026-12-23`–`2026-12-24` | 结构化 JSON 头与 `run_steps`（Q82–Q83） | 全部题单迁至第 0 字节定界 JSON 头，`Rule`、`principles.json` 与 `FACTS.json`（schema 2 + `calibrate`）统一迁至公共 `gate.run_steps`（`argv`、`shell=False`），长内联判据沉淀到 `reflect-local/settlers/`，移除 `_PIPE_*` 正则守卫，并保留按格式分流的双读兼容未迁移消费仓（撤除见 Q84）。 |
+| `2026-12-25` | 统一并行池与并行 CI（Q86） | `knobs.json` 新增必填严格 JSON 布尔 `REFLECT_PARALLEL`（禁环境变量，`--init` 默认 `false`），全仓单一 `Local > Global` 归属物级并发池且 `steps` 内强制串行，修复线程隔离 `i18n.bind()` / `_INPROC_DEPTH`，新增 `reflect-local/check_parallel.py`，CI 拆为 3 并行 job（`gates` / `examples` / `harness` + 并发 `en`/`zh`/`de` 冒烟）。 |
 
 ## 仓库文件地图
 

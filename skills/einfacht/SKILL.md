@@ -24,6 +24,7 @@ disable-model-invocation: true
   - Mandatory native JSON `true` | `false` in `knobs.json` (`--init` writes `false`). **Unlike other knobs, `os.environ["REFLECT_PARALLEL"]` is `FATAL`.**
   - After upgrading an old consumer via `trust.py --upgrade`, the next gate/commit call `FATAL`s until `knobs.json` adds `"REFLECT_PARALLEL": true | false`.
   - Setting `true` applies to **all owners, including custom `reflect-local/check_*.py` gates**; opt out stateful owners with JSON `parallel: false` (or Python `meta(..., parallel=False)`). Intra-owner `steps` always run sequentially.
+  - Orchestrator gates (calling `run_owners`) and any `RULES`/`FACTS.json` entry invoking them **must** declare `parallel=False` / `"parallel": false` (enforced by `reflect-local/check_parallel.py`) to avoid fork storms and isolated subprocess caches.
   - Keep types native: JSON uses lowercase `true`/`false` (never `"True"`/`"False"` strings); legacy `**Parallel:**` rejects mixed case; Python `meta(...)` uses `True`/`False`.
 - **`local_scripts` trap**: every new or edited `reflect-local/settlers/q*.py` needs a `seal.core` receipt.
 - **Interpreter / `ruff` trap**: after switching or removing a system Python, re-run `python3 reflect-local/hook.py --chain`. Resolved questions calling `python3 -m ruff` require `python3-ruff` in that interpreter.
