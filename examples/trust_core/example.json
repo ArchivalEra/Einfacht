@@ -1,8 +1,0 @@
-{
-  "description": "Pure Trust v2 core algebra: verify 4-law migration and receipt/seal evaluation",
-  "platforms": ["posix", "windows"],
-  "steps": [
-    {"argv": ["{python}", "zreflect/trust_core.py", "--selftest"], "contains": ["PASS"]},
-    {"argv": ["{python}", "zreflect/trust.py", "--verify-seal"], "not_contains": ["FATAL", "Traceback"]}
-  ]
-}

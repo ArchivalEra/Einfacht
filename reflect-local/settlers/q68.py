@@ -1,8 +1,23 @@
+"""Q68 settler: per-file check (no concatenation false green) for v2 OIDC docs."""
 import pathlib
 import re
-import sys
 
-files=['README.md','README.zh.md','README.de.md','skills/einfacht/SKILL.md']
-txt='\n'.join(pathlib.Path(f).read_text(encoding='utf-8') for f in files)
-bad=re.search(r'upstream_release_pub|--release|SUITE\.sig(?!\.jsonl)', txt)
-sys.exit(0 if 'gh attestation' in txt and 'upstream_workflow' in txt and not bad else 1)
+BANNED_V1 = re.compile(r"upstream_release_pub|--release|SUITE\.sig(?!\.jsonl)")
+
+
+def main() -> int:
+    readmes = ("README.md", "README.zh.md", "README.de.md")
+    all_docs = (*readmes, "skills/einfacht/SKILL.md")
+    for f in all_docs:
+        txt = pathlib.Path(f).read_text(encoding="utf-8")
+        if BANNED_V1.search(txt):
+            return 1
+    for f in readmes:
+        txt = pathlib.Path(f).read_text(encoding="utf-8")
+        if "gh attestation" not in txt or "upstream_workflow" not in txt:
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

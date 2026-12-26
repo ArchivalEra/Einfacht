@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shlex
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +15,7 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
 import registry  # noqa: E402
+import trust  # noqa: E402
 from gate import finish, main_selftest_or, meta  # noqa: E402
 
 _ORCH_CALL_NAMES = frozenset({"run_owners"})
@@ -49,7 +51,13 @@ def _is_orchestrator_ast(path):
 
 
 def _discover_orchestrators(root):
-    gs, _missing = registry.gates(os.path.join(root, "zreflect"))
+    z_gs, _missing = registry.gates(os.path.join(root, "zreflect"))
+    ldir_name = trust.local_dir_name(root)
+    ldir = os.path.join(root, ldir_name)
+    l_gs = []
+    if os.path.isdir(ldir):
+        l_gs = registry._discover_dir(ldir, ldir_name, check_modules=False)["gs"]
+    gs = list(z_gs) + list(l_gs)
     orchs = [g for g in gs if _is_orchestrator_ast(os.path.join(root, g["file"]))]
     return orchs, {os.path.basename(g["file"]) for g in orchs}
 
@@ -61,11 +69,6 @@ def _argv_orch_hit(argv, orch_names):
             rest = [str(x) for x in argv[i + 1 :]]
             if "--run" in rest:
                 return "registry.py --run"
-            if "--enforce" in rest:
-                idx = rest.index("--enforce")
-                tgt = rest[idx + 1] if idx + 1 < len(rest) else ""
-                if os.path.basename(tgt) in orch_names:
-                    return f"registry.py --enforce {os.path.basename(tgt)}"
             continue
         base = os.path.basename(tok)
         if base in orch_names:
@@ -79,12 +82,16 @@ def _entry_orch_hit(entry, orch_names):
             if isinstance(st, dict) and isinstance(st.get("argv"), list):
                 hit = _argv_orch_hit(st["argv"], orch_names)
                 if hit:
-                    return hit
-        return None
+                    return hit, None
+        return None, None
     cmd = str(entry.get("cmd") or "").strip()
     if cmd:
-        return _argv_orch_hit(cmd.split(), orch_names)
-    return None
+        try:
+            tokens = shlex.split(cmd)
+        except ValueError as e:
+            return None, str(e)
+        return _argv_orch_hit(tokens, orch_names), None
+    return None, None
 
 
 def _check_entries(entries, orch_names, label):
@@ -94,8 +101,10 @@ def _check_entries(entries, orch_names, label):
         if "parallel" in entry and not isinstance(entry["parallel"], bool):
             out.append(f"parallel.non_bool: {label}:{key} ({entry['parallel']!r})")
             continue
-        hit = _entry_orch_hit(entry, orch_names)
-        if hit and entry.get("parallel") is not False:
+        hit, parse_err = _entry_orch_hit(entry, orch_names)
+        if parse_err:
+            out.append(f"parallel.cmd_parse_error: {label}:{key} ({parse_err})")
+        elif hit and entry.get("parallel") is not False:
             out.append(f"parallel.entry_calls_orchestrator_not_serial: {label}:{key} -> {hit}")
     return out
 
@@ -103,13 +112,16 @@ def _check_entries(entries, orch_names, label):
 def _load_facts_dict(root):
     p = knobs.repo_path("REFLECT_FACTS", root)
     if not p or not os.path.isfile(p):
-        return {}
+        return {}, []
     try:
-        data = json.load(open(p, encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    facts = data.get("facts") if isinstance(data, dict) else None
-    return facts if isinstance(facts, dict) else {}
+        with open(p, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as e:
+        return {}, [f"parallel.facts_unreadable: {p} ({e})"]
+    if not isinstance(data, dict) or ("facts" in data and not isinstance(data.get("facts"), dict)):
+        return {}, [f"parallel.facts_unreadable: {p} (invalid structure)"]
+    facts = data.get("facts") if "facts" in data else None
+    return (facts if isinstance(facts, dict) else {}), []
 
 
 def _check_orchestrator_gates(orchs):
@@ -132,7 +144,11 @@ def problems(root=None, *, orchestrators=None, rules=None, facts=None):
     probs += _check_orchestrator_gates(orchs)
     rule_map = doc.facts_of_rules(base) if rules is None else rules
     probs += _check_entries(rule_map, orch_names, "rules")
-    fact_map = _load_facts_dict(base) if facts is None else facts
+    if facts is None:
+        fact_map, fact_errs = _load_facts_dict(base)
+        probs += fact_errs
+    else:
+        fact_map = facts
     probs += _check_entries(fact_map, orch_names, "facts")
     return probs
 
@@ -152,7 +168,7 @@ def _selftest_detects_orchestrator_and_leaf():
     if problems(gate.GATE_REPO, orchestrators=ok_g, rules={}, facts={}):
         return False
     leaf_rule = {
-        "principle.leaf": {"steps": [{"argv": ["{python}", "zreflect/registry.py", "--enforce", "check_i18n.py"]}]},
+        "principle.leaf": {"steps": [{"argv": ["{python}", "zreflect/check_i18n.py"]}]},
     }
     return problems(gate.GATE_REPO, orchestrators=ok_g, rules=leaf_rule, facts={}) == []
 
@@ -160,7 +176,7 @@ def _selftest_detects_orchestrator_and_leaf():
 def _selftest_detects_caller_and_non_bool():
     orchs = [{"file": "zreflect/check_questions.py", "parallel": False}]
     bad_rule = {
-        "principle.bad": {"steps": [{"argv": ["{python}", "zreflect/registry.py", "--enforce", "check_questions.py"]}]},
+        "principle.bad": {"steps": [{"argv": ["{python}", "zreflect/registry.py", "--run", "commit"]}]},
     }
     p1 = problems(gate.GATE_REPO, orchestrators=orchs, rules=bad_rule, facts={})
     if not any("parallel.entry_calls_orchestrator_not_serial" in p for p in p1):
@@ -168,7 +184,7 @@ def _selftest_detects_caller_and_non_bool():
     ok_rule = {
         "principle.ok": {
             "parallel": False,
-            "steps": [{"argv": ["{python}", "zreflect/registry.py", "--enforce", "check_questions.py"]}],
+            "steps": [{"argv": ["{python}", "zreflect/registry.py", "--run", "commit"]}],
         },
     }
     if problems(gate.GATE_REPO, orchestrators=orchs, rules=ok_rule, facts={}):
@@ -188,10 +204,40 @@ def _selftest_real_repo_ast():
     )
 
 
+def _selftest_local_orch_corrupt_facts_and_shlex():
+    import tempfile  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as td:
+        os.makedirs(os.path.join(td, "zreflect"))
+        os.makedirs(os.path.join(td, "reflect-local"))
+        with open(os.path.join(td, "knobs.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"REFLECT_PARALLEL": false}\n')
+        with open(os.path.join(td, "FACTS.json"), "w", encoding="utf-8") as fh:
+            fh.write("{bad json")
+        with open(os.path.join(td, "reflect-local", "check_local_orch.py"), "w", encoding="utf-8") as fh:
+            fh.write(
+                "import gate\n"
+                "def run(_a): return gate.run_owners([], lambda x: x)\n"
+                "GATE = gate.meta('local orch', 'desc')\n"
+            )
+        probs = problems(td, rules={})
+        if not any("check_local_orch.py" in p and "parallel.orchestrator_not_serial" in p for p in probs):
+            return False
+        if not any("parallel.facts_unreadable" in p for p in probs):
+            return False
+    orchs = [{"file": "zreflect/check_questions.py", "parallel": False}]
+    quoted = {"q": {"value": "1", "cmd": "python3 'zreflect/check_questions.py'"}}
+    bad_q = {"q": {"value": "1", "cmd": "python3 'unterminated"}}
+    p_quoted = problems(gate.GATE_REPO, orchestrators=orchs, rules={}, facts=quoted)
+    p_bad = problems(gate.GATE_REPO, orchestrators=orchs, rules={}, facts=bad_q)
+    return (any("parallel.entry_calls_orchestrator_not_serial" in p for p in p_quoted)
+            and any("parallel.cmd_parse_error" in p for p in p_bad))
+
+
 def _cases():
     return [
         ("★ parallel.orchestrator_must_be_serial_leaf_ok", _selftest_detects_orchestrator_and_leaf),
         ("★ parallel.caller_and_non_bool_rejected", _selftest_detects_caller_and_non_bool),
+        ("★ parallel.local_orch_corrupt_facts_and_shlex", _selftest_local_orch_corrupt_facts_and_shlex),
         ("parallel.real_repo_clean_and_ast_accurate", _selftest_real_repo_ast),
     ]
 

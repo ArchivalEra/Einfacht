@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Settler for Q86: unified owner-level parallel pool, strict REFLECT_PARALLEL, and retirements."""
+"""Settler for Q86: unified owner-level parallel pool, optional strict-bool REFLECT_PARALLEL, and retirements."""
 from __future__ import annotations
 
 import json
@@ -35,10 +35,13 @@ def _check_retirements():
 
 
 def _check_knob_values(d):
-    if not knobs.config_problems(d):
-        return "missing knobs.json accepted"
+    if knobs.config_problems(d) or knobs.parallel_default(d) is not False:
+        return "missing knobs.json did not default to false"
     kp = os.path.join(d, "knobs.json")
-    for raw in ('{}', '{"REFLECT_PARALLEL": "true"}', '{"REFLECT_PARALLEL": 1}', '{"REFLECT_PARALLEL": null}'):
+    open(kp, "w", encoding="utf-8").write("{}\n")
+    if knobs.config_problems(d) or knobs.parallel_default(d) is not False:
+        return "empty knobs.json did not default to false"
+    for raw in ('{"REFLECT_PARALLEL": "true"}', '{"REFLECT_PARALLEL": 1}', '{"REFLECT_PARALLEL": null}'):
         open(kp, "w", encoding="utf-8").write(raw + "\n")
         if not knobs.config_problems(d):
             return f"bad knobs.json accepted: {raw}"

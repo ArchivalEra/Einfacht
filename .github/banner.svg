@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 398" width="620" height="398" role="img" aria-labelledby="t d">
   <title id="t">Einfacht</title>
-  <desc id="d">One terminal session: three real rc=1 rejections, each followed by its fix and a real rc=0 re-run. check_facts flags an unsourced number in STATE.md until it cites a ledger key; check_ab voids an A/B comparison until both sides are built with the same assertions flag; trust.py --verify-seal catches a modified sealed core file until the edit is reverted.</desc>
+  <desc id="d">One terminal session: three real rc=1 rejections, each followed by its fix and a real rc=0 re-run. check_facts flags an unsourced number in STATE.md until it cites a ledger key; check_secrets catches a leaked AWS access key until the file is removed; trust.py --verify-seal catches a modified sealed core file until the edit is reverted.</desc>
   <style>
     .term{--bg:#fff;--bar:#f6f8fa;--line:#d0d7de;--rule:#d8dee4;--ink:#1f2328;--mut:#57606a;--pr:#1a7f37;--err:#a40e26}
     @media (prefers-color-scheme: dark){.term{--bg:#0d1117;--bar:#161b22;--line:#30363d;--rule:#21262d;--ink:#e6edf3;--mut:#9da7b3;--pr:#3fb950;--err:#ffa198}}
@@ -43,27 +43,27 @@
     @keyframes o4{0%{opacity:1}9.821%{opacity:0}39.418%{opacity:1}100%{opacity:1}}
     @keyframes w4{0%{opacity:0}37.208%{opacity:1}39.418%{opacity:0}100%{opacity:0}}
     @keyframes p5{0%{opacity:1}9.821%{opacity:0}39.418%{opacity:1}100%{opacity:1}}
-    @keyframes t5{0%{width:26ch}9.821%{width:0}41.628%{width:0;animation-timing-function:steps(26,end)}44.500%{width:26ch}100%{width:26ch}}
+    @keyframes t5{0%{width:15ch}9.821%{width:0}41.628%{width:0;animation-timing-function:steps(15,end)}44.500%{width:15ch}100%{width:15ch}}
     @keyframes k5{0%{opacity:0}39.418%{opacity:1}45.114%{opacity:0}100%{opacity:0}}
     @keyframes o5{0%{opacity:1}9.821%{opacity:0}45.482%{opacity:1}100%{opacity:1}}
     @keyframes w5{0%{opacity:0}45.114%{opacity:1}45.482%{opacity:0}100%{opacity:0}}
     @keyframes p6{0%{opacity:1}9.821%{opacity:0}45.482%{opacity:1}100%{opacity:1}}
-    @keyframes t6{0%{width:49ch}9.821%{width:0}47.692%{width:0;animation-timing-function:steps(49,end)}53.106%{width:49ch}100%{width:49ch}}
+    @keyframes t6{0%{width:33ch}9.821%{width:0}47.692%{width:0;animation-timing-function:steps(33,end)}53.106%{width:33ch}100%{width:33ch}}
     @keyframes k6{0%{opacity:0}45.482%{opacity:1}53.720%{opacity:0}100%{opacity:0}}
     @keyframes o6{0%{opacity:1}9.821%{opacity:0}55.438%{opacity:1}100%{opacity:1}}
     @keyframes w6{0%{opacity:0}53.720%{opacity:1}55.438%{opacity:0}100%{opacity:0}}
     @keyframes p7{0%{opacity:1}9.821%{opacity:0}55.438%{opacity:1}100%{opacity:1}}
-    @keyframes t7{0%{width:10ch}9.821%{width:0}57.648%{width:0;animation-timing-function:steps(10,end)}58.753%{width:10ch}100%{width:10ch}}
+    @keyframes t7{0%{width:14ch}9.821%{width:0}57.648%{width:0;animation-timing-function:steps(14,end)}58.753%{width:14ch}100%{width:14ch}}
     @keyframes k7{0%{opacity:0}55.438%{opacity:1}59.367%{opacity:0}100%{opacity:0}}
     @keyframes o7{0%{opacity:1}9.821%{opacity:0}59.735%{opacity:1}100%{opacity:1}}
     @keyframes w7{0%{opacity:0}59.367%{opacity:1}59.735%{opacity:0}100%{opacity:0}}
     @keyframes p8{0%{opacity:1}9.821%{opacity:0}59.735%{opacity:1}100%{opacity:1}}
-    @keyframes t8{0%{width:43ch}9.821%{width:0}61.945%{width:0;animation-timing-function:steps(43,end)}66.695%{width:43ch}100%{width:43ch}}
+    @keyframes t8{0%{width:33ch}9.821%{width:0}61.945%{width:0;animation-timing-function:steps(33,end)}66.695%{width:33ch}100%{width:33ch}}
     @keyframes k8{0%{opacity:0}59.735%{opacity:1}67.309%{opacity:0}100%{opacity:0}}
     @keyframes o8{0%{opacity:1}9.821%{opacity:0}69.028%{opacity:1}100%{opacity:1}}
     @keyframes w8{0%{opacity:0}67.309%{opacity:1}69.028%{opacity:0}100%{opacity:0}}
     @keyframes p9{0%{opacity:1}9.821%{opacity:0}69.028%{opacity:1}100%{opacity:1}}
-    @keyframes t9{0%{width:41ch}9.821%{width:0}71.237%{width:0;animation-timing-function:steps(41,end)}75.767%{width:41ch}100%{width:41ch}}
+    @keyframes t9{0%{width:46ch}9.821%{width:0}71.237%{width:0;animation-timing-function:steps(46,end)}75.767%{width:46ch}100%{width:46ch}}
     @keyframes k9{0%{opacity:0}69.028%{opacity:1}76.381%{opacity:0}100%{opacity:0}}
     @keyframes p10{0%{opacity:1}9.821%{opacity:0}76.528%{opacity:1}100%{opacity:1}}
     @keyframes t10{0%{width:39ch}9.821%{width:0}77.388%{width:0;animation-timing-function:steps(39,end)}81.697%{width:39ch}100%{width:39ch}}
@@ -71,7 +71,7 @@
     @keyframes o10{0%{opacity:1}9.821%{opacity:0}85.011%{opacity:1}100%{opacity:1}}
     @keyframes w10{0%{opacity:0}82.310%{opacity:1}85.011%{opacity:0}100%{opacity:0}}
     @keyframes p11{0%{opacity:1}9.821%{opacity:0}85.011%{opacity:1}100%{opacity:1}}
-    @keyframes t11{0%{width:32ch}9.821%{width:0}87.221%{width:0;animation-timing-function:steps(32,end)}90.756%{width:32ch}100%{width:32ch}}
+    @keyframes t11{0%{width:37ch}9.821%{width:0}87.221%{width:0;animation-timing-function:steps(37,end)}90.756%{width:37ch}100%{width:37ch}}
     @keyframes k11{0%{opacity:0}85.011%{opacity:1}91.370%{opacity:0}100%{opacity:0}}
     @keyframes p12{0%{opacity:1}9.821%{opacity:0}91.517%{opacity:1}100%{opacity:1}}
     @keyframes t12{0%{width:39ch}9.821%{width:0}92.377%{width:0;animation-timing-function:steps(39,end)}96.685%{width:39ch}100%{width:39ch}}
@@ -101,24 +101,23 @@ ort / date).</div>
           <div class="l fix" style="animation-name:p3"><span class="p">$</span> <span class="t" style="animation-name:t3">sed -i '6s/9999/[[py_lines]]/' STATE.md</span><i class="k" style="animation-name:k3"><b></b></i></div>
           <div class="l fix" style="animation-name:p4"><span class="rc rc0" style="animation-name:o4">rc=0</span><span class="p">$</span> <span class="t" style="animation-name:t4">python3 zreflect/check_facts.py</span><i class="k" style="animation-name:k4"><b></b></i><i class="w" style="animation-name:w4"><b></b></i></div>
           <div class="o ok fix" style="animation-name:o4">Facts gate: OK (5 facts; block consistent, no bare numbers, no bad citations)</div>
-          <div class="l" style="animation-name:p5"><span class="p">$</span> <span class="t" style="animation-name:t5">cat a.json confounded.json</span><i class="k" style="animation-name:k5"><b></b></i><i class="w" style="animation-name:w5"><b></b></i></div>
-          <div class="o plain" style="animation-name:o5">{"declared": {"malloc": "a", "simd": true, "assertions": false}}
-{"declared": {"malloc": "b", "simd": true, "assertions": true}}</div>
-          <div class="l" style="animation-name:p6"><span class="rc rc1" style="animation-name:o6">rc=1</span><span class="p">$</span> <span class="t" style="animation-name:t6">python3 zreflect/check_ab.py --spec confound.json</span><i class="k" style="animation-name:k6"><b></b></i><i class="w" style="animation-name:w6"><b></b></i></div>
-          <div class="o err" style="animation-name:o6"><span class="h">A/B gate: 1 problem(s)</span>
-  · allocator: confounding variable — declared key 'assertions': A=False B=Tr
-ue (non-allow axis differs ⇒ A/B is void)</div>
-          <div class="l fix" style="animation-name:p7"><span class="p">$</span> <span class="t" style="animation-name:t7">cat b.json</span><i class="k" style="animation-name:k7"><b></b></i><i class="w" style="animation-name:w7"><b></b></i></div>
-          <div class="o plain fix" style="animation-name:o7">{"declared": {"malloc": "b", "simd": true, "assertions": false}}</div>
-          <div class="l fix" style="animation-name:p8"><span class="rc rc0" style="animation-name:o8">rc=0</span><span class="p">$</span> <span class="t" style="animation-name:t8">python3 zreflect/check_ab.py --spec ab.json</span><i class="k" style="animation-name:k8"><b></b></i><i class="w" style="animation-name:w8"><b></b></i></div>
-          <div class="o ok fix" style="animation-name:o8">A/B gate: OK (1 pairs, no confounding variables)</div>
-          <div class="l" style="animation-name:p9"><span class="p">$</span> <span class="t" style="animation-name:t9">echo '# tampered' &gt;&gt; zreflect/check_ab.py</span><i class="k" style="animation-name:k9"><b></b></i></div>
+          <div class="l" style="animation-name:p5"><span class="p">$</span> <span class="t" style="animation-name:t5">cat src/cfg.txt</span><i class="k" style="animation-name:k5"><b></b></i><i class="w" style="animation-name:w5"><b></b></i></div>
+          <div class="o plain" style="animation-name:o5">aws_access_key_id = AKIAIOSFODNN7EXAMPLE</div>
+          <div class="l" style="animation-name:p6"><span class="rc rc1" style="animation-name:o6">rc=1</span><span class="p">$</span> <span class="t" style="animation-name:t6">python3 zreflect/check_secrets.py</span><i class="k" style="animation-name:k6"><b></b></i><i class="w" style="animation-name:w6"><b></b></i></div>
+          <div class="o err" style="animation-name:o6"><span class="h">Secrets gate: 1 problem(s)</span>
+  · src/cfg.txt:1 matches aws-access-key; matched material is intentionally
+ not printed</div>
+          <div class="l fix" style="animation-name:p7"><span class="p">$</span> <span class="t" style="animation-name:t7">rm src/cfg.txt</span><i class="k" style="animation-name:k7"><b></b></i><i class="w" style="animation-name:w7"><b></b></i></div>
+          <div class="o plain fix" style="animation-name:o7">removed src/cfg.txt</div>
+          <div class="l fix" style="animation-name:p8"><span class="rc rc0" style="animation-name:o8">rc=0</span><span class="p">$</span> <span class="t" style="animation-name:t8">python3 zreflect/check_secrets.py</span><i class="k" style="animation-name:k8"><b></b></i><i class="w" style="animation-name:w8"><b></b></i></div>
+          <div class="o ok fix" style="animation-name:o8">ok(scanned=12, binary=0, symlinks=0, allowed=0)</div>
+          <div class="l" style="animation-name:p9"><span class="p">$</span> <span class="t" style="animation-name:t9">echo '# tampered' &gt;&gt; zreflect/check_secrets.py</span><i class="k" style="animation-name:k9"><b></b></i></div>
           <div class="l" style="animation-name:p10"><span class="rc rc1" style="animation-name:o10">rc=1</span><span class="p">$</span> <span class="t" style="animation-name:t10">python3 zreflect/trust.py --verify-seal</span><i class="k" style="animation-name:k10"><b></b></i><i class="w" style="animation-name:w10"><b></b></i></div>
-          <div class="o err" style="animation-name:o10">  · sealed core file modified: `zreflect/check_ab.py` (sha256 mismatch; run `
-trust.py --reseal=zreflect/check_ab.py` only after authorized edit)</div>
-          <div class="l fix" style="animation-name:p11"><span class="p">$</span> <span class="t" style="animation-name:t11">git restore zreflect/check_ab.py</span><i class="k" style="animation-name:k11"><b></b></i></div>
+          <div class="o err" style="animation-name:o10">  · sealed core file modified: `zreflect/check_secrets.py` (sha256 mismatch;
+ run `trust.py --reseal=zreflect/check_secrets.py` only after authorized edit)</div>
+          <div class="l fix" style="animation-name:p11"><span class="p">$</span> <span class="t" style="animation-name:t11">git restore zreflect/check_secrets.py</span><i class="k" style="animation-name:k11"><b></b></i></div>
           <div class="l fix" style="animation-name:p12"><span class="rc rc0" style="animation-name:o12">rc=0</span><span class="p">$</span> <span class="t" style="animation-name:t12">python3 zreflect/trust.py --verify-seal</span><i class="k" style="animation-name:k12"><b></b></i><i class="w" style="animation-name:w12"><b></b></i></div>
-          <div class="o ok fix" style="animation-name:o12">21ed6036048b487d1ae44d9971f93dfd2d4d65f5c87c77115ced90c51c0c3b7c</div>
+          <div class="o ok fix" style="animation-name:o12">4747e4a98a2bfe8be4958cc005b98b2c953d33122e77ac4a132f6437730d3d35</div>
           <div class="l" style="animation-name:pf"><span class="p">$</span> <i class="kf"><b></b></i></div>
         </div>
       </div>

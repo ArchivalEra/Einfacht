@@ -1,12 +1,14 @@
 # Runnable examples
 
 Every declared gate has a same-named directory here. The additional directories
-cover the suite's core seams: bootstrap, custom collectors, custom gates and
-phases, git hooks, next-turn collection, environment probing, and the
-registry / knob / i18n / harness entry points.
+cover end-to-end core flows and extension seams: bootstrap (`quickstart`),
+custom collectors (`custom_measure`), custom gates (`custom_gate`), git hooks
+(`hook`), next-turn collection (`next`), and the core CLI entry points
+(`facts`, `i18n`, `impact`, `knobs`, `registry`).
 
-`--check` enforces the gate coverage: adding a gate without an example is a
-red criterion, so an example cannot quietly become decoration.
+`--check` enforces declared-gate coverage only: adding a gate without an
+example is a red criterion, while internal library modules rely on their own
+`--selftest` rather than mandatory wrapper examples.
 
 ```bash
 python3 zreflect/examples.py --list       # discovered examples

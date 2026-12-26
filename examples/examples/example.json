@@ -1,7 +1,0 @@
-{
-  "description": "Example runner: verify selftest in isolated repo",
-  "platforms": ["posix", "windows"],
-  "steps": [
-    {"argv": ["{python}", "zreflect/examples.py", "--selftest"], "contains": ["0 FAIL"], "not_contains": ["Traceback"]}
-  ]
-}

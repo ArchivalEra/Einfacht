@@ -1,7 +1,0 @@
-{
-  "description": "Report OFF when import-linter config is unset and FATAL when explicitly missing",
-  "platforms": ["posix", "windows"],
-  "steps": [
-    {"argv": ["{python}", "exercise.py"], "contains": ["check_arch example ok"]}
-  ]
-}

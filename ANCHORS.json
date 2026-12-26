@@ -1,222 +1,89 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "a8edf98ea1db7d3349c22614ae89a53c0287901317df5840587b21e033195358",
+  "knobs_sha256": "3daa1cf20a62a8ecef8bbf2130f3e5600c199cead14005ef328c70e23f6a81d2",
   "local_scripts": {
-    "reflect-local/authors.py": "d97a80d10435b7d15ce2f3a08216063be4d9c4eb491212a7db4f34e2a71cf1fa",
-    "reflect-local/check_parallel.py": "402f511b9c8f355128cfb0444df15814e61a9c30e022b9cc7ef43a8a96a65d82",
-    "reflect-local/check_skill_sync.py": "01d1db4a209d81e578c9066513b3dab36d44c7acc98a1460b737504912aac09f",
+    "reflect-local/authors.py": "f4b22191a45ea4a291bead20f180fba99150684ab0fe613b6f9c50cc451e6818",
+    "reflect-local/check_parallel.py": "2900fea2bdc6b0d346016fdf30a6fdc7748f1a9298871b94f81d148fbcc987da",
     "reflect-local/hook.py": "2f8253f3d3aab217a858ce2b8d475aeb7efbba501b915f2c27d7b331e85fa2f7",
-    "reflect-local/principles.json": "88b3218d2c2c97e2ab52a60b45645dabcf7338b6837b60ff42d3f7af71820c1f",
-    "reflect-local/settlers/q46.py": "5493a4db8fde1d32ef0c78f5c12f35f7d43fe9ebec05f44a85b1583881f5c9f8",
+    "reflect-local/principles.json": "732b2499bd0a0e142a012d712e8b281fe368d72069f64e90af860e07a6efa742",
+    "reflect-local/settlers/q18.py": "433fe1de8b2bbba5f44774a4d1530093bd8c6d786aeee631efb04b6f0e3c13b5",
+    "reflect-local/settlers/q20.py": "196e611532e127bef1ae9280c3d3ae90a6f6c0cffa68f8ebbcfa9f7829e3b3e7",
+    "reflect-local/settlers/q42.py": "2ca37c553e2c0ee3b7f6ab5ab64d18e21a573c862e086780ded0ea964a700473",
+    "reflect-local/settlers/q46.py": "5e009530fd8dda1218f1e3c2d311b09943dd64fc18f1c07ca20f8d8840f3b04a",
     "reflect-local/settlers/q47.py": "2a72939a87779ad56fd4daf577cb33bd0b1d3d58c4251ac8d389caaf666da43b",
-    "reflect-local/settlers/q48.py": "34db3e3e267f7f65524b467cb6f285a378d95524667fc984875e708e42d061a8",
-    "reflect-local/settlers/q49.py": "9026bc4a1f3237622ee9b8e633702fad5de6dd21fcd7e6fc2e41034ac8afd027",
+    "reflect-local/settlers/q48.py": "bfaab2df09fbe91ad55fcc652b3061e208cb3ee2fb2b7656e792ccf35de7faab",
+    "reflect-local/settlers/q49.py": "6b618dd0dc0eb3f9906a5c2eecb38caf149d7eb1389312265cb53950debdf084",
     "reflect-local/settlers/q50.py": "415e8e8eb5ba64735e8414239cfca4d691c00906cab7ac1dd1953a93de8b9469",
-    "reflect-local/settlers/q51.py": "05e9404d986261c31bc760402e8e03d83fae67e30360a4be4795f3f905a5f62d",
+    "reflect-local/settlers/q51.py": "44a169c9c050feac9c41c82b922094ff5241e7166609fd672d7ba19476bdc0a3",
     "reflect-local/settlers/q52.py": "7648521086e4df9543137d8570f9ab4a7f00909db53dea1dcfc0b4508a6d50ab",
     "reflect-local/settlers/q53.py": "a4de2d195320c3ee6fa15b119dd635d2b5b4fa9db835b1a33952d15648b8d7fc",
     "reflect-local/settlers/q54.py": "cafe209274b2729ebd8fb2c53b4ad8d69803919f81c7e987b950a8369f72f450",
     "reflect-local/settlers/q55.py": "34e8fc07f48c7f4e7a9653d6140e0b6add6d7dc34c38239d78eb868fd72f6b74",
     "reflect-local/settlers/q56.py": "a91b96e206178831b88b628e9323257379d5cb5bb5446d39a5bc0647fd9ca7b0",
-    "reflect-local/settlers/q57.py": "70fa9e1fb1d0bbee353fd1a80aa7dbe7be2df17a498f473564014dc131bbf5d8",
-    "reflect-local/settlers/q58.py": "5213ce341ef21ce5262941e9e4c01228aae4f953ac19decae713d06e0864e9b0",
+    "reflect-local/settlers/q57.py": "d330e6222d1689bb6aa491eab1d260f72c82b5d3f75d59600a0723ecd962da3a",
+    "reflect-local/settlers/q58.py": "811dc99abc77e0a771036b9a0e11c74257ef5f4a2e0e83fe7c7c4067670e672e",
     "reflect-local/settlers/q59.py": "80dd85fcd58e33eedbbb7cf986472bb4768f11c6e11b16f52746c79a4d2b9f95",
     "reflect-local/settlers/q60.py": "04442e60129ffe4225f76982967727417f90f6175362fbf651305a3ba8505385",
     "reflect-local/settlers/q61.py": "353bcdaef28d715552f66f146ed433a7eafdf2fd316667393dfe00dbbad940cb",
     "reflect-local/settlers/q62.py": "36121bba5f53dbbe1515eb30a4f6d722be1688ab097024ac1e0dd71032cbc339",
-    "reflect-local/settlers/q63.py": "1dc9f573be1c7e36ba7f98e5a6c5f23974e7817ccfd94b6ea68cbacb998f482e",
+    "reflect-local/settlers/q63.py": "248c74957d966b9cc5d788f602778588828315f61c4b111ecda2e17bf515fb5d",
     "reflect-local/settlers/q64.py": "5508040078860bda99352ea135070a1a4ed765a52a11f895d0db436bf97aae57",
-    "reflect-local/settlers/q65.py": "22593ad6c36ae062ffc7e902c2fcb4e16e58387161e4f84d0ae28c3319bb0cdf",
-    "reflect-local/settlers/q66.py": "c5dd3d62a433e039827ac26669276853a31dd28716723bfe6fc8dfef5263cb1f",
+    "reflect-local/settlers/q65.py": "4b6d9b01faa089bd563f8ee9c945e5d0c429c2b3d020114965444a7684f61f2a",
+    "reflect-local/settlers/q66.py": "49e167c0f83290d478aa73c171715864ca414cd26472fd50bddd17ceff0cddb1",
     "reflect-local/settlers/q67.py": "21eb8f753b3854130bed8b5e26bfc80bef7321d5ab4d02bd98cb437a986cef47",
-    "reflect-local/settlers/q68.py": "720e3f7789ff9068c7beffa103964a6122c32360c701040b4150b478c2b35760",
-    "reflect-local/settlers/q69.py": "2ba68f6e4d3ae9ece3e33a4529a0da6d0317dfb95a8cf82e00b199b1b8034e46",
-    "reflect-local/settlers/q70.py": "102d981aebcfb97570cac01ebdf162225ff80f27d8f9341d2ffa063cf45bc4a3",
+    "reflect-local/settlers/q68.py": "5212c9e846a330e770a40b8c0a45f91c3bc05eefa05ec6cceafdefc9378fb73c",
+    "reflect-local/settlers/q69.py": "53d67a162ac260591c50eb1b9038d75b16315c588963156acf77604294c56a91",
+    "reflect-local/settlers/q70.py": "72abca753f04f40aaae2a36784874bae0ea64272eb984c06c2e88cc59ee0496c",
     "reflect-local/settlers/q71.py": "b6e8c53c74ba4e674afdfb1abbd964095990f571f68ebc20472a91bfa86a0fb8",
     "reflect-local/settlers/q72.py": "6c3e12b80f103ec038625d976350ab65f06176000234cbd5c0b02c62ab7ca139",
-    "reflect-local/settlers/q73.py": "10bf07878209292fcaaa84629e2ff9e9dd094fb8e9d095a5c88e5592b46053fd",
+    "reflect-local/settlers/q73.py": "1356ddfab10431a66a7416efb78cc77aca106a123707bf341b771090715d6fd4",
     "reflect-local/settlers/q74.py": "47f05fc9fc5323ddde7a59601afca389622149426fc728b1006f9ba78757bdc7",
-    "reflect-local/settlers/q75.py": "4523ae802b787407d3bcacd0d32c65e825bf82732ff07708a45dc13f0611ded6",
-    "reflect-local/settlers/q76.py": "e0e3253c377599519e20b3478de8b3082dfbbf156bb140335e0d7eb6c8a7aea5",
-    "reflect-local/settlers/q77.py": "35ed73ea912a402a0336e1c4fb16eefe18cb7260b12b3002e7261a97c5b10d1f",
+    "reflect-local/settlers/q75.py": "b083608a1deaf052cdf4f220fe9309f86663b3e559bf257a9b312bdc6dbd865b",
+    "reflect-local/settlers/q76.py": "39ad9281f30c5c7adf19d09f3dad97404048ff9958fc7f3a3c41f05512269f37",
+    "reflect-local/settlers/q77.py": "940d1ea2b4321d115cc9e603e2aafd068b2edd1d177fb8ed59a24a217e3a38c0",
     "reflect-local/settlers/q78.py": "268bc88fbb6c60ff5645de68f6b59bffe2f7847514c998dcddc2403dc0418c0b",
     "reflect-local/settlers/q79.py": "28f0f704d4a56b68515441aa8caa1685e53c5f0ee8f0fa43f7044a5bc1735cbb",
     "reflect-local/settlers/q80.py": "5cab7063a256ec5266bd3ae1636f42fe251b8368c2eef9c0e473517ab3dae82e",
-    "reflect-local/settlers/q81.py": "7dc13ae079afac2913035ca12cfbef25747cd22a5e3e03a39ad488c822686cf3",
-    "reflect-local/settlers/q82.py": "2b04eede87739e5c9acf33048f76e4184b3047fc96e914d7e297eb45fd8f113d",
+    "reflect-local/settlers/q81.py": "4d244eca3364029c0ceb7ad4c7af032aba7f550f04c6adae6ca9b4a568dbf43e",
+    "reflect-local/settlers/q82.py": "d40ad37dae750187546ed5d998e3b4cad32b0922b2637ed1710d6beb40afd17a",
     "reflect-local/settlers/q83.py": "1273b3345614b09d7378a462324636cd23540a0c95c4504bf76b8ef780b035b8",
     "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
-    "reflect-local/settlers/q85.py": "ffb678d1f22f056d77c49c0cf9da8a6221e19abe65a4b3fe94ec8ae2b5a43c14",
-    "reflect-local/settlers/q86.py": "03981bcec0a7c778e061be28a580a10dbc7f3160d24305a030793984b5562502"
+    "reflect-local/settlers/q85.py": "49ae729a47233302daa6f90df00fe48780a568659995bea5e87329a135de248a",
+    "reflect-local/settlers/q86.py": "1fbc0af8f3c7b2e28a821522779800a9ae23ac2f42e124b704788a267e81eb4a",
+    "reflect-local/settlers/q87.py": "b46ea475fec858daabce2a9fdf7ee08c36ca3cbdc9f79fe8867d54927d69b039",
+    "reflect-local/settlers/q88.py": "3c1771bee1c373fdd240030e980a0757cc3bf47c717a8acb71b716b222ec383a",
+    "reflect-local/settlers/q89.py": "4525e6065ab42fb6da92e9e6959c1f4e00a9fbd8b59372e577e39402ee916bde",
+    "reflect-local/settlers/q90.py": "7cb6c007e636105dec8d74b14aebec7ac36a395f86bd0f38125b8580cf44a79e",
+    "reflect-local/settlers/q91.py": "35211cf9f967bdd7cf77a6e3c7a60823dc86ff73c414d26b25132e6a69069aa1"
   },
   "lock_core": true,
   "off_gates": [
-    "check_ab.py",
-    "check_arch.py",
-    "check_contracts.py",
-    "check_deadcode.py",
-    "check_invariants.py",
-    "check_locks.py",
-    "check_pins.py",
-    "check_world.py",
     "doctor.py"
   ],
   "policy_files": {
-    "secrets.json": "61d78cded87997c9cda4236f779645ae206e33f6b43e2a257d34c53430033a42"
+    "secrets.json": "bf7383b5615d516161591e818ae7ee0a9a042a1b876b7b83b46df8d753814dd3"
   },
   "principles": {
     "no_principles": false,
-    "principles_md_sha256": "4d244eb50a0c9f5badec1b8bf946642b9da5b3bc723d06f1f152d2892ba227d7"
+    "principles_md_sha256": "c0afa7a9b84ef58ac7977ab8da844b3a550d53574f02250cf527c43487dd1c1c"
   },
   "questions": {
-    "questions/01-example.md": {
-      "body_sha256": "ccbde9b3917816950cf5522b9df513d5bddf1f07a934b1f30f0058faf82e354f",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"有断言失效，先修守卫\",\"on_zero\":\"两道守卫的断言全过，本单可结案\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/facts.py\",\"--selftest\"]}]}",
-      "sha256": "e0d272d72287fca55152697daf31ec38ebb7143bc20339eb7b687cc32a35e8da",
-      "status": "resolved"
-    },
-    "questions/02-comment-triage.md": {
-      "body_sha256": "d3d53c70a7a6c3c2e50223d72acd0b171214444804325f7c81b83d857ca63921",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"注释纪律失败\",\"on_zero\":\"原分类裁决已由 04 改用复杂度额度模型接管\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_explain.py\"]}]}",
-      "sha256": "2551fbcacb3806de41510e82012a72f6288977c37de3f57407d09e16473d08bb",
-      "status": "resolved"
-    },
-    "questions/12-spec-honesty-readme-and-history.md": {
-      "body_sha256": "60f9020a8632ef210d29076894437e55ede373c84a813cc3ebecee6f5d774f32",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有 spec/文档诚实度缺口\",\"on_zero\":\"活文档无 HIST_MARK 免检、secrets 覆盖全仓库 git ls-files、三语 README 结构同构、HISTORY 格式有效\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_secrets.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_readme_sync.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_history.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_secrets.py\"]}]}",
-      "sha256": "ce56b9ce6086282ff643e188c36c682706b102b3b91eb4c0018493c8c716f3ef",
-      "status": "resolved"
-    },
-    "questions/13-wire-start-of-work-and-coverage-gaps.md": {
-      "body_sha256": "0b70bcffb47c1f6ed0d2dde5e3fc35631a8097ec40f273866c830af409837c56",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有执行面盲区\",\"on_zero\":\"start-of-work 纳入 CI 且 i18n/next/seal/knobs 盲区全部受控\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"start-of-work\"]},{\"argv\":[\"{python}\",\"zreflect/check_i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/next.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]}]}",
-      "sha256": "301508f6d455ffddc220bc5b38b06bbbd60d1d969b1bd04df047a44448b4a41a",
-      "status": "resolved"
-    },
-    "questions/15-harden-gate-wire-and-doc-exec.md": {
-      "body_sha256": "6c9a4bb17e329633e014c4f2b901802924bf6a13aa7bd3ac811bc2c62715cc77",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有执行位置绕过\",\"on_zero\":\"gate/i18n/doc/next 执行位置与线协议漏洞全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/gate.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/doc.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/next.py\",\"--selftest\"]}]}",
-      "sha256": "e70bc1cf04cf15a4d78639a2b7b5d45665779245f2c37981aedb03bee7145c1b",
-      "status": "resolved"
-    },
-    "questions/16-harden-facts-and-replay-integrity.md": {
-      "body_sha256": "3e70a676de8e573f656eee4aac895c4b030f65bc19dbb3a9229f425a7908524d",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有台账或裸数绕过\",\"on_zero\":\"facts/check_facts/check_facts_replay 台账守卫与重放漏洞全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]}]}",
-      "sha256": "38fef6a4310e06b3f59828c819bbda59ad9d71603f471a1299819ae1099b16c6",
-      "status": "resolved"
-    },
-    "questions/17-harden-text-and-question-ledgers.md": {
-      "body_sha256": "c1fc8b0f44c2caddee93c9d579602e45895a8c6b11fe721b09d0dc4e1b8cebdd",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有文本/解析边界绕过\",\"on_zero\":\"文本、陈旧、悬案、历史与 README 细节漏洞全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_stale.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_questions.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_history.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_readme_sync.py\",\"--selftest\"]}]}",
-      "sha256": "4d6fc96d361ed62bd08238a8515928a5bb93e021a8151ef2c3e53fd78cd11d75",
-      "status": "resolved"
-    },
     "questions/18-harden-spec-gates-and-probes.md": {
-      "body_sha256": "79bc4a89f9fdbfc79b661c7f5cd4ee0ef22dd87b3466914597c41ecba86d1ade",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有类型、路径或探测绕过\",\"on_zero\":\"7 个 Spec 配置型闸门与探针漏洞全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_ab.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_invariants.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_locks.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_pins.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_secrets.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_world.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/doctor.py\",\"--selftest\"]}]}",
-      "sha256": "b11885e64bb48e705a856153715e85252542978727c5c6847b72f09561060cbe",
-      "status": "resolved"
-    },
-    "questions/19-harden-python-static-gates-and-examples.md": {
-      "body_sha256": "3229c5317aa889563cb2342ce878e0d0cfb66650c14a7fc91580b12e897c3668",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"仍有静态门禁或假绿口子\",\"on_zero\":\"Python 静态闸门、harness 与 examples 覆盖盲区全部收口\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_snapshots.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_explain.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_lint.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]},{\"argv\":[\"{python}\",\"zreflect/examples.py\",\"--all\"]}]}",
-      "sha256": "38ba2f901ddb213c6d3ed8055d59a7464fb629b1ff235f65d785cce889d19a76",
+      "body_sha256": "52e7065d391fd31069dee9b2b66d7961340621c920161b3191c8ef5566a7c5a5",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"check_secrets or doctor invariant regression\",\"on_zero\":\"retained spec gate and probe invariants hold (check_secrets + doctor)\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q18.py\"]}]}",
+      "sha256": "b1bf53855fe1884f2437eff73ad95dff1cd36f2bd831343ca01aa4a28cb2d0c0",
       "status": "resolved"
     },
     "questions/20-eliminate-off-skip-warn-and-optional-downgrades.md": {
-      "body_sha256": "4409385f945a1585733e433e67e71677b0a5c06ddf917ea67885c55711115351",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"bypass regression\",\"on_zero\":\"core OFF/SKIP/WARN/optional guards hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/gate.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_ab.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_pins.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_locks.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]}]}",
-      "sha256": "37c7d0935413d85596ae047adab1f6a78dae20792a53b8889cdc077ce254ee34",
-      "status": "resolved"
-    },
-    "questions/21-enforce-full-replay-of-questions-retractions-and-hooks.md": {
-      "body_sha256": "c35a4d470b73f9e5663e3c4b7e0920cb86f8beb897cb9860b155289cb1d83345",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"replay or hook regression\",\"on_zero\":\"full replay and hook checks hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_questions.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"reflect-local/hook.py\",\"--selftest\"]}]}",
-      "sha256": "ba9ac4d5a4a0af4fb342a66be0bee9875ef1d7ca453335bbfff663ea97e291bc",
-      "status": "resolved"
-    },
-    "questions/23-close-exec-position-and-i18n-wire-escapes.md": {
-      "body_sha256": "a13b881aa9d33c31b3b0814344cd04b3c3289d86b70eff16d108e8a78a6f4852",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"escape regression\",\"on_zero\":\"exec-position prose/escapes and i18n guards hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/gate.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_i18n.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/doc.py\",\"--selftest\"]}]}",
-      "sha256": "26d45b16443b16ad30045a3ce3f15cede8be4a58631016e17f3432dcf768f174",
-      "status": "resolved"
-    },
-    "questions/24-eliminate-handwritten-prose-in-living-docs-and-python.md": {
-      "body_sha256": "b6ada5d83f43d5ba158823859bda317a9357572987a9da84002c3e5f722b88f1",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"bypass regression\",\"on_zero\":\"all living-doc and Python prose/number/SHA guards hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_explain.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_stale.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_explain.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_stale.py\"]}]}",
-      "sha256": "0070a236926f4dcbe056a5fa4753122941a728c1db17ac41c7e3bdecfef8b721",
-      "status": "resolved"
-    },
-    "questions/25-close-static-spec-and-harness-remaining-gaps.md": {
-      "body_sha256": "a6ab1c7ba260bbc62d12840d7d27833b910c1ca33e5fb4846117db341330d37a",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"gap regression\",\"on_zero\":\"all static snapshot, spec gate, secrets reason, harness and examples coverage gaps closed\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_snapshots.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_secrets.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/examples.py\",\"--check\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
-      "sha256": "2a6c4db101dc33df669bda926a49c84390e88377d8f0cb2cda7d5dcf20a82cf4",
-      "status": "resolved"
-    },
-    "questions/27-parallel-settling-replay-semantics.md": {
-      "body_sha256": "1534b96ee9d1b98d76e0337dddb6f6cf6065122d29a16f73a839c94314d3b8c2",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"parallel replay regression\",\"on_zero\":\"Parallel field validation, sub-command dedup, and parallel replay hold\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/check_questions.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_lint.py\"]}]}",
-      "sha256": "5466bf2441b7c5905fdb9c544f3b34dd9c29aee2541828e23f727994c8314000",
-      "status": "resolved"
-    },
-    "questions/28-mechanical-affected-gate-rerun.md": {
-      "body_sha256": "4ceb6aa043d1bf96bf26baf9146b378d2383b9ef520a0bfe0b2dc1bf6b3c06cc",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"impact regression\",\"on_zero\":\"pure mechanical affected-gate planner, registry --affected, harness --affected and cross-gate run cache pass\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/impact.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\",\"--selftest\"]}]}",
-      "sha256": "feab8af20a7de136cb76a6c2b757044c475af15c4201708e9ef657ab4eb4f7c4",
-      "status": "resolved"
-    },
-    "questions/35-inprocess-selftest-and-perf.md": {
-      "body_sha256": "09e3573a47bb0f542cd20db9c868d4b6f1676d3344eae1e2e3d6fcbeb544cd1b",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q35 regression\",\"on_zero\":\"pure in-process script/selftest execution, _INPROC_CACHE dedup, forged env/cache rejection, and red selftest rc!=0 pass\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/gate.py\",\"--selftest\"]}]}",
-      "sha256": "61723d7db46dcb8d105540bc8c3e771f8f8596b5f60d38134def6b63c973be0e",
-      "status": "resolved"
-    },
-    "questions/38-consolidate-trust-facts-and-impact.md": {
-      "body_sha256": "7d3f1e79afb8cd3345eb27808ef5fad46c546767e27f704f43cf6126aa8c0aec",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q38 incomplete or regression\",\"on_zero\":\"Trust, Facts/Replay, and impact/harness consolidation pass lint and selftests\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/impact.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\",\"--selftest\"]}]}",
-      "sha256": "08e532c3b9be8067ca88f0d7dbb545b058a31e53a612883e2b7be0a986d4571c",
-      "status": "resolved"
-    },
-    "questions/39-unify-doc-seal-authorization.md": {
-      "body_sha256": "db6427e2c508c885d5f8d8e54fbc86f37bd131968cde149abee399a754457b52",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q39 regression\",\"on_zero\":\"doc.py governed solely by SEAL.json/SUITE.sig, seal.doc retired, legacy doc_py_sha256 cleaned\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]}]}",
-      "sha256": "f4d4e0d5c91659db34d1164979375631bf600a9b76aa9f745cb93740dfbd1180",
-      "status": "resolved"
-    },
-    "questions/40-decide-suite-signature-lifetime.md": {
-      "body_sha256": "f86cb73e3bc652992e1d262fc4075d4b97c2cc1ee8eb66d490f6033ec79d9fef",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q40 regression\",\"on_zero\":\"suite.release verification ignores expiry while enforcing revocation/scope/seq/sig and legacy compat upgrade passes\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]}]}",
-      "sha256": "f06fc51a9b3d0b473385fbca22a3b92388df68bd3347b4101f8d35373ce24fc0",
-      "status": "resolved"
-    },
-    "questions/41-upgrade-retired-items-hint.md": {
-      "body_sha256": "ac1dad8a5b631051a89d5dcd568a70f885c5d3f6e177afb4d7e7bb8f7216805e",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q41 regression\",\"on_zero\":\"retired-items check in cmd_upgrade passes static lint\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\"zreflect/trust.py\"]}]}",
-      "sha256": "9ac06b6a746213df9ab80d45c977d8624e09d55391b2be6e9cc662046fa90f5a",
+      "body_sha256": "e5b302d74c64f81aaadc0f12ac9de4b4252a0745b19ce1f665ad8752714fbd0c",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"OFF/SKIP/WARN boundary regression\",\"on_zero\":\"core OFF/SKIP/WARN boundaries hold without retired gate references\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q20.py\"]}]}",
+      "sha256": "3c9c3dfeb5f860bd55e26e336f3bf191055d64db98e836b26ef01662c76612f0",
       "status": "resolved"
     },
     "questions/42-audit-remediation-code-items.md": {
-      "body_sha256": "f50e32a96c13542a4a6945713972bc3666cecb5a3e0f41760b8eb7abf388e5be",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q42 incomplete or regression\",\"on_zero\":\"all remediation code items pass lint and selftests\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/doctor.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_world.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\",\"--selftest\"]}]}",
-      "sha256": "aa5a4c9277728549b9ec08853c4aac4c610ba529d9e0a2cdebff8bd5f7d069c1",
-      "status": "resolved"
-    },
-    "questions/43-pqc-hybrid-crypto-agility.md": {
-      "body_sha256": "3351a55087fae6f630b44117da7cd6aebeb0fb01d39a97322b238d125d36d2b9",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q43 incomplete or regression\",\"on_zero\":\"PQC hybrid signing & multi-algorithm verification pass lint and selftests\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]}]}",
-      "sha256": "54d09262eb048f826498a0161ee23db074c805ad88a9f169a3a5fa1331df416c",
-      "status": "resolved"
-    },
-    "questions/44-forbid-history-md-in-folder-mode.md": {
-      "body_sha256": "34420c5d53adccaaab1af7afdfa7cefc9d25d99fb2c98a2acf6dbac207a3ef1b",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q44 incomplete or regression\",\"on_zero\":\"folder mode forbids HISTORY.md and passes lint/i18n/history selftests\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/check_history.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_i18n.py\",\"--selftest\"]}]}",
-      "sha256": "f0c89d41d2dc88afceb973971d311de9f98f31c6685d435b8dd2d90909152a58",
-      "status": "resolved"
-    },
-    "questions/45-no-middle-layers-gate.md": {
-      "body_sha256": "abb856b91b4862d045ef5c239355823ad1d1417d49760399625dfa21325bac96",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q45 incomplete or middle-layer regression\",\"on_zero\":\"no_middle_layers gate, example, and suite scan pass\",\"steps\":[{\"argv\":[\"{python}\",\"-m\",\"ruff\",\"check\",\".\"]},{\"argv\":[\"{python}\",\"zreflect/check_layers.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_layers.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/examples.py\",\"check_layers\"]}]}",
-      "sha256": "1dd80089ada969515b25f4f55dda55c0f5162c2e5b07bba9c715ce3fc2b8ed45",
+      "body_sha256": "afe932abb0da8d6688247ffd08cb4a86c17c0ed2e2fa754390e97cec65eb91e6",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q42 retained contract regression\",\"on_zero\":\"retained R-01/R-08/R-10/R-11 contracts hold without redundant selftest/ruff reruns\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q42.py\"]}]}",
+      "sha256": "7f8707d02564cc524e3334a6df09d3998d6a15001b089a3ad483540fb5ba0fea",
       "status": "resolved"
     },
     "questions/46-split-local-and-upstream-release-anchors.md": {
@@ -430,22 +297,22 @@
       "status": "resolved"
     },
     "questions/81-lock-module-boundary-principles.md": {
-      "body_sha256": "20bc10c0f7c88f53feda385b46a1a27152d92e9a98bfb44604d57de4e0d2c711",
+      "body_sha256": "7196aa94e6ff9f6627ed0f097c48f40e840b737272e766e0260ce7c7b53fa67b",
       "settling": "{\"kind\":\"command\",\"on_nonzero\":\"missing principle rule or architectural regression detected\",\"on_zero\":\"all 6 boundary principles registered in doc.RULES, rendered, and enforced cleanly via check_facts_replay\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q81.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_facts_replay.py\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
-      "sha256": "bbf65129bb69019c687af5b93b24833e07cbe0fa6c272c517de31bca55cea365",
+      "sha256": "009ed634509ee18e2644076bc706befd1de60d5de139d58e99a10f0d3afc72f4",
       "status": "resolved"
     },
     "questions/82-structured-question-header-and-run-steps.md": {
       "body_sha256": "696c4aa4ce1e04f6a1aa5aaca6fdafec146bdebcb85925165e1646700b3ae396",
       "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Phase 1 migration incomplete\",\"on_zero\":\"Phase 1 complete with byte-0 JSON headers, shared gate.run_steps, and structured Rule commands\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q82.py\"]}]}",
-      "sha256": "84fe4ed20b6234e9137377ddfb095b5c82e1f8f1f2637261b87e219419e7a3c1",
-      "status": "ready-for-agent"
+      "sha256": "4e34b2630ab4cbe445ccbd58a31e2381969d355498902736ea92d6816de9b40a",
+      "status": "resolved"
     },
     "questions/83-migrate-facts-and-calibrate-to-run-steps.md": {
       "body_sha256": "9c1c0640b3277549b54ca7ccde59560004daac2edbf3af4bcd11adfe65e926ee",
       "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Phase 2 migration incomplete or shell helpers removed prematurely\",\"on_zero\":\"FACTS.json and calibrate migrated to steps/argv and _PIPE_* regexes removed while run_cmd remains for shell callers\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q83.py\"]}]}",
-      "sha256": "6b93d791b2511d99d75b99cdcf7b42f13d524b66dc1b86c99cfd137c078d0f76",
-      "status": "ready-for-agent"
+      "sha256": "d268b0dfcba221cf52b564ac828610ce5e48b1ed3e15b3d58d1f548a8148a045",
+      "status": "resolved"
     },
     "questions/84-retire-question-dual-read-and-parser-reanchor.md": {
       "body_sha256": "bc5d71e64eeb638800358564cca104545a4450ff2a0bc0bc677880184d8e701f",
@@ -454,24 +321,54 @@
       "status": "ready-for-human"
     },
     "questions/85-pluggable-arch-contract-deadcode-gates.md": {
-      "body_sha256": "f5c2974e501f5a65d9e91e230b17ac8d05833c749b3d28632ceb095d4d18433c",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"missing pluggable gate, rule, example, or impact scoping regression\",\"on_zero\":\"check_arch, check_contracts, check_deadcode, ruff TID251/TID253, forbid-run-steps-timeout rule, examples, and impact scopes all landed and green\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q85.py\"]},{\"argv\":[\"{python}\",\"zreflect/check_arch.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_contracts.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/check_deadcode.py\",\"--selftest\"]}]}",
-      "sha256": "c8d20d5e2f6eaffc717ba9c477dc3b11290b227e4619f24aa65a84518ed9ccfe",
+      "body_sha256": "1328938389abf8dce3458043881b4cbd81196b1ddc73f249f23d9c740b34e282",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"ruff TID251/TID253 regression\",\"on_zero\":\"ruff TID251/TID253 rules verified (check_arch, check_contracts, check_deadcode retired under Q88)\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q85.py\"]}]}",
+      "sha256": "26727ead021c7ffdb75d992e2f9f0aea469f810993db6e9119f599a16312895b",
       "status": "resolved"
     },
     "questions/86-unified-owner-parallel-pool-and-retirement.md": {
-      "body_sha256": "d18ea7566b5b66e0a7b5a5e9fda5217bfd106096a9dd79a401ca93fbded16358",
-      "settling": "{\"first_deliverable\":\"新增 reflect-local/settlers/q86.py（校验统一归属物级并发池、Local > Global 真值表、REFLECT_PARALLEL 必填严格布尔校验、退休项清零、并发陷阱修复与同轮缓存覆盖 reflect-local/check_*.py），并在落地后联动 gate.py / knobs.py / check_questions.py / check_facts_replay.py --selftest\",\"kind\":\"none\"}",
-      "sha256": "0daf0ab76f40ac904b07aecd3753332ea543291d39cd67705e9131695b9ceb33",
-      "status": "ready-for-agent"
+      "body_sha256": "226886fa90dbb62ea4891c0183e1ea16b79f544ed31d4bb4b475ea13b842cd0d",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q86 parallel pool or retirement contract violated\",\"on_zero\":\"Unified owner-level parallel pool, strict REFLECT_PARALLEL boolean contract, and retirements verified\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q86.py\"]}]}",
+      "sha256": "59bb54e839158ff35fb286f68339adada6c7ab9d995f4f344b9c36e9cf7ae153",
+      "status": "resolved"
+    },
+    "questions/87-fix-p0-false-greens-and-ci-gaps.md": {
+      "body_sha256": "26b7197c87d9c22d896dda18cd57ac5a0b471b5505d7f9771477c1925a627d1b",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q87 regression or incomplete item\",\"on_zero\":\"Q87 Parts B & C verified (false-green fixes, companion settler guards, question alignment, CI fixes)\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q87.py\"]}]}",
+      "sha256": "b2d33975eb1348efbad0dc43af86872742b42bffe04830411c24c8d374a64db8",
+      "status": "resolved"
+    },
+    "questions/88-retire-12-wrapper-and-theater-gates.md": {
+      "body_sha256": "2cdc133b263ac99b1eb7ed0e0c76e45f9ea6669a4b2afa569a5132927be0fd02",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q88 regression: retired artifact or orphan key present, or core check failed\",\"on_zero\":\"all 12 retired gates, 14 knobs, and i18n orphans removed; next.py/impact.py and check_i18n pass\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q88.py\"]}]}",
+      "sha256": "546233bebf50417f1f1329bc2c94057980b973ff99585b0621d10c662800c615",
+      "status": "resolved"
+    },
+    "questions/89-retire-skill-sync-decouple-rules-and-slim-examples.md": {
+      "body_sha256": "51c04fb04106a949795d276596e56f123670b8af2caef61bce50308f3c6d02b7",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q89 regression detected\",\"on_zero\":\"Q89 rules decoupling, core_sealed removal, examples/harness slimming, and ruff TID251/TID253 verified\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q89.py\"]}]}",
+      "sha256": "18d241173df64caa2ecbeaf6df283de4e6acc9e0f9767f01e843fe205a769f15",
+      "status": "resolved"
+    },
+    "questions/90-plugin-generalization-hygiene-and-docs-single-source.md": {
+      "body_sha256": "d16d166e5c1022139ff93a7ace63757c963f93f9884f9570a447feb3f5889936",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q90 regression detected\",\"on_zero\":\"Q90 slimmed gates, clean --init secrets, retired leftovers removal, and single-source docs verified\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q90.py\"]}]}",
+      "sha256": "b1af911173eedf957ffbf28865c93ceca6facea3c4e90dd11f22544fcefca77b",
+      "status": "resolved"
+    },
+    "questions/91-archive-legacy-receipt-questions-and-rewrite-q18-q20-q42.md": {
+      "body_sha256": "498b23749ae87e1bb5a71b0e6cfa111acb939623b47b16c23b3c9aa21312a2cd",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Q91 archival or settler cleanup regression\",\"on_zero\":\"Q01..Q45 archived to HISTORY.md, Q18/Q20/Q42 rewritten, and settler overlaps/fragile locks fixed\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q91.py\"]}]}",
+      "sha256": "2c6328c9b40f4339c9063c92fbddb0b9103a846abd13dbf98d14eb6e427dde0e",
+      "status": "resolved"
     }
   },
   "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 45,
-  "suite_tree_sha256": "21ed6036048b487d1ae44d9971f93dfd2d4d65f5c87c77115ced90c51c0c3b7c",
+  "suite_seq": 46,
+  "suite_tree_sha256": "4747e4a98a2bfe8be4958cc005b98b2c953d33122e77ac4a132f6437730d3d35",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

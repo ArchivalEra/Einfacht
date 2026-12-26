@@ -9,6 +9,7 @@
 !/.gitignore
 !/AGENTS.md
 !/ANCHORS.json
+!/CODEOWNERS
 !/FACTS.json
 !/LICENSE
 !/PRINCIPLES.md
@@ -28,7 +29,6 @@
 !/questions/
 !/skills/
 !/examples/
-!/contracts/
 !/.github/
 
 # ---- build / runtime noise: ignored even inside whitelisted dirs ----

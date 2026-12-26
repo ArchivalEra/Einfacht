@@ -1,4 +1,4 @@
-# <img src=".github/banner.svg" alt="Einfacht: a terminal session with three real rc=1 rejections and their fixes: check_facts (unsourced number in STATE.md, fixed by citing a ledger key), check_ab (confounding assertions flag, fixed by a clean rebuild), and trust.py --verify-seal (tampered sealed core file, fixed by git restore); each re-run returns rc=0.">
+# <img src=".github/banner.svg" alt="Einfacht: a terminal session with three real rc=1 rejections and their fixes: check_facts (unsourced number in STATE.md, fixed by citing a ledger key), check_secrets (leaked AWS access key, fixed by removing the file), and trust.py --verify-seal (tampered sealed core file, fixed by git restore); each re-run returns rc=0.">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
@@ -39,6 +39,7 @@ Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live
 | `2026-11-19`–`2026-11-20` | Hardening & scoped runs | Closed loophole audits, added `impact.py` scoped selection, and landed Trust v1 offline Ed25519 approval checks. |
 | `2026-11-21`–`2026-12-06` | Trust v2, retirements & keyless OIDC | Split pure algebra (`trust_core.py`) from adapters (`trust.py`), moved reference signing out to `Einfacht-Approver`, abolished `wontfix`, retired `check_right.py` 5 days after adding it, replaced v1 release signatures with GitHub Actions OIDC attestations (`attest-suite.yml`), locked a one-way layer DAG with 6 AST rules, and cut 58 unused i18n keys. |
 | `2026-12-18`–`2026-12-25` | `shell=False`, pluggable gates & parallel CI | Added `--auto` polling and `macos-latest` CI; migrated questions, rules, and facts to byte-0 JSON headers and shared `gate.run_steps` (`shell=False`); added pluggable `check_arch`, `check_contracts`, and `check_deadcode` gates; unified parallel runs behind explicit `REFLECT_PARALLEL` in `knobs.json`, split `gates.yml` into 3 parallel jobs, and gated OIDC attestations on passing `gates` + `readme-sync`. |
+| `2026-12-26` | Pruning & optional parallel knob | Retired 12 wrapper/theater gates (Q88) and switched `REFLECT_PARALLEL` to an optional strict JSON bool (defaults to `false` when omitted). |
 
 ## 🗂️ Repository map
 

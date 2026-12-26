@@ -1,6 +1,6 @@
 ```json
 {
-  "status": "ready-for-agent",
+  "status": "resolved",
   "settling": {
     "kind": "command",
     "steps": [

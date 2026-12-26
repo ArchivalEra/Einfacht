@@ -6,12 +6,10 @@
 #
 # 四档静态检查的**分界**（别混）：
 #
-#   事实   机器块 ↔ 台账 + 发现式名录里的全部闸门（`registry --run commit`）
-#   ruff   判据在 `ruff.toml`（唯一产地）。13 个规则族，含复杂度阈值 8。
-#   mypy   **只对已注解的代码**成立 —— 本仓 706 个函数里 0 个有返回类型注解，
-#          所以它今天守的是「已注解的东西有没有写错」这一点点，加上
-#          「函数签名自洽」这一类。这条边界**不假装**全仓类型安全 ——
-#          这条边界写在 `ruff.toml` 旁边与下面的 mypy 步骤注释里。
+#   事实   机器块 ↔ 台账 + 发现式名录里的全部闸门（`registry --run commit` 与 `start-of-work`）
+#   ruff   判据在 `ruff.toml`（唯一产地，含复杂度阈值 8）。
+#   mypy   **只检查已注解签名与 `--check-untyped-defs` 覆盖的函数体**，
+#          不假装全仓类型安全；边界见 `ruff.toml` 旁边与下面的 mypy 步骤注释。
 #   自证   harness.py（每个闸门先证明自己会红）。
 #
 # ⚠️ 平台矩阵跑 Linux + macOS + Windows：Windows 上没有 `sh`，能验出「全 Python 化」
@@ -30,15 +28,13 @@ on:
 
 env:
   EINFACHT_REPLAY_DEPTH: ""
-  REFLECT_QUESTIONS: ""
 
 jobs:
   gates:
     strategy:
       fail-fast: false        # 一个平台红了不该掩盖另一个平台的结果
       matrix:
-        # Push/PR on GitHub Actions only run macOS + Windows; Linux gates run locally via `act workflow_dispatch`.
-        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-latest"]') || fromJSON('["macos-latest","windows-latest"]') }}
+        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
         python: ["3.11"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -56,6 +52,14 @@ jobs:
         shell: bash
         run: |
           python -m pip install --quiet 'ruff==0.17.6' 'mypy==1.13.0' 'cryptography'
+          approver_dir="$RUNNER_TEMP/Einfacht-Approver"
+          rm -rf "$approver_dir"
+          # Pins origin/main of Einfacht-Approver; bump after pushing Einfacht-Approver.
+          git init --quiet "$approver_dir"
+          git -C "$approver_dir" remote add origin https://github.com/PlumHelper/Einfacht-Approver.git
+          git -C "$approver_dir" fetch --depth=1 origin 8f5c185ae0e27942eebd729e7577f6054b3da10a
+          git -C "$approver_dir" checkout --quiet FETCH_HEAD
+          case "${RUNNER_OS:-}" in Windows) approver_dir="$(cygpath -m "$approver_dir")" ;; esac
           # 名录对账（缺声明 / 孤儿 / 旗标错 / 写而不跑的自证 / 幻影旋钮）
           # ⚠️ 这里**不许** `>/dev/null`：Windows 的 PowerShell 把它当路径
           # （`Could not find a part of the path 'D:\dev\null'`），
@@ -70,11 +74,9 @@ jobs:
           python zreflect/trust.py --verify-seal
           python zreflect/registry.py --gates
           python zreflect/registry.py --selftest-modules
-          # 不给文档名 ⇒ 查全部有机器块的文档（STATE + PRINCIPLES）
-          python zreflect/facts.py --check
           # 执行面唯一产地（C1）：runs_at="commit" 与 "start-of-work" 的闸门，聚合 ran/off/failed
-          python zreflect/registry.py --run commit --all
-          python zreflect/registry.py --run start-of-work --all
+          EINFACHT_APPROVER_ROOT="$approver_dir" python zreflect/registry.py --run commit --all
+          EINFACHT_APPROVER_ROOT="$approver_dir" python zreflect/registry.py --run start-of-work --all
 
       # ── 第二档：ruff（判据在 ruff.toml，唯一产地）──
       - name: 静态机器检查（ruff，判据在 ruff.toml）
@@ -84,20 +86,20 @@ jobs:
           python -m ruff check .
 
       # ── 第三档：mypy（边界见文件头）──
-      - name: 类型检查（mypy，zreflect/ + reflect-local/）
+      - name: 类型检查（mypy，zreflect/ + reflect-local/ + reflect-local/settlers/）
         # ⚠️ 用**文件清单**而不是目录 + MYPYPATH：目录方式下 mypy 会把同目录
         # 文件按「包 / 平级」双解析 ⇒ `Source file found twice`（实测）。
         # ⚠️ `MYPYPATH=x cmd` 是 sh 语法，PowerShell 不认 —— 所以用 python
         # 设环境变量再调，这是唯一不依赖 shell 方言的写法。
         shell: bash
         run: |
-          python -c "import glob,os,subprocess,sys; os.environ['MYPYPATH']='zreflect'; files=sorted(glob.glob('zreflect/*.py'))+sorted(glob.glob('reflect-local/*.py')); sys.exit(subprocess.run([sys.executable,'-m','mypy']+files+['--check-untyped-defs','--ignore-missing-imports','--no-error-summary']).returncode)"
+          python -c "import glob,os,subprocess,sys; os.environ['MYPYPATH']='zreflect'; files=sorted(glob.glob('zreflect/*.py'))+sorted(glob.glob('reflect-local/*.py'))+sorted(glob.glob('reflect-local/settlers/*.py')); sys.exit(subprocess.run([sys.executable,'-m','mypy']+files+['--check-untyped-defs','--ignore-missing-imports','--no-error-summary']).returncode)"
 
   examples:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-latest"]') || fromJSON('["macos-latest","windows-latest"]') }}
+        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
         python: ["3.11"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -107,9 +109,9 @@ jobs:
           python-version: ${{ matrix.python }}
           check-latest: true
       # ── 第四档：可运行示范（examples/）──
-      # 每个示范在临时仓里跑一遍真 CLI；覆盖率由 `registry.py --gates` 派生。
+      # 每个示范在临时仓里跑一遍真 CLI；覆盖已声明闸门与选定端到端流程。
       # Windows 腿：标记 posix 的示范会显式 skip 并计入 skipped，不冒充通过。
-      - name: 可运行示范（每个闸门 + 每个核心入口）
+      - name: 可运行示范（已声明闸门 + 选定端到端流程）
         shell: bash
         run: |
           python -m pip install --quiet 'ruff==0.17.6' 'cryptography'
@@ -119,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-latest"]') || fromJSON('["macos-latest","windows-latest"]') }}
+        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
         python: ["3.11"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -129,7 +131,7 @@ jobs:
           python-version: ${{ matrix.python }}
           check-latest: true
       # ── 第四档：全量自证 + 三语包端到端自证（并发）──
-      - name: 全量自证（闸门 + 插件 + 平台模块 + 跨仓可配置性 + 端到端零语言）
+      - name: 全量自证（闸门 + 插件 + 平台模块）
         shell: bash
         run: |
           python -m pip install --quiet 'ruff==0.17.6' 'cryptography'

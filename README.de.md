@@ -1,4 +1,4 @@
-# <img src=".github/banner.svg" alt="Einfacht: eine Terminal-Sitzung mit drei realen rc=1-Abbrüchen und ihren Korrekturen — check_facts (unbelegte Zahl in STATE.md, behoben per Ledger-Zitat), check_ab (Störvariable assertions, behoben per sauberem Neubau) und trust.py --verify-seal (veränderte versiegelte Kerndatei, behoben per git restore); jeder erneute Lauf endet mit rc=0.">
+# <img src=".github/banner.svg" alt="Einfacht: eine Terminal-Sitzung mit drei realen rc=1-Abbrüchen und ihren Korrekturen — check_facts (unbelegte Zahl in STATE.md, behoben per Ledger-Zitat), check_secrets (geleakter AWS-Zugriffsschlüssel, behoben per Löschen der Datei) und trust.py --verify-seal (veränderte versiegelte Kerndatei, behoben per git restore); jeder erneute Lauf endet mit rc=0.">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
@@ -39,6 +39,7 @@ Frühere Notizen (inklusive der Vorgeschichte ab `2026-09-26` in `Octave-Full-Wa
 | `2026-11-19`–`2026-11-20` | Härtung & Scope-Läufe | Lücken-Audits geschlossen, `impact.py`-Auswahl ergänzt und Trust v1 mit Offline-Ed25519-Freigabeprüfung eingeführt. |
 | `2026-11-21`–`2026-12-06` | Trust v2, Rückbauten & OIDC | Reine Algebra (`trust_core.py`) von Adaptern (`trust.py`) getrennt, Referenz-Signaturbackend nach `Einfacht-Approver` ausgelagert, `wontfix` abgeschafft, `check_right.py` nach 5 Tagen wieder entfernt, alte Release-Signaturen durch GitHub-Actions-OIDC-Atteste (`attest-suite.yml`) ersetzt, einen Einweg-Schichten-DAG mit 6 AST-Regeln festgezogen und 58 ungenutzte i18n-Keys gelöscht. |
 | `2026-12-18`–`2026-12-25` | `shell=False`, Plug-in-Tore & parallele CI | `--auto`-Polling und `macos-latest`-CI ergänzt; Fragen, Regeln und Fakten auf JSON-Header ab Byte 0 und gemeinsames `gate.run_steps` (`shell=False`) umgestellt; `check_arch`, `check_contracts` und `check_deadcode` als Plug-in-Tore ergänzt; Parallelität hinter explizitem `REFLECT_PARALLEL` in `knobs.json` gebündelt, `gates.yml` in 3 parallele Jobs geteilt und OIDC-Atteste an grünes `gates` + `readme-sync` gekoppelt. |
+| `2026-12-26` | Rückbau & optionaler Parallel-Schalter | 12 Wrapper-/Theater-Tore zurückgebaut (Q88) und `REFLECT_PARALLEL` auf optionales striktes JSON-Bool umgestellt (Standard `false`, falls weggelassen). |
 
 ## 🗂️ Repository-Karte
 

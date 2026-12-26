@@ -36,7 +36,6 @@ ROWS = (
     Row("down", r"^DOWN: ", "DOWN: %s"),
     Row("pass", r"^PASS \| ", "PASS | %s"),
     Row("fail", r"^fail \| ", "fail | %s"),
-    Row("note", r"^note \| ", "note | %s"),
     Row("machine_summary",
         r"^=== [0-9]+ PASS / [0-9]+ FAIL ===$", "=== %d PASS / %d FAIL ==="),
     Row("human_summary",
@@ -45,8 +44,7 @@ ROWS = (
 _KIND = {r.kind for r in ROWS}
 _BY_KIND = {r.kind: r for r in ROWS}
 _EMITTABLE = _KIND - {"machine_summary"}
-_SHARP = re.compile(r"^(?:OFF:|FATAL:|SKIP:|DOWN: |PASS \| |fail \| |note \| "
-                    r"|=== .* ===$)")
+_SHARP = re.compile("(?:" + "|".join(r.grammar for r in ROWS) + ")")
 _BROAD = re.compile(r"^[A-Z][A-Z0-9_]*:")
 
 
@@ -190,13 +188,9 @@ def pack_dir():
 
 
 def _load_json_dict(filepath, code, **params):
-    try:
-        with open(filepath, encoding="utf-8") as fh:
-            part = json.load(fh)
-    except (OSError, ValueError) as e:
-        raise MissingPack(code, error=e, **params) from e
-    if not isinstance(part, dict):
-        raise MissingPack(code, error="not an object", **params)
+    part, err = knobs.load_json_dict(filepath)
+    if err is not None or part is None:
+        raise MissingPack(code, error=err, **params)
     return part
 
 

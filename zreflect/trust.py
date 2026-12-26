@@ -24,7 +24,7 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
 import trust_core  # noqa: E402
-from gate import fatal, module_meta  # noqa: E402
+from gate import fatal, main_selftest_or, module_meta  # noqa: E402
 from i18n import M  # noqa: E402
 
 MODULE = module_meta("trust", "Trust v2 adapters: suite seal, local anchors, multi-alg/PQ receipts, migrate & upgrade")
@@ -225,12 +225,8 @@ def _sha256_bytes_norm(raw):
 def _load_json_dict(path):
     if not path or not os.path.isfile(path):
         return None
-    try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
-        return data if isinstance(data, dict) else None
-    except (OSError, ValueError):
-        return None
+    data, err = knobs.load_json_dict(path)
+    return None if err is not None else data
 
 
 def _write_json_atomic(path, data, *, indent=2, ensure_ascii=False, sort_keys=True):
@@ -359,17 +355,15 @@ def is_sealed_target(path, root=None, zdir=None):
     return rel in (data.get("files") or {})
 
 
-def _repo_dir_knob(knob, root=None, *, allow_env=False):
+def _repo_dir_knob(knob, root=None):
     default = knobs.REGISTRY[knob][1]
-    if allow_env:
-        return (knobs.get(knob, root) or default).strip("/\\") or default
     cfg = (knobs.repo_config(root) if root else None) or {}
     return (str(cfg.get(knob) or "").strip() or default).strip("/\\") or default
 
 
 def local_dir_name(root=None):
     """Configured consumer local extension directory name (default `reflect-local`)."""
-    return _repo_dir_knob("REFLECT_LOCAL_DIR", root, allow_env=True)
+    return knobs.local_dir_name(root)
 
 
 def local_scripts_map(root=None):
@@ -676,7 +670,7 @@ def _add_pr_and_q_overrides(base, anc, out):
 def _anchored_overrides(base, anchors):
     anc = anchors if anchors is not None else (load_anchors(base) or {})
     out = {_KNOBS_JSON: (anc.get("knobs_sha256", "NONE"), None)}
-    anc_local = anc.get("local_scripts") if "local_scripts" in anc else (anc.get("custom_scripts") or {})
+    anc_local = anc.get("local_scripts") or {}
     for rel in set(anc_local or ()) | set(local_scripts_map(base)):
         out[rel] = ((anc_local or {}).get(rel, "NONE"), None)
     raw_pf = anc.get("policy_files")
@@ -853,7 +847,7 @@ def current_tree_sha(root=None, zdir=None, verified=False):
     return data.get("tree_sha256") or trust_core.compute_tree_sha(data.get("files") or {})
 
 
-def _pyc_problem(zdir, dirpath, fname, rel):
+def _pyc_problem(dirpath, fname, rel):
     if os.path.basename(dirpath) != "__pycache__":
         return M("seal.unlisted_file", file=rel)
     full = os.path.join(dirpath, fname)
@@ -864,7 +858,6 @@ def _pyc_problem(zdir, dirpath, fname, rel):
         return M("seal.file_tampered", file=rel)
     if len(hdr) >= 8 and (int.from_bytes(hdr[4:8], "little") & 3) == 1:
         return M("seal.file_tampered", file=rel)
-    _ = zdir
     return None
 
 
@@ -874,7 +867,7 @@ def _entry_unsafe_prob(root, zdir, dirpath, fname):
     if os.path.islink(full):
         return M("seal.unlisted_file", file=rel)
     if fname.endswith((".pyc", ".pyo")):
-        return _pyc_problem(zdir, dirpath, fname, rel)
+        return _pyc_problem(dirpath, fname, rel)
     return None
 
 
@@ -1205,7 +1198,7 @@ def check_knobs_anchor(root=None, receipt=None, now=None, *, auto_sync=False):
         rname, pub, revoked = ctx
         pq_pub = anchors.get("pq_pub")
         out = []
-        expected_local = anchors.get("local_scripts") if "local_scripts" in anchors else anchors.get("custom_scripts")
+        expected_local = anchors.get("local_scripts")
         if expected_local is not None:
             out += trust_core.eval_local_scripts(
                 expected_local, local_scripts_map(base), lock_core=bool(anchors.get("lock_core", False)),
@@ -1443,7 +1436,7 @@ def _upgrade_target_contract(dst_anc, seal_d, src, *, target_workflow=None, targ
     })
 
 
-def _check_upgrade_lock(dst_anc, seal_d, src_z, *, dst=None, src=None, receipt=None,
+def _check_upgrade_lock(dst_anc, seal_d, src_z, *, dst=None, src=None,
                         verify_attest_fn=None, target_workflow=None, target_ref=None):
     old_seq = trust_core.safe_int(dst_anc.get("suite_seq"), 0)
     new_seq = trust_core.safe_int(seal_d.get("suite_seq"), 0)
@@ -1461,7 +1454,7 @@ def _check_upgrade_lock(dst_anc, seal_d, src_z, *, dst=None, src=None, receipt=N
         return None, up_meta
     if switched:
         sw_probs = verify_suite_switch(
-            dst_anc, seal_d, root=dst, receipt=receipt,
+            dst_anc, seal_d, root=dst,
             target_upstream_workflow=t_wf, target_upstream_ref=t_ref,
         )
         if sw_probs:
@@ -1478,7 +1471,7 @@ def _check_upgrade_lock(dst_anc, seal_d, src_z, *, dst=None, src=None, receipt=N
     return None, up_meta
 
 
-def _validate_upgrade_source(src, dst_anc, *, dst=None, receipt=None,
+def _validate_upgrade_source(src, dst_anc, *, dst=None,
                              verify_attest_fn=None, target_workflow=None, target_ref=None):
     src_z = os.path.join(src, "zreflect")
     _zd, seal_d, probs = load_verified_seal(src, src_z)
@@ -1488,7 +1481,7 @@ def _validate_upgrade_source(src, dst_anc, *, dst=None, receipt=None,
     up_meta = (t_repo, t_wf, t_ref, False)
     if dst_anc:
         lock_err, up_meta = _check_upgrade_lock(
-            dst_anc, seal_d, src_z, dst=dst, src=src, receipt=receipt,
+            dst_anc, seal_d, src_z, dst=dst, src=src,
             verify_attest_fn=verify_attest_fn, target_workflow=target_workflow, target_ref=target_ref,
         )
         if lock_err:
@@ -2321,7 +2314,7 @@ def _selftest_worktree_and_baseline():
         subprocess.run(["git", "-C", rt, "config", "user.email", "t@e.com"], check=True, env=genv)
         subprocess.run(["git", "-C", rt, "config", "user.name", "t"], check=True, env=genv)
         with open(os.path.join(rt, _KNOBS_JSON), "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_OFF_GATES": "check_ab.py"}\n')
+            fh.write('{"REFLECT_OFF_GATES": "doctor.py"}\n')
         subprocess.run(["git", "-C", rt, "add", _KNOBS_JSON], check=True, env=genv)
         subprocess.run(["git", "-C", rt, "commit", "-qm", "init"], check=True, env=genv)
         wt = os.path.join(rt, ".wt-tmp")
@@ -2480,10 +2473,11 @@ def _selftest_cli_flows():
         open(os.path.join(sub, _KNOBS_JSON), "w", encoding="utf-8").write('{"REFLECT_LOCAL_DIR": "cfg-local"}\n')
         saved_ldir = os.environ.pop("REFLECT_LOCAL_DIR", None)
         try:
+            default_ldir = local_dir_name(None)
             if local_dir_name(sub) != "cfg-local":
                 return False
             os.environ["REFLECT_LOCAL_DIR"] = "env-local"
-            if local_dir_name(sub) != "env-local":
+            if local_dir_name(sub) != "cfg-local" or local_dir_name(None) != default_ldir:
                 return False
         finally:
             if saved_ldir is None:
@@ -3506,7 +3500,7 @@ def _selftest_submit_reconcile():
                 "schema": 2, "repo": _TEST_ORG, "approver_pub": "PUB", "lock_core": True,
                 "revoked_ids": [], "suite_seq": 1, "suite_tree_sha256": "0" * 64,
                 "knobs_sha256": "NONE", "questions_dir": "questions", "local_scripts": {},
-                "off_gates": ["check_ab.py"], "principles": {}, "questions": {},
+                "off_gates": ["doctor.py"], "principles": {}, "questions": {},
             })
             if _cmd_submit([]) != 1 or not calls or calls[0][0] != "/requests/reconcile" or not (calls[0][1] or {}).get("items"):
                 return False
@@ -3628,7 +3622,7 @@ def _selftest_v1_sig19_bridge():
             fh.write("{}\n")
         inv_sha = _sha256_norm_file(inv_p) or ""
         with open(os.path.join(dst, _KNOBS_JSON), "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_PARALLEL": false, "REFLECT_NO_PRINCIPLES": "1", "REFLECT_MEASURE_MODULE": "measure_example", "REFLECT_OFF_GATES": "check_right.py"}\n')
+            fh.write('{"REFLECT_PARALLEL": false, "REFLECT_NO_PRINCIPLES": "1", "REFLECT_MEASURE_MODULE": "measure_example", "REFLECT_OFF_GATES": "doctor.py"}\n')
         subprocess.run(["git", "init", "-q", dst], check=True, env=genv)
         subprocess.run(["git", "-C", dst, "config", "user.email", "t@e.com"], check=True, env=genv)
         subprocess.run(["git", "-C", dst, "config", "user.name", "t"], check=True, env=genv)
@@ -3636,7 +3630,7 @@ def _selftest_v1_sig19_bridge():
             "schema": 2, "repo": _TEST_CONSUMER, "approver_pub": "PUB", "lock_core": True, "revoked_ids": [],
             "suite_seq": 19, "suite_tree_sha256": "0" * 64, "knobs_sha256": _sha256_norm_file(os.path.join(dst, _KNOBS_JSON)),
             "questions_dir": "questions", "local_scripts": {}, "policy_files": {"invariants.json": inv_sha},
-            "off_gates": ["check_right.py"], "principles": {"no_principles": True, "principles_md_sha256": ""}, "questions": {},
+            "off_gates": ["doctor.py"], "principles": {"no_principles": True, "principles_md_sha256": ""}, "questions": {},
         })
         subprocess.run(["git", "-C", dst, "add", "-A"], check=True, env=genv)
         subprocess.run(["git", "-C", dst, "commit", "-qm", "init-sig19"], check=True, env=genv)
@@ -4048,11 +4042,4 @@ def _main_cli(argv):
 
 
 if __name__ == "__main__":
-    _args = sys.argv[1:]
-    _boot = any(f in _args for f in ("--upgrade", "--check-upgrade", "--init", "--migrate")) and "--selftest" not in _args
-    _rc = gate.activate_or_fatal(require_parallel=not _boot)
-    if _rc:
-        raise SystemExit(_rc)
-    if "--selftest" in _args:
-        raise SystemExit(gate.selftest(M("seal.title"), _cases()))
-    raise SystemExit(_main_cli(_args))
+    raise SystemExit(main_selftest_or(sys.argv[1:], M("seal.title"), _cases, _main_cli))

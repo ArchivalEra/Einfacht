@@ -1,4 +1,4 @@
-# <img src=".github/banner.svg" alt="Einfacht：一段终端会话，三次真实 rc=1 拦截及修法——check_facts 拦下 STATE.md 无出处裸数字（改为引用台账键）、check_ab 判含混杂变量 assertions 的 A/B 对比作废（换成干净重建的结果）、trust.py --verify-seal 拦下被改动的封印核心文件（git restore 还原）；每次重跑都回到 rc=0。">
+# <img src=".github/banner.svg" alt="Einfacht：一段终端会话，三次真实 rc=1 拦截及修法——check_facts 拦下 STATE.md 无出处裸数字（改为引用台账键）、check_secrets 拦下泄露的 AWS 访问密钥（删掉文件后解除）、trust.py --verify-seal 拦下被改动的封印核心文件（git restore 还原）；每次重跑都回到 rc=0。">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
@@ -39,6 +39,7 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 | `2026-11-19`–`2026-11-20` | 加固与按影响面运行 | 补漏洞审计，加上 `impact.py` 影响范围筛选，并落地 Trust v1 离线 Ed25519 审批验签。 |
 | `2026-11-21`–`2026-12-06` | Trust v2、退役与无密钥 OIDC | 把纯验签代数（`trust_core.py`）和适配层（`trust.py`）拆开，参考签批后端独立成 `Einfacht-Approver`；废除 `wontfix`；`check_right.py` 上线 5 天就被请走；用 GitHub Actions OIDC 证明（`attest-suite.yml`）替代旧版发版签名；用 6 条 AST 规则锁死单向分层 DAG，并清掉 58 个废弃 i18n 键。 |
 | `2026-12-18`–`2026-12-25` | `shell=False`、可插拔闸门与并行 CI | 加上 `--auto` 轮询与 `macos-latest` CI；题单、原则和台账统一迁到第 0 字节 JSON 头和公共 `gate.run_steps`（`shell=False`）；新增可插拔 `check_arch` / `check_contracts` / `check_deadcode`；并行执行收口为 `knobs.json` 必填 `REFLECT_PARALLEL`，`gates.yml` 拆成 3 个并行 job，OIDC 发版证明改为等 `gates` 和 `readme-sync` 全绿再签。 |
+| `2026-12-26` | 精简退役与可选并行旋钮 | 批量退役 12 个封装/表演性闸门（Q88），并将 `REFLECT_PARALLEL` 改为可选严格 JSON 布尔值（缺省默认 `false`）。 |
 
 ## 🗂️ 仓库文件地图
 

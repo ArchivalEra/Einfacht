@@ -57,13 +57,11 @@ try:
          "why": "experiment-exclusive port must stay free"},
     ]}
     run(alive, 0)
-    run(alive, 0, "--probe", expect_in="state='ok'")
 
     wrong_status = {"checks": [
         {"kind": "http", "url": url, "expect_status": 201,
          "why": "demonstrate a status mismatch"}]}
     run(wrong_status, 1)
-    run(wrong_status, 1, "--probe", expect_in="state='failed'")
 
     occupied = {"checks": [
         {"kind": "port-free", "port": server.server_port,
@@ -78,7 +76,7 @@ try:
     if which(docker):
         no_such = {"checks": [
             {"kind": "docker", "container": "einfacht-no-such-container",
-             "state": "running", "why": "demonstrate a missing container going DOWN"}]}
+             "why": "demonstrate a missing container going DOWN"}]}
         run(no_such, 1)
         print("doctor example ok (http + port-free + docker inspected)")
     else:

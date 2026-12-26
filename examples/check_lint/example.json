@@ -1,9 +1,0 @@
-{
-  "description": "Run the configured static checks and expose a located finding",
-  "platforms": ["posix", "windows"],
-  "steps": [
-    {"argv": ["{python}", "zreflect/check_lint.py"]},
-    {"argv": ["{python}", "break.py"]},
-    {"argv": ["{python}", "zreflect/check_lint.py"], "rc": 1, "contains": ["lint.finding"]}
-  ]
-}

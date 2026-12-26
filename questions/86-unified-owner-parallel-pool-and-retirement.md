@@ -1,9 +1,18 @@
 ```json
 {
-  "status": "ready-for-agent",
+  "status": "resolved",
   "settling": {
-    "kind": "none",
-    "first_deliverable": "新增 reflect-local/settlers/q86.py（校验统一归属物级并发池、Local > Global 真值表、REFLECT_PARALLEL 必填严格布尔校验、退休项清零、并发陷阱修复与同轮缓存覆盖 reflect-local/check_*.py），并在落地后联动 gate.py / knobs.py / check_questions.py / check_facts_replay.py --selftest"
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "{python}",
+          "reflect-local/settlers/q86.py"
+        ]
+      }
+    ],
+    "on_zero": "Unified owner-level parallel pool, strict REFLECT_PARALLEL boolean contract, and retirements verified",
+    "on_nonzero": "Q86 parallel pool or retirement contract violated"
   }
 }
 ```
@@ -154,3 +163,5 @@
 4. 本批顺手清理孤儿 i18n 键（`replay.bare_pipe_unprotected`、`gate.title.right`）、`.github/workflows/gates.yml:37` 的 `EINFACHT_RUN_CACHE` 与 `examples/custom_measure/reflect-local/measure_demo.py:5`。
 
 **Blocked by:** None (实施中；完成后按流程跑全量闸门、自检与示例，并如实报告 `SEAL.json` / `ANCHORS.json` 变动).
+
+> **Option 2 addendum (2026-12-26):** `REFLECT_PARALLEL` now defaults to `false` when omitted from `knobs.json` (or when `knobs.json` is absent). When set in `knobs.json`, it remains a strict native JSON bool (`true` / `false`), and `os.environ["REFLECT_PARALLEL"]` remains `FATAL`.

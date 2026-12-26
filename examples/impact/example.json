@@ -1,8 +1,7 @@
 {
-  "description": "Affected gate selector: run impact.py selftest and dry-run plan",
+  "description": "Affected gate selector: dry-run plan",
   "platforms": ["posix", "windows"],
   "steps": [
-    {"argv": ["{python}", "zreflect/impact.py", "--selftest"], "contains": ["PASS"]},
     {"argv": ["{python}", "zreflect/registry.py", "--affected-plan"], "contains": ["registry.affected_plan"]}
   ]
 }

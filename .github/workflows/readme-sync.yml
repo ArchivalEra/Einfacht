@@ -18,7 +18,7 @@ jobs:
         with:
           # 同 gates.yml：钉小版本 + check-latest（uTLS-Gone issue #4）——
           # 只写 "3" 会被 runner 旧镜像解析到过期 patch。
-          python-version: "3.13"
+          python-version: "3.11"
           check-latest: true
       - name: 三语 README 必须同批更新（名单：REFLECT_READMES，默认三语 trio）
         env:

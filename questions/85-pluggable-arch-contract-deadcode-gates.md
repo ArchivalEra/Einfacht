@@ -9,38 +9,17 @@
           "{python}",
           "reflect-local/settlers/q85.py"
         ]
-      },
-      {
-        "argv": [
-          "{python}",
-          "zreflect/check_arch.py",
-          "--selftest"
-        ]
-      },
-      {
-        "argv": [
-          "{python}",
-          "zreflect/check_contracts.py",
-          "--selftest"
-        ]
-      },
-      {
-        "argv": [
-          "{python}",
-          "zreflect/check_deadcode.py",
-          "--selftest"
-        ]
       }
     ],
-    "on_zero": "check_arch, check_contracts, check_deadcode, ruff TID251/TID253, forbid-run-steps-timeout rule, examples, and impact scopes all landed and green",
-    "on_nonzero": "missing pluggable gate, rule, example, or impact scoping regression"
+    "on_zero": "ruff TID251/TID253 rules verified (check_arch, check_contracts, check_deadcode retired under Q88)",
+    "on_nonzero": "ruff TID251/TID253 regression"
   }
 }
 ```
 
 # 85: 面向大型重包袱仓库的可插拔架构边界、调用点契约与增量死代码闸门
 
-**Context:** Einfacht 的核心目标仓库是像 Octave 那样历史包袱重、分层复杂、间接依赖与构建极其难办的大型工程，而不是自身 30 个文件的便携套件。现有 [zreflect/check_layers.py](../zreflect/check_layers.py)（纯 Python `ast`）只覆盖单文件、顶层、无默认参数透传和同模块单次调用私有薄壳，且不扫 `reflect-local/`；它无法发现本次真实 CI 超时事故的根因（`check_facts_replay.py` 显式传 `timeout=seconds` 静默绕过 `gate.py` 进程内快路径、两套缓存键 `CMD|`/`ARGV|` 分裂），也无法扛住大仓的间接依赖链、重导出、延迟 `import` 与跨模块单调用点包装。
+**Context:** Einfacht 的核心目标仓库是像 Octave 那样历史包袱重、分层复杂、间接依赖与构建极其难办的大型工程，而不是自身 30 个文件的便携套件。现有 `zreflect/check_layers.py`（已在 Q88 退役；原为纯 Python `ast`）只覆盖单文件、顶层、无默认参数透传和同模块单次调用私有薄壳，且不扫 `reflect-local/`；它无法发现本次真实 CI 超时事故的根因（`check_facts_replay.py` 显式传 `timeout=seconds` 静默绕过 `gate.py` 进程内快路径、两套缓存键 `CMD|`/`ARGV|` 分裂），也无法扛住大仓的间接依赖链、重导出、延迟 `import` 与跨模块单调用点包装。
 
 Einfacht 的两大优势正好解开“重型引擎”与“便携/快速交付”的矛盾：
 1. **闸门可显式关闭（`OFF:` + `REFLECT_OFF_GATES` + `ANCHORS.json`）**：小仓或未装引擎的机器显式打印 `OFF:`（绝不静默假绿），重仓按需开启；
