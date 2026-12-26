@@ -176,7 +176,7 @@ def run(argv):
         if err_rc is not None:
             return err_rc
         if text is None:
-            probs.append(M("facts.doc_missing", path=gate.repo_path(doc_name)))
+            probs.append(M("facts.doc_missing", path=doc_name))
             continue
         loaded[doc_name] = text
         probs += dprobs

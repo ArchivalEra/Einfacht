@@ -117,7 +117,7 @@ ort / date).</div>
  run `trust.py --reseal=zreflect/check_secrets.py` only after authorized edit)</div>
           <div class="l fix" style="animation-name:p11"><span class="p">$</span> <span class="t" style="animation-name:t11">git restore zreflect/check_secrets.py</span><i class="k" style="animation-name:k11"><b></b></i></div>
           <div class="l fix" style="animation-name:p12"><span class="rc rc0" style="animation-name:o12">rc=0</span><span class="p">$</span> <span class="t" style="animation-name:t12">python3 zreflect/trust.py --verify-seal</span><i class="k" style="animation-name:k12"><b></b></i><i class="w" style="animation-name:w12"><b></b></i></div>
-          <div class="o ok fix" style="animation-name:o12">450096d83b24e316ebb80b408144b51d49de24fb201966ca3e4c1982f57ae4f0</div>
+          <div class="o ok fix" style="animation-name:o12">117cac104b1d8de4e9f0f2f4e8d82aae2cf68a848b90027daa9ef4945f45df58</div>
           <div class="l" style="animation-name:pf"><span class="p">$</span> <i class="kf"><b></b></i></div>
         </div>
       </div>

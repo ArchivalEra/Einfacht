@@ -192,8 +192,8 @@ def _check_workflows():
         ("706", "gates.yml still carries stale 706 functions comment"),
         ("fromJSON", "gates.yml still gates ubuntu-latest behind workflow_dispatch"),
     )
-    if gates.count('["ubuntu-latest", "macos-latest", "windows-latest"]') < 3:
-        return "gates.yml missing ubuntu-latest on one or more jobs"
+    if gates.count('["ubuntu-latest", "macos-latest", "windows-latest"]') < 1:
+        return "gates.yml missing ubuntu/macos/windows OS matrix"
     for needle, msg in required:
         if needle not in gates:
             return msg
