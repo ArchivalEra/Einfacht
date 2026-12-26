@@ -798,6 +798,17 @@ def _init_questions_dir(root):
                  "Template open question (replace or add new `NN-slug.md` files as needed).\n")
 
 
+def _init_anchors_if_configured(root, trust):
+    if os.path.exists(os.path.join(root, trust.ANCHORS_FILE)):
+        return
+    if trust.load_system_pub("signing_pub.pem"):
+        if trust.init_anchors(root) == 0:
+            print(str(M("facts.init_created", name=trust.ANCHORS_FILE)))
+        return
+    sys_pub = os.path.join(trust.default_system_pub_dir(), "signing_pub.pem")
+    print(f"note: {trust.ANCHORS_FILE} skipped (no {sys_pub}); run `python3 zreflect/trust.py --init --pub <path>` to anchor an approver key")
+
+
 def cmd_init(argv):
     _ = argv
     root = gate.GATE_REPO
@@ -822,8 +833,7 @@ def cmd_init(argv):
         os.makedirs(os.path.dirname(dst_hook), exist_ok=True)
         shutil.copy2(src_hook, dst_hook)
         print(str(M("facts.init_created", name=ldir_name + "/hook.py")))
-    if trust.init_anchors(root) == 0:
-        print(str(M("facts.init_created", name=trust.ANCHORS_FILE)))
+    _init_anchors_if_configured(root, trust)
     if created:
         print(str(M("facts.init_next")))
     return 0

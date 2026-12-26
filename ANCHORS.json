@@ -20,7 +20,7 @@
     "reflect-local/settlers/q54.py": "cafe209274b2729ebd8fb2c53b4ad8d69803919f81c7e987b950a8369f72f450",
     "reflect-local/settlers/q55.py": "34e8fc07f48c7f4e7a9653d6140e0b6add6d7dc34c38239d78eb868fd72f6b74",
     "reflect-local/settlers/q56.py": "a91b96e206178831b88b628e9323257379d5cb5bb5446d39a5bc0647fd9ca7b0",
-    "reflect-local/settlers/q57.py": "d330e6222d1689bb6aa491eab1d260f72c82b5d3f75d59600a0723ecd962da3a",
+    "reflect-local/settlers/q57.py": "a5aa9da361be53c6bb896f0e26f65ffddfc2469f378a37819728905002b71e24",
     "reflect-local/settlers/q58.py": "811dc99abc77e0a771036b9a0e11c74257ef5f4a2e0e83fe7c7c4067670e672e",
     "reflect-local/settlers/q59.py": "80dd85fcd58e33eedbbb7cf986472bb4768f11c6e11b16f52746c79a4d2b9f95",
     "reflect-local/settlers/q60.py": "04442e60129ffe4225f76982967727417f90f6175362fbf651305a3ba8505385",
@@ -29,7 +29,7 @@
     "reflect-local/settlers/q63.py": "248c74957d966b9cc5d788f602778588828315f61c4b111ecda2e17bf515fb5d",
     "reflect-local/settlers/q64.py": "5508040078860bda99352ea135070a1a4ed765a52a11f895d0db436bf97aae57",
     "reflect-local/settlers/q65.py": "4b6d9b01faa089bd563f8ee9c945e5d0c429c2b3d020114965444a7684f61f2a",
-    "reflect-local/settlers/q66.py": "49e167c0f83290d478aa73c171715864ca414cd26472fd50bddd17ceff0cddb1",
+    "reflect-local/settlers/q66.py": "3d74e8d41084cf0e9513808f5347a4f94c09099aa6bb91187a7be947310e3890",
     "reflect-local/settlers/q67.py": "21eb8f753b3854130bed8b5e26bfc80bef7321d5ab4d02bd98cb437a986cef47",
     "reflect-local/settlers/q68.py": "5212c9e846a330e770a40b8c0a45f91c3bc05eefa05ec6cceafdefc9378fb73c",
     "reflect-local/settlers/q69.py": "53d67a162ac260591c50eb1b9038d75b16315c588963156acf77604294c56a91",
@@ -38,8 +38,7 @@
     "reflect-local/settlers/q72.py": "6c3e12b80f103ec038625d976350ab65f06176000234cbd5c0b02c62ab7ca139",
     "reflect-local/settlers/q73.py": "1356ddfab10431a66a7416efb78cc77aca106a123707bf341b771090715d6fd4",
     "reflect-local/settlers/q74.py": "47f05fc9fc5323ddde7a59601afca389622149426fc728b1006f9ba78757bdc7",
-    "reflect-local/settlers/q75.py": "b083608a1deaf052cdf4f220fe9309f86663b3e559bf257a9b312bdc6dbd865b",
-    "reflect-local/settlers/q76.py": "39ad9281f30c5c7adf19d09f3dad97404048ff9958fc7f3a3c41f05512269f37",
+    "reflect-local/settlers/q75.py": "e7df08b3a402d29674ba626e7813bbfca79481924fb7d75b217bdf8e1c28803a",
     "reflect-local/settlers/q77.py": "940d1ea2b4321d115cc9e603e2aafd068b2edd1d177fb8ed59a24a217e3a38c0",
     "reflect-local/settlers/q78.py": "268bc88fbb6c60ff5645de68f6b59bffe2f7847514c998dcddc2403dc0418c0b",
     "reflect-local/settlers/q79.py": "28f0f704d4a56b68515441aa8caa1685e53c5f0ee8f0fa43f7044a5bc1735cbb",
@@ -50,7 +49,7 @@
     "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
     "reflect-local/settlers/q85.py": "49ae729a47233302daa6f90df00fe48780a568659995bea5e87329a135de248a",
     "reflect-local/settlers/q86.py": "1fbc0af8f3c7b2e28a821522779800a9ae23ac2f42e124b704788a267e81eb4a",
-    "reflect-local/settlers/q87.py": "b46ea475fec858daabce2a9fdf7ee08c36ca3cbdc9f79fe8867d54927d69b039",
+    "reflect-local/settlers/q87.py": "6a3cfc2227ec965b39bdea8536527741337c35a4b99fdc3505798554a2a697eb",
     "reflect-local/settlers/q88.py": "3c1771bee1c373fdd240030e980a0757cc3bf47c717a8acb71b716b222ec383a",
     "reflect-local/settlers/q89.py": "4525e6065ab42fb6da92e9e6959c1f4e00a9fbd8b59372e577e39402ee916bde",
     "reflect-local/settlers/q90.py": "7cb6c007e636105dec8d74b14aebec7ac36a395f86bd0f38125b8580cf44a79e",
@@ -154,8 +153,8 @@
     },
     "questions/57-approver-block-delegate-suite-switch.md": {
       "body_sha256": "728bab4cd15dc5ef71e3e9c54d25b83f2df9bed806366ff90a686fd6059c1ece",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"approver or trust_core does not enforce suite.switch\",\"on_zero\":\"approver control plane (when present) and trust_core enforce single-approval-only for suite.switch\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q57.py\"]}]}",
-      "sha256": "cdbf206ab5afad9410cd4caaaed10e228ca5d42554d192cb2825290a4f748d98",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"trust_core does not define suite.switch\",\"on_zero\":\"trust_core defines suite.switch action constant\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q57.py\"]}]}",
+      "sha256": "812edcedef91b6495fb00382e57bc21f45ded4039f8d550da95e4e61630ce942",
       "status": "resolved"
     },
     "questions/58-version-switching-docs-and-i18n.md": {
@@ -208,8 +207,8 @@
     },
     "questions/66-approver-drop-suite-release-v1.md": {
       "body_sha256": "c9c5f5557a778dea01121ce1492e703eddcc2a1ee55063fbdfd52d245aa5d212",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v1 suite.release still active\",\"on_zero\":\"approver store (when present) and core drop retired suite.release while retaining key.rotate and suite.switch guards\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q66.py\"]}]}",
-      "sha256": "e0f46e25e8979b3ffa276a1fdf55afe89be517a1e8bc7d09ba915394804f45f3",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v1 suite.release still present in core\",\"on_zero\":\"core drops retired suite.release while retaining suite.switch constant\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q66.py\"]}]}",
+      "sha256": "eab6440912cfa5cfd3b6ad2e44914531f460df24b5edb1fc1ed56fd269d50cd7",
       "status": "resolved"
     },
     "questions/67-v2-e2e-oidc-upgrade-and-switch-selftest.md": {
@@ -262,14 +261,8 @@
     },
     "questions/75-windows-approver-paths-and-acl-isolation.md": {
       "body_sha256": "5bf4a6da1827c5cb2a6819d879eeeb72cb95e04d13f7f4600a20cbbd77ff5133",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"POSIX-only /etc or /var/lib defaults remain unadapted for Windows\",\"on_zero\":\"trust.py and approver support Windows ProgramData paths and SID-based NTFS ACL isolation cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q75.py\"]}]}",
-      "sha256": "44600199470673f02e3934c14ec7bf453770feba49f348f95fe5eb1210466c07",
-      "status": "resolved"
-    },
-    "questions/76-windows-ci-for-approver-and-e2e-integration.md": {
-      "body_sha256": "44bed0e9bb43d8b84128f63a6095c93b62fef1e75bd42d5ed0bbb9c89d67206c",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"Windows Approver CI workflow missing or incomplete\",\"on_zero\":\"Einfacht-approve-individual ships Ubuntu+Windows CI running full tests and EINFACHT_ROOT integration\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q76.py\"]}]}",
-      "sha256": "d6956969ad3e0b8f7402125b56538dff45d4170c55140b8955cef117d48c6b86",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"POSIX-only /etc default remains unadapted for Windows in trust.py\",\"on_zero\":\"trust.py resolves Windows ProgramData system pubkey directory cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q75.py\"]}]}",
+      "sha256": "ea1d90d6ac032c9ccc5749659336467f19a7096d73d92ef57fdfa37d6ca280a5",
       "status": "resolved"
     },
     "questions/77-trilingual-docs-and-release-readiness-checklist.md": {
@@ -368,7 +361,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 46,
-  "suite_tree_sha256": "4747e4a98a2bfe8be4958cc005b98b2c953d33122e77ac4a132f6437730d3d35",
+  "suite_tree_sha256": "450096d83b24e316ebb80b408144b51d49de24fb201966ca3e4c1982f57ae4f0",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

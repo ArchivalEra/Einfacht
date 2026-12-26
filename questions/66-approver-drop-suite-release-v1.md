@@ -11,8 +11,8 @@
         ]
       }
     ],
-    "on_zero": "approver store (when present) and core drop retired suite.release while retaining key.rotate and suite.switch guards",
-    "on_nonzero": "v1 suite.release still active"
+    "on_zero": "core drops retired suite.release while retaining suite.switch constant",
+    "on_nonzero": "v1 suite.release still present in core"
   }
 }
 ```

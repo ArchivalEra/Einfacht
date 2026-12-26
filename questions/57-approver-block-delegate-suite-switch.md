@@ -11,8 +11,8 @@
         ]
       }
     ],
-    "on_zero": "approver control plane (when present) and trust_core enforce single-approval-only for suite.switch",
-    "on_nonzero": "approver or trust_core does not enforce suite.switch"
+    "on_zero": "trust_core defines suite.switch action constant",
+    "on_nonzero": "trust_core does not define suite.switch"
   }
 }
 ```

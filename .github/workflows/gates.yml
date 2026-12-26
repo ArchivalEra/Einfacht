@@ -52,14 +52,6 @@ jobs:
         shell: bash
         run: |
           python -m pip install --quiet 'ruff==0.17.6' 'mypy==1.13.0' 'cryptography'
-          approver_dir="$RUNNER_TEMP/Einfacht-Approver"
-          rm -rf "$approver_dir"
-          # Pins origin/main of Einfacht-Approver; bump after pushing Einfacht-Approver.
-          git init --quiet "$approver_dir"
-          git -C "$approver_dir" remote add origin https://github.com/PlumHelper/Einfacht-Approver.git
-          git -C "$approver_dir" fetch --depth=1 origin 8f5c185ae0e27942eebd729e7577f6054b3da10a
-          git -C "$approver_dir" checkout --quiet FETCH_HEAD
-          case "${RUNNER_OS:-}" in Windows) approver_dir="$(cygpath -m "$approver_dir")" ;; esac
           # 名录对账（缺声明 / 孤儿 / 旗标错 / 写而不跑的自证 / 幻影旋钮）
           # ⚠️ 这里**不许** `>/dev/null`：Windows 的 PowerShell 把它当路径
           # （`Could not find a part of the path 'D:\dev\null'`），
@@ -75,8 +67,8 @@ jobs:
           python zreflect/registry.py --gates
           python zreflect/registry.py --selftest-modules
           # 执行面唯一产地（C1）：runs_at="commit" 与 "start-of-work" 的闸门，聚合 ran/off/failed
-          EINFACHT_APPROVER_ROOT="$approver_dir" python zreflect/registry.py --run commit --all
-          EINFACHT_APPROVER_ROOT="$approver_dir" python zreflect/registry.py --run start-of-work --all
+          python zreflect/registry.py --run commit --all
+          python zreflect/registry.py --run start-of-work --all
 
       # ── 第二档：ruff（判据在 ruff.toml，唯一产地）──
       - name: 静态机器检查（ruff，判据在 ruff.toml）

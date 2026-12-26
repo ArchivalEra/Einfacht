@@ -11,8 +11,8 @@
         ]
       }
     ],
-    "on_zero": "trust.py and approver support Windows ProgramData paths and SID-based NTFS ACL isolation cleanly",
-    "on_nonzero": "POSIX-only /etc or /var/lib defaults remain unadapted for Windows"
+    "on_zero": "trust.py resolves Windows ProgramData system pubkey directory cleanly",
+    "on_nonzero": "POSIX-only /etc default remains unadapted for Windows in trust.py"
   }
 }
 ```

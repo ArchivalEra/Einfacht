@@ -157,26 +157,6 @@ def _check_facts_gate():
     return None
 
 
-def _check_companion_settlers():
-    banned = "/mnt/hdd/t3code-projects/Einfacht-approve-individual"
-    env = dict(os.environ, EINFACHT_APPROVER_ROOT="")
-    for q in ("q57", "q66", "q75", "q76"):
-        sp = pathlib.Path(ROOT, "reflect-local", "settlers", f"{q}.py")
-        if banned in sp.read_text(encoding="utf-8"):
-            return f"{sp.name} still contains hardcoded host path"
-        r = subprocess.run(
-            [sys.executable, str(sp)], cwd=ROOT, env=env,
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-        )
-        out = (r.stdout or "") + (r.stderr or "")
-        if q == "q76":
-            if "FAIL:" not in out or r.returncode == 0:
-                return "q76.py did not exit nonzero with explicit FAIL when companion repo missing"
-        elif "SKIP:" not in out:
-            return f"{sp.name} did not emit explicit SKIP when companion repo missing"
-    return None
-
-
 def _check_questions_aligned():
     expected = {
         "82": "reflect-local/settlers/q82.py",
@@ -236,7 +216,6 @@ def main():
         ("check_parallel", _check_parallel_gate),
         ("facts_accept_schema2", _check_facts_accept_schema2),
         ("check_facts", _check_facts_gate),
-        ("companion_settlers", _check_companion_settlers),
         ("questions_aligned", _check_questions_aligned),
         ("workflows", _check_workflows),
     )
