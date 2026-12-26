@@ -1,4 +1,4 @@
-# Einfacht
+# <img src=".github/banner.svg" alt="Einfacht: a terminal session with three real rc=1 rejections and their fixes: check_facts (unsourced number in STATE.md, fixed by citing a ledger key), check_ab (confounding assertions flag, fixed by a clean rebuild), and trust.py --verify-seal (tampered sealed core file, fixed by git restore); each re-run returns rc=0.">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
@@ -10,43 +10,43 @@
 ![python](https://img.shields.io/badge/python-3.11+-3776AB)
 ![license](https://img.shields.io/github/license/ArchivalEra/Einfacht)
 
-**Languages:** **English** (`README.md`) · [简体中文](README.zh.md) · [Deutsch](README.de.md) — kept in structural sync by `check_readme_sync.py` (live `readme-sync` badge above).
+**Languages:** **English** (`README.md`) · [简体中文](README.zh.md) · [Deutsch](README.de.md) — structurally pinned together by `check_readme_sync.py`. Touch one, update all three, or CI complains immediately.
 
-Einfacht splits repository claims into **state** (`STATE.md`), **principles** (`PRINCIPLES.md`), and **settling questions** (`questions/` — closed only when structured `settling` `steps`/`argv` in a byte-0 JSON header return `rc=0` under `shell=False`, never by clicking Close on an issue). Checks run from a SHA256-sealed core (`zreflect/SEAL.json`, `ANCHORS.json`) with `--selftest` red-first gates (`harness.py`), so an agent with write access cannot pass by hand-typing numbers, weakening checks, or editing local git hooks.
+Coding agents love saying "all checks passed" and "numbers updated." Einfacht is what happens when you stop taking their word for it — or your own. It separates **what is measured**, **what must stay true**, and **what is still open**, runs checks from a SHA256-sealed core (`zreflect/SEAL.json`, `ANCHORS.json`), and makes every gate prove it can actually fail before trusting it when it passes (`harness.py`). If you have ever found a "fixed" bug still broken, or watched a doc quote numbers from last month, pull up a chair.
 
 | File | Holds | Enforced by |
 |---|---|---|
-| `STATE.md` | Measured counts (`[[key]]`) | Rendered from `FACTS.json` (schema 2 `steps`); `facts.py --check` compares bytes |
-| `PRINCIPLES.md` | Rules table (1 sentence + display-only summary) | `check_facts_replay.py` executes structured `steps` via `run_steps` on commit |
-| `questions/` | Open work (byte-0 JSON header + `steps`/`argv`) | `check_questions.py` re-runs `steps` (`shell=False`) to settle |
-| `HISTORY.md` | Design rationale & prose | Kept strictly outside every scanned surface |
+| `STATE.md` | Measured counts (`[[key]]`) | Rendered from `FACTS.json` (`steps`); `facts.py --check` compares bytes |
+| `PRINCIPLES.md` | One-sentence rules + display-only summary | `check_facts_replay.py` re-runs structured `steps` on every commit |
+| `questions/` | Open work (byte-0 JSON header + `steps`/`argv`) | Closes only when `check_questions.py` gets `rc=0` under `shell=False` — clicking Close proves nothing |
+| `HISTORY.md` | Design notes & post-mortems | The one file allowed to tell stories; kept outside every scanned surface |
 
-## Single-source manual & setup
+## 📘 Single manual & pluggable trust
 
-Human readers and coding agents share one single-origin manual — [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) (no duplicate CLI prose maintained here; see [AGENTS.md](AGENTS.md) for bootstrap and knob registry). Read it directly for every failure-delta rule and approval loop: `REFLECT_PARALLEL`, OIDC suite upgrades (`--upgrade` via `gh attestation verify` against `upstream_workflow` — rolling trunk on `main`, where every OIDC-attested commit is directly verifiable and upgradable with no manual GitHub Releases; owner-signed `suite.switch` for downgrades or cross-distro switches), and `--auto` / `--submit` / `--sync` out-of-band approvals.
+Core checks run on Python 3.11+ with the standard library alone. Setup commands and CLI rules are intentionally **not** copied into this README — a second manual always rots. The one living manual we keep up to date for both humans and coding agents is [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): start there for `REFLECT_PARALLEL`, rolling keyless OIDC upgrades from `main` (`gh attestation verify` against `upstream_workflow`, with no manual GitHub Releases), and out-of-band approval loops. Want your own Einfacht? Fork it, tweak it, push to your fork's `main`, and OIDC attests your releases automatically — no gatekept release keys required. Consumers can switch to a fork, downgrade, or switch right back upstream anytime with owner-signed `suite.switch`.
 
-For out-of-band signing, run [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) as `root` on POSIX or as `SYSTEM` / Administrator on Windows with `%ProgramData%\einfacht-approver\{config,state}` isolated via `icacls` **NTFS** ACLs (`--harden-win-acl`); runtime third-party dependency is unmodified, unbundled `cryptography` (optional static checks: `ruff`, `mypy`).
+Approval signing is also pluggable, not welded to one backend. You can build your own signing queues, hardware-key gates, or custom workflows directly against [zreflect/trust.py](zreflect/trust.py) and [zreflect/trust_core.py](zreflect/trust_core.py). [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) is just one optional reference implementation (Ed25519 + ML-DSA-65; `root` on POSIX, `SYSTEM` / Administrator with `icacls` NTFS ACLs on Windows). Opt-in trust verification uses unmodified, unbundled `cryptography` (optional static checks: `ruff`, `mypy`).
 
-## Evolution
+## 🧭 Evolution
 
-Born as an internal "fact system" inside `Octave-Full-Wasm`, split out into a standalone repository (`zcode-reflect` `v0.1.0`), then pushed through structural sprawl ("infinite rot") back to strict, machine-enforced module boundaries and keyless OIDC releases (full timeline in [HISTORY.md](HISTORY.md)):
+Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live in [HISTORY.md](HISTORY.md). Here is what actually happened in this repository's git log:
 
-| Milestone | Outcome |
-|---|---|
-| Fact System -> Standalone (`v0.1.0` -> `Einfacht`) | Started as `Octave-Full-Wasm`'s local fact system, split into a standalone repo (`v0.1.0`), established `FACTS.json` / `STATE.md`, `Settling:` questions, red-first `--selftest` harness, and trilingual README sync. |
-| Rapid growth & sprawl | Pluggable gates, hooks, Trust v1 helpers, and fragmented packs introduced circular imports, wrapper seams, and slow commits. |
-| Deepening & pruning | Removed shell shims, fragmented packs, and micro-modules (`criteria`, `ledger`, `living`, `runner`, `machine`, `echoes`); consolidated `knobs.REGISTRY`, AST gate discovery, `impact.py` scopes, `check_layers`, `check_explain`, and [`SKILL.md`](skills/einfacht/SKILL.md). |
-| Trust v2 & OIDC release | Isolated pure algebra (`trust_core.py`) from adapters (`trust.py`), moved out-of-band signing (Ed25519 + ML-DSA-65) to `Einfacht-Approver`, and enabled keyless GitHub Actions OIDC releases (`attest-suite.yml`, `--upgrade`, `suite.switch`). |
-| Strict layer DAG | Enforced one-way tiers (`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`) with 6 AST principles in [`PRINCIPLES.md`](PRINCIPLES.md) and archived obsolete milestones. |
-| Structured headers & `run_steps` (Q82–Q83) | Migrated all questions to byte-0 fenced JSON headers, moved `Rule`, `principles.json`, and `FACTS.json` (schema 2 + `calibrate`) onto shared `gate.run_steps` (`argv`, `shell=False`), extracted long inline checks into `reflect-local/settlers/`, removed `_PIPE_*` regex guards, and kept format-branched dual-read for unmigrated consumers (retirement tracked in Q84). |
-| Unified parallel pool & parallel CI (Q86) | Added mandatory strict JSON boolean `REFLECT_PARALLEL` in `knobs.json` (env forbidden, `--init` defaults to `false`), single `Local > Global` owner-level pool with sequential intra-owner `steps`, thread-isolated `i18n.bind()` / `_INPROC_DEPTH`, `reflect-local/check_parallel.py`, 3-job parallel CI (`gates` / `examples` / `harness` + concurrent `en`/`zh`/`de` smoke), and gated OIDC attestation on `gates` + `readme-sync`. |
+| Dates | Stage | What happened |
+|---|---|---|
+| `2026-09-27`–`2026-10-01` | Birth & rename (`v0.1.0` → `Einfacht`) | Split out of `Octave-Full-Wasm`'s local fact script as `zcode-reflect` `v0.1.0`. Established `FACTS.json` / `STATE.md`, runnable questions, fail-first selftests, and renamed to `Einfacht` with trilingual README sync. |
+| `2026-10-02`–`2026-11-17` | Expansion & self-inflicted comedy | Added pluggable gates, AST discovery, `ruff`/`mypy` CI, runnable `examples/`, and `HISTORY.md`. Along the way, caught our own flagship `check_i18n` gate quietly doing nothing, a `replay: false` exemption with zero users, a mandatory `why` field nobody read, and a macOS `env -0` silent drop. |
+| `2026-11-18` | Spring cleaning | Deleted shell shims, env scripts, fragmented language shards, and single-use micro-modules in one sweep; folded packs into 3 single files (`en`/`zh`/`de`), trimmed `SKILL.md`, and relicensed MIT → MPL-2.0. |
+| `2026-11-19`–`2026-11-20` | Hardening & scoped runs | Closed loophole audits, added `impact.py` scoped selection, and landed Trust v1 offline Ed25519 approval checks. |
+| `2026-11-21`–`2026-12-06` | Trust v2, retirements & keyless OIDC | Split pure algebra (`trust_core.py`) from adapters (`trust.py`), moved reference signing out to `Einfacht-Approver`, abolished `wontfix`, retired `check_right.py` 5 days after adding it, replaced v1 release signatures with GitHub Actions OIDC attestations (`attest-suite.yml`), locked a one-way layer DAG with 6 AST rules, and cut 58 unused i18n keys. |
+| `2026-12-18`–`2026-12-25` | `shell=False`, pluggable gates & parallel CI | Added `--auto` polling and `macos-latest` CI; migrated questions, rules, and facts to byte-0 JSON headers and shared `gate.run_steps` (`shell=False`); added pluggable `check_arch`, `check_contracts`, and `check_deadcode` gates; unified parallel runs behind explicit `REFLECT_PARALLEL` in `knobs.json`, split `gates.yml` into 3 parallel jobs, and gated OIDC attestations on passing `gates` + `readme-sync`. |
 
-## Repository map
+## 🗂️ Repository map
 
-- **Live docs & tasks**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)
-- **Single-origin operator spec**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **Examples**: [examples/README.md](examples/README.md)
-- **External PRs**: Add your commit email to `ALLOW` in [reflect-local/authors.py](reflect-local/authors.py) (repo-local; omitted from consumer installs); [secrets.json](secrets.json) lists scan paths/allowlists only, zero credentials.
+- **Single living manual**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **Demos**: [examples/README.md](examples/README.md)
+- **Measured state, rules & open work**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [questions/](questions/)
+- **Background & repo notes (not operator docs)**: [HISTORY.md](HISTORY.md) · [AGENTS.md](AGENTS.md)
+- **Want to send a PR?** No `CONTRIBUTING.md` yet — issues, bug reports, and small sharp patches are welcome all the same. Add your commit email to `ALLOW` in [reflect-local/authors.py](reflect-local/authors.py) in the same PR so the repo stops treating you like a stranger (local to this repo; omitted from consumer installs). [secrets.json](secrets.json) lists scan paths and exemption reasons only — no credentials.
 
-## License
+## ⚖️ License
 
 [MPL-2.0](LICENSE)

@@ -1,4 +1,4 @@
-# Einfacht
+# <img src=".github/banner.svg" alt="Einfacht：一段终端会话，三次真实 rc=1 拦截及修法——check_facts 拦下 STATE.md 无出处裸数字（改为引用台账键）、check_ab 判含混杂变量 assertions 的 A/B 对比作废（换成干净重建的结果）、trust.py --verify-seal 拦下被改动的封印核心文件（git restore 还原）；每次重跑都回到 rc=0。">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
@@ -10,43 +10,43 @@
 ![python](https://img.shields.io/badge/python-3.11+-3776AB)
 ![license](https://img.shields.io/github/license/ArchivalEra/Einfacht)
 
-**语言：** [English](README.md) · **简体中文**（`README.zh.md`） · [Deutsch](README.de.md) — 三份结构由 `check_readme_sync.py` 强制同构防漂移（见上方 `readme-sync` 实时徽章）。
+**语言：** [English](README.md) · **简体中文**（`README.zh.md`） · [Deutsch](README.de.md) — 结构由 `check_readme_sync.py` 强制同构。改一份就得三份一起改，否则 CI 当场找你算账。
 
-Einfacht 把仓库事实拆成**状态**（`STATE.md`）、**原则**（`PRINCIPLES.md`）与**带结算点的悬案**（`questions/` —— 只有第 0 字节 JSON 头里的结构化 `settling` `steps`/`argv` 在 `shell=False` 下跑出 `rc=0` 才算结算，而不是点一下关闭 Issue）。所有门禁从 SHA256 封缄核心运行（`zreflect/SEAL.json`、`ANCHORS.json`）并自带红绿自证（`harness.py`），握有写权限的 Agent 也不能靠手写数字、放宽判据或改写本地 hook 过关。
+Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”。Einfacht 就是不再听它——也不听我们自己——嘴上说的那一套：把**测出来的数**、**不许破的规矩**和**还没结的账**拆开管，从 SHA256 封缄的核心（`zreflect/SEAL.json`、`ANCHORS.json`）运行，并且要求每道闸门先证明自己**真的会失败**，才配在通过时让人相信（`harness.py`）。如果你受够了文档抄着上个月的数字、或者“已修复”的 bug 还在现场活蹦乱跳，欢迎进来试试。
 
-| 载体 | 存什么 | 如何硬约束 |
+| 载体 | 存什么 | 怎么拦人 |
 |---|---|---|
-| `STATE.md` | 实测指标引用（`[[key]]`） | 由 `FACTS.json`（schema 2 `steps`）机器渲染，`facts.py --check` 逐字节比对 |
-| `PRINCIPLES.md` | 原则表（一句话 + 仅作展示的命令摘要） | `check_facts_replay.py` 每次提交经 `run_steps` 执行结构化步骤 |
-| `questions/` | 待结算任务（第 0 字节 JSON 头 + `steps`/`argv`） | `check_questions.py` 以 `shell=False` 重跑 `steps` 决定收口 |
-| `HISTORY.md` | 演进记叙与背景 | 物理隔离在全部扫描面之外 |
+| `STATE.md` | 实测计数引用（`[[key]]`） | 由 `FACTS.json`（`steps`）渲染，`facts.py --check` 逐字节对账 |
+| `PRINCIPLES.md` | 一句话原则 + 仅作展示的命令摘要 | `check_facts_replay.py` 每次提交重跑结构化 `steps` |
+| `questions/` | 待结算任务（第 0 字节 JSON 头 + `steps`/`argv`） | 只有 `check_questions.py` 在 `shell=False` 下跑出 `rc=0` 才算结案——光点 Close 不算数 |
+| `HISTORY.md` | 设计记叙与翻车实录 | 全仓唯一允许讲故事的文件，关在全部扫描面之外 |
 
-## 唯一操作手册与接入
+## 📘 唯一手册与可插拔签批
 
-人类读者与 Coding Agent 共用唯一事实源——[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)（README 不再抄录第二套 CLI 文档；初始化与旋钮注册表见 [AGENTS.md](AGENTS.md)）。直接看它就能掌握全部易错陷阱与闭环：`REFLECT_PARALLEL`、OIDC 升级（`main` 滚动主干发版：每次经 `gh attestation verify` 校验 `upstream_workflow` 的提交都可直接验证并升级，无需手动发 GitHub Releases；降级/换源走 `suite.switch`）以及 `--auto` / `--submit` / `--sync` 带外审批闭环。
+核心检查只用 Python 3.11+ 标准库。安装命令与 CLI 规则**故意不**在这里再抄一份——第二份手册早晚会腐烂。人类和 Coding Agent 共用的、我们会持续更新的唯一操作手册是 [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)：`REFLECT_PARALLEL`、`main` 滚动主干无密钥 OIDC 升级（经 `gh attestation verify` 校验 `upstream_workflow`，不用手动发 GitHub Releases）以及带外审批流程，全在里面。想要自己的 Einfacht 版本？直接 fork 过去自己改，推到自己仓库的 `main` 就会自动产出无密钥 OIDC 证明——没有中心化发版私钥卡脖子，这就是自由发版。想切去哪个 fork、降级，还是随时再切回上游，消费仓一条签批过的 `suite.switch` 来回自由切换。
 
-配套带外审批后端见 [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver)：POSIX 以 `root` 运行，Windows 以 `SYSTEM` / 管理员运行并将 `%ProgramData%\einfacht-approver\{config,state}` 用 `icacls` 锁定为 **NTFS** 私有 ACL（`--harden-win-acl`）；运行期仅依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
+审批后端也不是绑死在某一个实现上的。你完全可以照着 [zreflect/trust.py](zreflect/trust.py) 和 [zreflect/trust_core.py](zreflect/trust_core.py) 的接口，自己接硬件密钥、审批队列或各种定制玩法。[PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) 只是其中一个可选参考实现（Ed25519 + ML-DSA-65；POSIX 以 `root` 运行，Windows 以 `SYSTEM`/管理员加 `icacls` NTFS ACL 隔离）。启用签批校验时运行期只依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
 
-## 演进历程
+## 🧭 演进历程
 
-起步时只是 `Octave-Full-Wasm` 内部的一套“事实系统”土特产，随后摘出独立维护（`zcode-reflect` `v0.1.0`）；经历功能扩张带来的“无限腐烂”，最终收敛到模块职责刚性隔离、高性能执行与零密钥 OIDC 自由发版（完整时间线见 [HISTORY.md](HISTORY.md)）：
+更早的背景（包括 `2026-09-26` 在 `Octave-Full-Wasm` 里的前身）在 [HISTORY.md](HISTORY.md)。下面只列本仓 git 历史里真实发生过的阶段：
 
-| 关键演进 | 收口结果 |
-|---|---|
-| 事实系统 → 独立立规（`v0.1.0` → `Einfacht`） | 从 `Octave-Full-Wasm` 事实系统起步并拆库独立维护（`v0.1.0`）；确立 `FACTS.json` / `STATE.md`、`Settling:` 悬案结算、红绿 `--selftest` 框架，并更名与确立三语 README 同构校验。 |
-| 快速膨胀与架构腐烂 | 可插拔闸门族、钩子垫片、Trust v1 与多语言小分片叠加出跨层循环依赖、透传中间层与提交拖慢。 |
-| 深化与铁腕裁剪 | 彻底清除旧 shell 垫片、语言包碎片及碎模块（`criteria`/`ledger`/`living`/`runner`/`machine`/`echoes`），收拢为单一旋钮表、AST 发现名录、`impact.py` 范围筛选、`check_layers`、`check_explain` 与单源 [`SKILL.md`](skills/einfacht/SKILL.md)。 |
-| Trust v2 与自由发版 | 拆分纯验签代数（`trust_core.py`）与适配层（`trust.py`），将 Ed25519 + ML-DSA-65 签批隔离进外部 `Einfacht-Approver`，上游切换为无密钥 GitHub Actions OIDC 证明发版（`attest-suite.yml`、`--upgrade`、`suite.switch`）。 |
-| 单向分层 | 用 [`PRINCIPLES.md`](PRINCIPLES.md) 新增 6 条 AST 原则锁死单向分层 DAG（`knobs < i18n < gate < trust_core/impact < doc < trust/next < registry < facts < harness/examples`）并归档过时里程碑。 |
-| 结构化 JSON 头与 `run_steps`（Q82–Q83） | 全部题单迁至第 0 字节定界 JSON 头，`Rule`、`principles.json` 与 `FACTS.json`（schema 2 + `calibrate`）统一迁至公共 `gate.run_steps`（`argv`、`shell=False`），长内联判据沉淀到 `reflect-local/settlers/`，移除 `_PIPE_*` 正则守卫，并保留按格式分流的双读兼容未迁移消费仓（撤除见 Q84）。 |
-| 统一并行池与并行 CI（Q86） | `knobs.json` 新增必填严格 JSON 布尔 `REFLECT_PARALLEL`（禁环境变量，`--init` 默认 `false`），全仓单一 `Local > Global` 归属物级并发池且 `steps` 内强制串行，修复线程隔离 `i18n.bind()` / `_INPROC_DEPTH`，新增 `reflect-local/check_parallel.py`，CI 拆为 3 并行 job（`gates` / `examples` / `harness` + 并发 `en`/`zh`/`de` 冒烟），并将 OIDC 发版证明置于 `gates` 与 `readme-sync` 全部通过之后。 |
+| 日期 | 阶段 | 干了什么（顺带抓到自己什么） |
+|---|---|---|
+| `2026-09-27`–`2026-10-01` | 拆仓与更名（`v0.1.0` → `Einfacht`） | 从 `Octave-Full-Wasm` 里的事实脚本拆成独立仓库 `zcode-reflect` `v0.1.0`；搭起 `FACTS.json` / `STATE.md`、可重跑悬案和先证会失败的自测框架，随后更名 `Einfacht` 并立下三语 README 同构规矩。 |
+| `2026-10-02`–`2026-11-17` | 扩张与现场抓包 | 加上可插拔闸门、AST 发现名录、`ruff`/`mypy` CI、可运行 `examples/` 和 `HISTORY.md`。顺手抓出一堆自己的笑话：当家门面 `check_i18n` 一直静默没跑、`replay: false` 豁免档零人使用、必填 `why` 字段没人读取，以及 macOS 上 `env -0` 把整份配置悄悄吞掉。 |
+| `2026-11-18` | 大扫除 | 一把删掉旧 shell 垫片、env 脚本、碎片化语言包和单用途碎模块；语言包收拢成 3 个单文件（`en`/`zh`/`de`），大幅瘦身 `SKILL.md`，协议从 MIT 换到 MPL-2.0。 |
+| `2026-11-19`–`2026-11-20` | 加固与按影响面运行 | 补漏洞审计，加上 `impact.py` 影响范围筛选，并落地 Trust v1 离线 Ed25519 审批验签。 |
+| `2026-11-21`–`2026-12-06` | Trust v2、退役与无密钥 OIDC | 把纯验签代数（`trust_core.py`）和适配层（`trust.py`）拆开，参考签批后端独立成 `Einfacht-Approver`；废除 `wontfix`；`check_right.py` 上线 5 天就被请走；用 GitHub Actions OIDC 证明（`attest-suite.yml`）替代旧版发版签名；用 6 条 AST 规则锁死单向分层 DAG，并清掉 58 个废弃 i18n 键。 |
+| `2026-12-18`–`2026-12-25` | `shell=False`、可插拔闸门与并行 CI | 加上 `--auto` 轮询与 `macos-latest` CI；题单、原则和台账统一迁到第 0 字节 JSON 头和公共 `gate.run_steps`（`shell=False`）；新增可插拔 `check_arch` / `check_contracts` / `check_deadcode`；并行执行收口为 `knobs.json` 必填 `REFLECT_PARALLEL`，`gates.yml` 拆成 3 个并行 job，OIDC 发版证明改为等 `gates` 和 `readme-sync` 全绿再签。 |
 
-## 仓库文件地图
+## 🗂️ 仓库文件地图
 
-- **核心载体与入口**：[STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [HISTORY.md](HISTORY.md) · [questions/](questions/) · [AGENTS.md](AGENTS.md)
-- **唯一操作规范**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **运行示范**：[examples/README.md](examples/README.md)
-- **外部 PR 协作者**：提交 PR 时请同批将作者邮箱加入 [reflect-local/authors.py](reflect-local/authors.py) 的 `ALLOW`（仅属本仓，不会装入消费仓）；[secrets.json](secrets.json) 仅记录扫描路径与豁免理由，不含任何凭证。
+- **唯一操作手册**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **运行示范**：[examples/README.md](examples/README.md)
+- **实测状态、原则与悬案**：[STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [questions/](questions/)
+- **背景与本仓备注（非使用手册）**：[HISTORY.md](HISTORY.md) · [AGENTS.md](AGENTS.md)
+- **想提 PR？** 仓库暂时还没有 `CONTRIBUTING.md`，但欢迎提 issue、报 bug、交短小精悍的补丁。提 PR 时顺手把提交邮箱加进 [reflect-local/authors.py](reflect-local/authors.py) 的 `ALLOW`，省得门禁把你当可疑陌生人拦在门外（仅本仓使用，不会装进消费仓）。[secrets.json](secrets.json) 只列扫描路径和豁免理由，不含任何凭证。
 
-## 开源协议
+## ⚖️ 开源协议
 
 [MPL-2.0](LICENSE)
