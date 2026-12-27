@@ -29,7 +29,7 @@ PREAMBLE = [
      " `[[key]]`; never copy the number by hand."),
 ]
 
-_COUNT_ARGV = ("{python}", "zreflect/facts.py", "--count")
+_COUNT_ARGV = ("python3", "zreflect/facts.py", "--count")
 _TS_FMT = "%Y-%m-%dT%H:%M:%S%z"
 _AUTO_BLOCK = re.compile(r"^\s*<!--\s*(/?AUTO:[A-Z]+)\s*-->\s*$")
 _PROTECTED = (
@@ -352,7 +352,7 @@ def measure_example():
     if v:
         facts["upstream_version"] = fact(
             v, source="env", note=M("facts.note.measure_or_omit"),
-            steps=[{"argv": ["{python}", "-c", "import os; print(os.environ['UPSTREAM_VERSION'])"]}])
+            steps=[{"argv": ["python3", "-c", "import os; print(os.environ['UPSTREAM_VERSION'])"]}])
     return facts
 
 
@@ -526,7 +526,7 @@ def _attach_core_seal(facts):
     if sha:
         facts["core_seal"] = fact(
             sha, source="seal", note=M("facts.note.core_seal"),
-            steps=[{"argv": ["{python}", "zreflect/trust.py", "--verify-seal"]}])
+            steps=[{"argv": ["python3", "zreflect/trust.py", "--verify-seal"]}])
     return 0
 
 
@@ -788,7 +788,7 @@ def _init_questions_dir(root):
                  '  "status": "resolved",\n'
                  '  "settling": {\n'
                  '    "kind": "command",\n'
-                 '    "steps": [{"argv": ["{python}", "-c", "raise SystemExit(0)"]}],\n'
+                 '    "steps": [{"argv": ["python3", "-c", "raise SystemExit(0)"]}],\n'
                  '    "on_zero": "settles A",\n'
                  '    "on_nonzero": "settles B"\n'
                  "  }\n"

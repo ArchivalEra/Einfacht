@@ -27,6 +27,22 @@ Core checks run on Python 3.11+ with the standard library alone. Setup commands 
 
 Approval signing is also pluggable, not welded to one backend. You can build your own signing queues, hardware-key gates, or custom workflows directly against [zreflect/trust.py](zreflect/trust.py) and [zreflect/trust_core.py](zreflect/trust_core.py). [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) is just one optional reference implementation (Ed25519 + ML-DSA-65; `root` on POSIX, `SYSTEM` / Administrator with `icacls` NTFS ACLs on Windows). Opt-in trust verification uses unmodified, unbundled `cryptography` (optional static checks: `ruff`, `mypy`).
 
+## 🧱 Minimal `steps`: explicit `raw -> result`
+
+Not a YAML rival and not a workflow DSL — just a small repo-local dialect for turning a raw command invocation into an explicit exit-code verdict (`FACTS.json`, `principles.json`, `questions/`). Each step takes only **two keys**:
+
+```json
+[
+  { "argv": ["python3", "scripts/check.py"] },
+  { "argv": ["node", "scripts/smoke.mjs"] },
+  { "argv": ["grep", "-q", "TODO", "src/main.rs"], "rc": 1 }
+]
+```
+
+- **`argv`** (required): direct argument array in any allowed runtime (`python3`, `bash`, `node`, `cargo`, `go`, `test`, or an absolute path). `python3` / `python` automatically use the current interpreter (`sys.executable`) — no `{}` placeholder syntax needed.
+- **`rc`** (optional, `0..255`, default `0`): the expected exit code — steps run **strictly serially** and stop on the first mismatch.
+- **No extra keys**: unknown fields are rejected loudly. Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
+
 ## 🧭 Evolution
 
 Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live in [HISTORY.md](HISTORY.md). Here is what actually happened in this repository's git log:

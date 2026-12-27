@@ -27,6 +27,22 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 
 审批后端也不是绑死在某一个实现上的。你完全可以照着 [zreflect/trust.py](zreflect/trust.py) 和 [zreflect/trust_core.py](zreflect/trust_core.py) 的接口，自己接硬件密钥、审批队列或各种定制玩法。[PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) 只是其中一个可选参考实现（Ed25519 + ML-DSA-65；POSIX 以 `root` 运行，Windows 以 `SYSTEM`/管理员加 `icacls` NTFS ACL 隔离）。启用签批校验时运行期只依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
 
+## 🧱 极简 `steps`：让 `raw -> result` 显式化
+
+这不是要和 YAML 竞争的工作流 DSL，只是一个给 `FACTS.json`、`principles.json`、`questions/` 用的轻量土特产：把一条原始命令调用显式映射为“预期退出码结果”。每个 step 只认**两个键**：
+
+```json
+[
+  { "argv": ["python3", "scripts/check.py"] },
+  { "argv": ["node", "scripts/smoke.mjs"] },
+  { "argv": ["grep", "-q", "TODO", "src/main.rs"], "rc": 1 }
+]
+```
+
+- **`argv`**（必填）：参数数组，不限语言（`python3`、`bash`、`node`、`cargo`、`go`、`test` 或已存在的绝对路径）。`python3` / `python` 会自动映射到当前解释器（`sys.executable`），无需 `{}` 占位符语法。
+- **`rc`**（可选，`0..255`，默认 `0`）：期望退出码——`steps` 内部**严格串行**，首错即停。
+- **拒收多余键**：出现未知字段直接报错，不静默忽略。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
+
 ## 🧭 演进历程
 
 更早的背景（包括 `2026-09-26` 在 `Octave-Full-Wasm` 里的前身）在 [HISTORY.md](HISTORY.md)。下面只列本仓 git 历史里真实发生过的阶段：

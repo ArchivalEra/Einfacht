@@ -457,13 +457,13 @@ def _boundary_steps(kind):
         f"[print(x) for x in bad] or print('{kind}=ok');"
         f"sys.exit(1 if bad else 0)"
     )
-    return ({"argv": ["{python}", "-c", code]},)
+    return ({"argv": ["python3", "-c", code]},)
 
 
 RULES = (
     Rule("only_measured",
          "numbers/behavior trust measurement only; every fact must carry a re-run command",
-         ({"argv": ["{python}", "-c", (
+         ({"argv": ["python3", "-c", (
                     "import json,sys;sys.path.insert(0,'zreflect');import knobs;"
                     "d=json.load(open(knobs.repo_path('REFLECT_FACTS'),encoding='utf-8'))['facts'];"
                     "bad=[k for k,v in d.items() if not (isinstance(v,dict) and ((isinstance(v.get('steps'),list) and bool(v['steps'])) or str(v.get('cmd','')).strip()))];"
@@ -471,26 +471,26 @@ RULES = (
                     "sys.exit(1 if bad else 0)")]},)),
     Rule("hard_needs_criterion",
          "a rule is hard only if it has a machine criterion; without one it does not enter the table at all",
-         ({"argv": ["{python}", "-c", (
+         ({"argv": ["python3", "-c", (
                     "import sys;sys.path.insert(0,'zreflect');import doc;"
                     "p=doc._cmd_shape_problems();"
                     "print('shape_problems=%d' % len(p));"
                     "sys.exit(1 if p else 0)")]},)),
     Rule("falsifiable",
          "claims must be falsifiable: every declared gate carries a runnable --selftest",
-         ({"argv": ["{python}", "zreflect/registry.py", "--all-runnable"]},)),
+         ({"argv": ["python3", "zreflect/registry.py", "--all-runnable"]},)),
     Rule("declared_not_globbed",
          "predicates are declarations, not filenames: the execution surface reads registry --run <phase>",
-         ({"argv": ["{python}", "zreflect/registry.py", "--gates"]},)),
+         ({"argv": ["python3", "zreflect/registry.py", "--gates"]},)),
     Rule("selfcert_harness",
          "every declared module must have a --selftest entry",
-         ({"argv": ["{python}", "-c", (
+         ({"argv": ["python3", "-c", (
                     "import sys;sys.path.insert(0,'zreflect');import registry;"
                     "u=registry.selftest_modules()[1];"
                     "print('missing_selftest=%d' % len(u));sys.exit(1 if u else 0)")]},)),
     Rule("host_agnostic",
          "the suite's source recognizes no host's directory names or config formats",
-         ({"argv": ["{python}", "-c", (
+         ({"argv": ["python3", "-c", (
                     "import os,sys;"
                     "w=['.'+chr(122)+chr(99)+chr(111)+chr(100)+chr(101)+'/','ZCODE_'+'PROJECT_DIR',"
                     "'hook'+'SpecificOutput'];"
@@ -500,7 +500,7 @@ RULES = (
                     "print('host_coupled=%d' % len(bad));sys.exit(1 if bad else 0)")]},)),
     Rule("exec_position_is_a_command",
          "every execution position (Settling / evidence) must hold a runnable command",
-         ({"argv": ["{python}", "-c", (
+         ({"argv": ["python3", "-c", (
                     "import sys;sys.path.insert(0,'zreflect');import doc;"
                     "bad=doc.all_exec_position_problems();"
                     "[print(p) for p in bad] or print('prose_positions=0');sys.exit(1 if bad else 0)")]},)),

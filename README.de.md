@@ -27,6 +27,22 @@ Die Kernprüfungen brauchen nur Python 3.11+ und die Standardbibliothek. Setup-B
 
 Auch die Freigabe-Signatur ist kein Zwangspaket. Du kannst eigene Signier-Queues, Hardware-Key-Prüfungen oder beliebige Workflows direkt gegen [zreflect/trust.py](zreflect/trust.py) und [zreflect/trust_core.py](zreflect/trust_core.py) bauen. [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) ist nur eine optionale Referenzimplementierung (Ed25519 + ML-DSA-65; unter POSIX als `root`, unter Windows als `SYSTEM`/Administrator mit `icacls`-NTFS-ACLs). Die optionale Vertrauensprüfung nutzt unverändertes, nicht mitgeliefertes `cryptography` (optional: `ruff`, `mypy`).
 
+## 🧱 Minimale `steps`: explizites `raw -> result`
+
+Kein YAML-Konkurrent und keine Workflow-DSL — nur ein kleiner Repo-Dialekt für `FACTS.json`, `principles.json` und `questions/`, der einen rohen Befehlsaufruf explizit in ein Exit-Code-Urteil übersetzt. Jeder Step kennt nur **zwei Schlüssel**:
+
+```json
+[
+  { "argv": ["python3", "scripts/check.py"] },
+  { "argv": ["node", "scripts/smoke.mjs"] },
+  { "argv": ["grep", "-q", "TODO", "src/main.rs"], "rc": 1 }
+]
+```
+
+- **`argv`** (Pflicht): Argumentliste in beliebiger erlaubter Laufzeit (`python3`, `bash`, `node`, `cargo`, `go`, `test` oder absoluter Pfad). `python3` / `python` nutzen automatisch den aktuellen Interpreter (`sys.executable`) — ganz ohne `{}`-Platzhalter.
+- **`rc`** (optional, `0..255`, Standard `0`): erwarteter Exit-Code — Steps laufen **strikt seriell** und brechen bei der ersten Abweichung ab.
+- **Keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
+
 ## 🧭 Entwicklungspfad
 
 Frühere Notizen (inklusive der Vorgeschichte ab `2026-09-26` in `Octave-Full-Wasm`) stehen in [HISTORY.md](HISTORY.md). Hier ist, was tatsächlich im Git-Verlauf dieses Repositories passiert ist:

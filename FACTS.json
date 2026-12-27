@@ -1,17 +1,17 @@
 {
  "schema": 2,
- "generated": "2026-12-27T14:49:09+0800",
+ "generated": "2026-12-27T18:35:04+0800",
  "_why": "facts.ledger_why",
  "facts": {
   "py_files": {
    "value": 72,
    "source": "repo",
-   "measured_at": "2026-12-27T14:49:09+0800",
+   "measured_at": "2026-12-27T18:35:04+0800",
    "first_seen": "2026-12-27",
    "steps": [
     {
      "argv": [
-      "{python}",
+      "python3",
       "zreflect/facts.py",
       "--count",
       "-files",
@@ -24,12 +24,12 @@
   "md_files": {
    "value": 56,
    "source": "repo",
-   "measured_at": "2026-12-27T14:49:09+0800",
+   "measured_at": "2026-12-27T18:35:04+0800",
    "first_seen": "2026-12-27",
    "steps": [
     {
      "argv": [
-      "{python}",
+      "python3",
       "zreflect/facts.py",
       "--count",
       "-files",
@@ -39,14 +39,14 @@
    ]
   },
   "py_lines": {
-   "value": 18053,
+   "value": 18025,
    "source": "repo",
-   "measured_at": "2026-12-27T14:49:09+0800",
+   "measured_at": "2026-12-27T18:35:04+0800",
    "first_seen": "2026-12-27",
    "steps": [
     {
      "argv": [
-      "{python}",
+      "python3",
       "zreflect/facts.py",
       "--count",
       "-lines",
@@ -57,14 +57,14 @@
    "note": "facts.note.bare_number_demo"
   },
   "md_lines": {
-   "value": 1987,
+   "value": 2035,
    "source": "repo",
-   "measured_at": "2026-12-27T14:49:09+0800",
+   "measured_at": "2026-12-27T18:35:04+0800",
    "first_seen": "2026-12-27",
    "steps": [
     {
      "argv": [
-      "{python}",
+      "python3",
       "zreflect/facts.py",
       "--count",
       "-md"
@@ -74,14 +74,14 @@
    "note": "facts.note.excludes_machine_block"
   },
   "core_seal": {
-   "value": "268c0dfae1892f519d6c0d59295555b4314b11c6d4a783d238145f46dbb9f8bf",
+   "value": "92a4b9de6d6dedebe838062d50309a97bb94f300ed2cae31c575da3b30e640a3",
    "source": "seal",
-   "measured_at": "2026-12-27T14:49:09+0800",
+   "measured_at": "2026-12-27T18:35:04+0800",
    "first_seen": "2026-12-27",
    "steps": [
     {
      "argv": [
-      "{python}",
+      "python3",
       "zreflect/trust.py",
       "--verify-seal"
      ]
