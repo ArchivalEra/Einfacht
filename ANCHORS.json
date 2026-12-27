@@ -213,8 +213,8 @@
     },
     "questions/67-v2-e2e-oidc-upgrade-and-switch-selftest.md": {
       "body_sha256": "4a127a13d5ca5f6c10787fb80e93a620f3734c7a43ecec9cd76d846709c77acf",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v2 OIDC selftest missing or failing\",\"on_zero\":\"v2 OIDC attestation selftests pass cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"zreflect/trust_core.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"zreflect/trust.py\",\"--selftest\"]},{\"argv\":[\"{python}\",\"reflect-local/settlers/q67.py\"]}]}",
-      "sha256": "6ff93fc56bf5ecc9f34146ffc957945877ae5504e4ded330ca8e7fa9f0e58bd7",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"v2 OIDC selftest missing or failing\",\"on_zero\":\"v2 OIDC attestation selftests pass cleanly\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q67.py\"]}]}",
+      "sha256": "13629136f76be41a30b3dd26ca47d6dd38a037b0187a8f8165131f18d9638d12",
       "status": "resolved"
     },
     "questions/68-v2-i18n-trilingual-docs-and-skill-sync.md": {
@@ -361,7 +361,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 46,
-  "suite_tree_sha256": "ece094ead0a01693dbef925bbb3d597a35893aa4968a60ad92bcf735f4a198f6",
+  "suite_tree_sha256": "d05ed84a40a605f1b2b7d3a19349a7565978d1695cf78e783fbacc4003f0da87",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

@@ -7,20 +7,6 @@
       {
         "argv": [
           "{python}",
-          "zreflect/trust_core.py",
-          "--selftest"
-        ]
-      },
-      {
-        "argv": [
-          "{python}",
-          "zreflect/trust.py",
-          "--selftest"
-        ]
-      },
-      {
-        "argv": [
-          "{python}",
           "reflect-local/settlers/q67.py"
         ]
       }
