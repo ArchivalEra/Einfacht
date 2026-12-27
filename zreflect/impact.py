@@ -15,6 +15,7 @@ from i18n import M
 
 _GLOBAL_FALLBACK_FILES = frozenset({
     "knobs.json",
+    "steps.json",
     "ruff.toml",
     ".github/workflows/gates.yml",
     ".github/workflows/attest-suite.yml",

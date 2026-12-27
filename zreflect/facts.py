@@ -14,6 +14,7 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
 import registry  # noqa: E402
+import steps as steps_mod  # noqa: E402
 from gate import fatal, fatal_exit, main_selftest_or, module_meta, repo  # noqa: E402
 from i18n import M, Message  # noqa: E402
 
@@ -811,7 +812,7 @@ def cmd_accept(argv):
     steps, step_err = _accept_steps(argv[1], argv[3])
     if step_err is not None:
         return fatal(step_err)
-    rc_cmd, actual = gate.run_steps(steps)
+    rc_cmd, actual = steps_mod.run_steps(steps)
     if rc_cmd is None or rc_cmd != 0:
         return fatal(M("facts.accept_cmd_failed", key=argv[1], rc=str(rc_cmd), cmd=argv[3][:60]))
     raw_val = argv[2]

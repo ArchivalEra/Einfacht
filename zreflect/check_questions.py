@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
+import steps as steps_mod  # noqa: E402
 import trust_core  # noqa: E402
 from gate import fatal, finish, main_selftest_or, meta  # noqa: E402
 from i18n import M  # noqa: E402
@@ -220,7 +221,7 @@ def _json_settling_problems(name, meta, st, chk, runner=None, verify_resolved=Fa
         return out
     steps = sv["steps"]
     display = doc.format_steps_display(steps)
-    rc, cmd_out = runner(display) if runner is not None else gate.run_steps(steps, cached=True)
+    rc, cmd_out = runner(display) if runner is not None else steps_mod.run_steps(steps, cached=True)
     if rc != 0:
         out.append(_settler_failed(name, display, rc, cmd_out))
     return out
@@ -316,7 +317,14 @@ def _question_is_reentrant(text):
         steps = sv.get("steps")
         if not isinstance(steps, list) or doc.steps_shape_problems(steps):
             return True
-        return any(tok in arg for st in steps for arg in st["argv"] for tok in _REENTRANT_SUB)
+        fields, cfg_errs = steps_mod.load_config()
+        if cfg_errs or fields is None:
+            return True
+        all_argvs = [st["argv"] for st in steps]
+        for st in steps:
+            hook_argvs, _ = steps_mod.step_hook_argvs(st, config=fields)
+            all_argvs.extend(hook_argvs)
+        return any(tok in arg for argv in all_argvs for arg in argv for tok in _REENTRANT_SUB)
     return any(tok in doc.settling_cmd(doc.question_field(text, "Settling") or "") for tok in _REENTRANT_SUB)
 
 

@@ -41,7 +41,7 @@ Kein YAML-Konkurrent und keine Workflow-DSL — nur ein kleiner Repo-Dialekt fü
 
 - **`argv`** (Pflicht): Argumentliste für jedes beliebige ausführbare Programm (keine Allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig` usw.). `python3` / `python` nutzen automatisch den aktuellen Interpreter (`sys.executable`) — ganz ohne `{}`-Platzhalter.
 - **`rc`** (optional, `0..255`, Standard `0`): erwarteter Exit-Code — Steps laufen **strikt seriell** und brechen bei der ersten Abweichung ab.
-- **Keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
+- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": {"before"?: [...], "after"?: [...]}}}`, in `ANCHORS.json` verankert, wiederverwendet `{argv, rc?}` ohne Verschachtelung) hängt serielle Hooks je Step an: Ein passender `before`-Block (`0`) überspringt `execute` und `after` (Abweichung/Absturz führt `execute` aus); `execute`-Ausgabe bleibt isoliert und ein Fehler überspringt `after`. Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
 
 ## 🧭 Entwicklungspfad
 

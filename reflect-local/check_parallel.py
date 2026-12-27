@@ -15,6 +15,7 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
 import registry  # noqa: E402
+import steps as steps_mod  # noqa: E402
 from gate import finish, main_selftest_or, meta  # noqa: E402
 
 _ORCH_CALL_NAMES = frozenset({"run_owners"})
@@ -75,14 +76,24 @@ def _argv_orch_hit(argv, orch_names):
     return None
 
 
+def _steps_orch_hit(steps, orch_names):
+    fields, cfg_errs = steps_mod.load_config()
+    if cfg_errs or fields is None:
+        return None, "; ".join(cfg_errs) or "invalid steps.json"
+    for st in steps:
+        if not isinstance(st, dict) or not isinstance(st.get("argv"), list):
+            continue
+        hook_argvs, _ = steps_mod.step_hook_argvs(st, config=fields)
+        for argv in (st["argv"], *hook_argvs):
+            hit = _argv_orch_hit(argv, orch_names)
+            if hit:
+                return hit, None
+    return None, None
+
+
 def _entry_orch_hit(entry, orch_names):
     if "steps" in entry and isinstance(entry.get("steps"), list):
-        for st in entry["steps"]:
-            if isinstance(st, dict) and isinstance(st.get("argv"), list):
-                hit = _argv_orch_hit(st["argv"], orch_names)
-                if hit:
-                    return hit, None
-        return None, None
+        return _steps_orch_hit(entry["steps"], orch_names)
     cmd = str(entry.get("cmd") or "").strip()
     if cmd:
         try:

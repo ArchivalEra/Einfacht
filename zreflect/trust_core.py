@@ -36,7 +36,7 @@ ACTIVE_RECEIPT_ACTIONS = frozenset({
     SUITE_SWITCH_ACTION,
 }) | LEGACY_FILE_EDIT_ACTIONS
 _NON_DELEGABLE_ACTIONS = (KEY_ROTATE_ACTION, SUITE_SWITCH_ACTION)
-CONTROLLED_FILES = frozenset({"PRINCIPLES.md", _KNOBS_JSON, "ruff.toml"})
+CONTROLLED_FILES = frozenset({"PRINCIPLES.md", _KNOBS_JSON, "steps.json", "ruff.toml"})
 POLICY_KNOBS = ("REFLECT_SECRETS", "REFLECT_DOCTOR")
 
 
@@ -506,6 +506,16 @@ def _is_valid_hash_map(val):
     return isinstance(val, dict) and all(isinstance(k, str) and k and isinstance(v, str) and v for k, v in val.items())
 
 
+def _copy_optional_anchor_fields(raw, out, pf, up_tuple):
+    if isinstance(pf, dict):
+        out["policy_files"] = {k: pf[k] for k in sorted(pf)}
+    if raw.get("pq_pub"):
+        out["pq_pub"] = raw["pq_pub"]
+    for key, val in zip(("upstream_repo", "upstream_workflow", "upstream_ref"), up_tuple, strict=True):
+        if val:
+            out[key] = val
+
+
 def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=None,
                     upstream_repo=None, upstream_workflow=None, upstream_ref=None,
                     allow_switch=False):
@@ -528,19 +538,8 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
         "principles": clean_principles(raw.get("principles")),
         "questions": {k: dict(v) for k, v in sorted((raw.get("questions") or {}).items())},
     }
-    if isinstance(pf, dict):
-        out["policy_files"] = {k: pf[k] for k in sorted(pf)}
-    if raw.get("pq_pub"):
-        out["pq_pub"] = raw["pq_pub"]
-    up_repo, up_wf, up_ref = _migrated_upstream_fields(
-        raw, upstream_repo, upstream_workflow, upstream_ref, allow_switch,
-    )
-    if up_repo:
-        out["upstream_repo"] = up_repo
-    if up_wf:
-        out["upstream_workflow"] = up_wf
-    if up_ref:
-        out["upstream_ref"] = up_ref
+    up_tuple = _migrated_upstream_fields(raw, upstream_repo, upstream_workflow, upstream_ref, allow_switch)
+    _copy_optional_anchor_fields(raw, out, pf, up_tuple)
     return out, []
 
 

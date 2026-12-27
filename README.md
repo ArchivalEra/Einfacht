@@ -41,7 +41,7 @@ Not a YAML rival and not a workflow DSL — just a small repo-local dialect for 
 
 - **`argv`** (required): direct argument array for any executable (no allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig`, etc.). `python3` / `python` automatically use the current interpreter (`sys.executable`) — no `{}` placeholder syntax needed.
 - **`rc`** (optional, `0..255`, default `0`): the expected exit code — steps run **strictly serially** and stop on the first mismatch.
-- **No extra keys**: unknown fields are rejected loudly. Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
+- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": {"before"?: [...], "after"?: [...]}}}` — anchored in `ANCHORS.json`, reusing `{argv, rc?}` with no nesting) attaches serial per-step hooks: a matching `before` block (`0`) skips `execute` and `after` (mismatch/crash runs `execute`); `execute` stdout is isolated and failure skips `after`. Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
 
 ## 🧭 Evolution
 

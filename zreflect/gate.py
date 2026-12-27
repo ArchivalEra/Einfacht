@@ -315,7 +315,11 @@ def _replay_env(env_extra=None, *, bump_depth=True):
     except ValueError:
         raw_d = 0
     if env_extra:
-        env.update(env_extra)
+        for k, v in env_extra.items():
+            if v is None:
+                env.pop(k, None)
+            else:
+                env[k] = v
     base_d = max(raw_d, _get_inproc_depth())
     env["EINFACHT_REPLAY_DEPTH"] = str(base_d + (1 if bump_depth else 0))
     return env
@@ -364,7 +368,7 @@ def _popen_capture(argv, timeout, cwd, env, shell_label):
 
 
 def _is_plain_step(step):
-    return step.get("rc", 0) == 0
+    return step.get("rc", 0) == 0 and set(step) <= _ALLOWED_STEP_KEYS
 
 
 def _inproc_target(argv, *, allow_inproc=True):
@@ -468,14 +472,15 @@ def _run_argv_cached(argv, timeout, bump_depth, *, allow_inproc=True, cwd=None):
     return _run_cached_slot(key, _exec)
 
 
-def _run_one_step(step, timeout, resolved_timeout, *, cached=False, bump_depth=True):
-    if cached and _is_plain_step(step) and _cache_active():
-        return _run_argv_cached(step["argv"], timeout, bump_depth)
-    return _popen_capture(_resolve_step_argv(step["argv"]), resolved_timeout, GATE_REPO,
-                          _replay_env(bump_depth=bump_depth), "exec")
+def _run_one_step(step, timeout, resolved_timeout, *, cached=False, bump_depth=True, cwd=None, env_extra=None):
+    run_cwd = cwd or GATE_REPO
+    if cached and env_extra is None and _is_plain_step(step) and _cache_active():
+        return _run_argv_cached(step["argv"], timeout, bump_depth, cwd=run_cwd)
+    return _popen_capture(_resolve_step_argv(step["argv"]), resolved_timeout, run_cwd,
+                          _replay_env(env_extra=env_extra, bump_depth=bump_depth), "exec")
 
 
-def run_steps(steps, timeout=None, *, cached=False, bump_depth=True):
+def run_steps(steps, timeout=None, *, cached=False, bump_depth=True, cwd=None, env_extra=None):
     """Execute structured `steps` sequentially with `shell=False`, stopping on first failure."""
     shape_errs = step_shape_problems(steps)
     if shape_errs:
@@ -483,7 +488,8 @@ def run_steps(steps, timeout=None, *, cached=False, bump_depth=True):
     t = default_timeout() if timeout is None else timeout
     outputs: list[str] = []
     for step in steps:
-        rc, out = _run_one_step(step, timeout, t, cached=cached, bump_depth=bump_depth)
+        rc, out = _run_one_step(step, timeout, t, cached=cached, bump_depth=bump_depth,
+                                cwd=cwd, env_extra=env_extra)
         if out.strip():
             outputs.append(out.rstrip("\n"))
         if rc is None:

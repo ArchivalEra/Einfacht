@@ -56,6 +56,7 @@ _HEAD_PREFIX = "HEAD:"
 _PRINCIPLES_MD = "PRINCIPLES.md"
 _DOC_REL = "zreflect/doc.py"
 _KNOBS_JSON = "knobs.json"
+_STEPS_JSON = "steps.json"
 _SEAL_REL = "zreflect/SEAL.json"
 _FACTS_REL = "zreflect/facts.py"
 _DOC_NAME = "doc.py"
@@ -1076,7 +1077,7 @@ def _anchor_memo_key(tag, root):
 
 
 def check_knobs_anchor(root=None, receipt=None, now=None, *, auto_sync=False):
-    """Verify `knobs.json` and `reflect-local/*.py` (including `hook.py`) against `ANCHORS.json`."""
+    """Verify `knobs.json`, policy files (incl. optional `steps.json`), and `reflect-local/*.py` against `ANCHORS.json`."""
     def _eval(base, anchors, rec, ctx):
         rname, pub, revoked = ctx
         pq_pub = anchors.get("pq_pub")
@@ -1213,6 +1214,11 @@ def policy_files_map(root=None, *, preserve_from=None):
             sha = _sha256_norm_file(p)
             if sha:
                 out[rel] = sha
+    sp = os.path.join(base, _STEPS_JSON)
+    if os.path.isfile(sp) and not os.path.islink(sp):
+        sha = _sha256_norm_file(sp)
+        if sha:
+            out[_STEPS_JSON] = sha
     _add_preserved_policy_files(base, preserve_from, out)
     return out
 

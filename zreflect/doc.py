@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
+import steps as steps_mod  # noqa: E402
 import trust_core  # noqa: E402
 from gate import main_selftest_or, module_meta  # noqa: E402
 
@@ -258,9 +259,9 @@ def prose_in_exec_problems(where, field_name, value):
                    where=where, field=field_name, value=str(value)[:60])]
 
 
-def steps_shape_problems(steps):
-    """Validate structured `steps` against `gate.step_shape_problems` (no `argv[0]` allowlist)."""
-    return gate.step_shape_problems(steps)
+def steps_shape_problems(steps, *, root=None):
+    """Validate structured `steps` against `{argv, rc?}` plus optional `<repo>/steps.json` fields."""
+    return steps_mod.step_shape_problems(steps, root=root)
 
 
 def _display_arg(arg):
@@ -290,7 +291,7 @@ class Rule(NamedTuple):
     parallel: bool | None = None
 
 
-def _one_question_exec_problems(fname, body):
+def _one_question_exec_problems(fname, body, *, root=None):
     fmt, meta, _counts, _b, err = parse_question_record(body)
     if fmt == "legacy":
         sv = question_field(body, "Settling")
@@ -299,14 +300,14 @@ def _one_question_exec_problems(fname, body):
         return [i18n.M("doc.corrupt_json", path=fname, error=err)]
     sv = meta.get("settling")
     if isinstance(sv, dict) and sv.get("kind") == "command":
-        s_errs = steps_shape_problems(sv.get("steps"))
+        s_errs = steps_shape_problems(sv.get("steps"), root=root)
         if s_errs:
             return [i18n.M("criteria.exec_position_is_prose",
                            where=fname, field="settling", value="; ".join(s_errs)[:60])]
     return []
 
 
-def _question_exec_problems(qdir):
+def _question_exec_problems(qdir, *, root=None):
     out: list[i18n.Message] = []
     if not qdir or not os.path.isdir(qdir):
         return out
@@ -314,19 +315,19 @@ def _question_exec_problems(qdir):
         if not f.endswith(".md"):
             continue
         with open(os.path.join(qdir, f), encoding="utf-8", errors="replace") as fh:
-            out += _one_question_exec_problems(f, fh.read())
+            out += _one_question_exec_problems(f, fh.read(), root=root)
     return out
 
 
 def all_exec_position_problems(root=None):
     """Collect prose-in-command errors across `questions/*.md`."""
     base = root or gate.GATE_REPO
-    return _question_exec_problems(knobs.questions_path(base))
+    return _question_exec_problems(knobs.questions_path(base), root=base)
 
 
 _LAYER_RANK = {
     "knobs": 0, "i18n": 1, "gate": 2,
-    "trust_core": 3, "impact": 3, "doc": 4,
+    "trust_core": 3, "impact": 3, "steps": 3, "doc": 4,
     "trust": 5, "next": 5, "registry": 6, "facts": 7,
     "harness": 8,
 }
@@ -518,7 +519,7 @@ def _local_item_steps(item):
     return None
 
 
-def _validate_local_entry(item, seen):
+def _validate_local_entry(item, seen, *, root=None):
     if not isinstance(item, dict):
         return None, "entry must be an object"
     rid = str(item.get("id") or "").strip()
@@ -533,17 +534,17 @@ def _validate_local_entry(item, seen):
     raw_steps = _local_item_steps(item)
     if isinstance(raw_steps, list):
         rule_obj = Rule(rid, text, tuple(raw_steps), "", par if "parallel" in item else None)
-        return (None, f"rule {rid!r} steps invalid") if _cmd_shape_problems([rule_obj]) else (rule_obj, None)
+        return (None, f"rule {rid!r} steps invalid") if _cmd_shape_problems([rule_obj], root=root) else (rule_obj, None)
     if "steps" in item or "argv" in item:
         return None, f"rule {rid!r} steps invalid"
     legacy_cmd = str(item.get("cmd") or "").strip()
     if not legacy_cmd:
         return None, f"rule {rid!r} needs non-empty id, text, steps/argv"
     rule_obj = Rule(rid, text, (), legacy_cmd, par if "parallel" in item else None)
-    return (None, f"rule {rid!r} cmd invalid") if _cmd_shape_problems([rule_obj]) else (rule_obj, None)
+    return (None, f"rule {rid!r} cmd invalid") if _cmd_shape_problems([rule_obj], root=root) else (rule_obj, None)
 
 
-def parse_local_rules(data, rel="reflect-local/principles.json"):
+def parse_local_rules(data, rel="reflect-local/principles.json", *, root=None):
     """Validate optional consumer `principles.json`; return `(tuple[Rule, ...], list[Message])`."""
     raw_list = data.get("rules") if isinstance(data, dict) else data
     if not isinstance(raw_list, list):
@@ -551,7 +552,7 @@ def parse_local_rules(data, rel="reflect-local/principles.json"):
     out: list[Rule] = []
     seen: set[str] = set()
     for item in raw_list:
-        r, err = _validate_local_entry(item, seen)
+        r, err = _validate_local_entry(item, seen, root=root)
         if err or r is None:
             return (), [i18n.M("doc.corrupt_json", path=rel, error=err or "invalid")]
         seen.add(r.id)
@@ -572,7 +573,7 @@ def _load_local_rules(root=None):
             data = json.load(fh)
     except (OSError, ValueError) as exc:
         return (), [i18n.M("doc.corrupt_json", path=rel, error=str(exc))]
-    return parse_local_rules(data, rel=rel)
+    return parse_local_rules(data, rel=rel, root=base)
 
 
 def local_rules_problems(root=None):
@@ -662,19 +663,19 @@ def _legacy_cmd_shape_problem(r):
     return None
 
 
-def _single_cmd_shape_problem(r):
+def _single_cmd_shape_problem(r, *, root=None):
     if not r.steps and r.cmd:
         return _legacy_cmd_shape_problem(r)
-    errs = steps_shape_problems(r.steps)
+    errs = steps_shape_problems(r.steps, root=root)
     if errs:
         return (r.id, errs[0])
     return None
 
 
-def _cmd_shape_problems(rows=None):
-    out = [(LOCAL_PRINCIPLES_NAME, str(m)) for m in local_rules_problems()] if rows is None else []
-    for r in (all_rules() if rows is None else rows):
-        hit = _single_cmd_shape_problem(r)
+def _cmd_shape_problems(rows=None, *, root=None):
+    out = [(LOCAL_PRINCIPLES_NAME, str(m)) for m in local_rules_problems(root)] if rows is None else []
+    for r in (all_rules(root) if rows is None else rows):
+        hit = _single_cmd_shape_problem(r, root=root)
         if hit is not None:
             out.append(hit)
     return out

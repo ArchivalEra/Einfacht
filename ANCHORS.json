@@ -3,7 +3,7 @@
   "knobs_sha256": "f123dec63232ac924acd2a1106b7cdced4a22471aa641b5475162f33a871ce62",
   "local_scripts": {
     "reflect-local/authors.py": "f4b22191a45ea4a291bead20f180fba99150684ab0fe613b6f9c50cc451e6818",
-    "reflect-local/check_parallel.py": "ed4e7695377721e523e5e1a5825f5fca3aa85bf427cfd9ae0a90a28fa41ff4f8",
+    "reflect-local/check_parallel.py": "c97bf0a5b52c7405840c34bdfef245f02aac7970c6842c070860f335d4440f34",
     "reflect-local/hook.py": "2f8253f3d3aab217a858ce2b8d475aeb7efbba501b915f2c27d7b331e85fa2f7",
     "reflect-local/principles.json": "b774e51d757b00149a420987896633e8ea9f932b3b5a434c8f314efdda110f50",
     "reflect-local/settlers/q18.py": "433fe1de8b2bbba5f44774a4d1530093bd8c6d786aeee631efb04b6f0e3c13b5",
@@ -355,7 +355,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 47,
-  "suite_tree_sha256": "52803bff9e7dc54e0dcc0b536920a70d8399de91652d2cfda489ea49e43d43b4",
+  "suite_tree_sha256": "d86c81ad5d15db0166865164efed2278bde0411c788b0df9d1d2b041b0397d1b",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"
