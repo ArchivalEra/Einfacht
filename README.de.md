@@ -43,7 +43,7 @@ Frühere Notizen (inklusive der Vorgeschichte ab `2026-09-26` in `Octave-Full-Wa
 
 ## 🗂️ Repository-Karte
 
-- **Einziges lebendes Handbuch**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **Demos**: [examples/README.md](examples/README.md)
+- **Einziges lebendes Handbuch**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
 - **Zustand, Regeln & offene Arbeit**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [questions/](questions/)
 - **Hintergrund & Repo-Notizen (kein Handbuch)**: [HISTORY.md](HISTORY.md) · [AGENTS.md](AGENTS.md)
 - **PR schicken?** Es gibt noch keine `CONTRIBUTING.md` — Issues, Bugreports und kleine, präzise Patches sind trotzdem willkommen. Ergänze deine Commit-E-Mail im selben PR in `ALLOW` unter [reflect-local/authors.py](reflect-local/authors.py), damit dich das Repo nicht für einen Fremden hält (nur repo-lokal, nicht im Consumer-Install). [secrets.json](secrets.json) enthält nur Scan-Pfade und Ausnahmen — keine Zugangsdaten.

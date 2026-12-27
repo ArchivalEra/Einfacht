@@ -16,7 +16,7 @@
 # 是否真的成立；macOS 没有 GNU `env -0` 和 `/proc`，能验出 BSD 用户态与进程祖先探针
 # 是否成立。支持面：Linux + macOS + Windows（早期排除 macOS 的来历见 HISTORY.md）。
 #
-# ⚠️ 并发拓扑：三合一单 job（gates 内顺序执行事实/闸门/ruff/mypy/examples/harness），
+# ⚠️ 并发拓扑：三合一单 job（gates 内顺序执行事实/闸门/ruff/mypy/harness），
 # 每个 OS 只占 1 个 runner（共 3 个，避免 3 个 macOS 并行抢占 runner 份额），
 # 且 lang-smoke（en/zh/de）在同 job 内并发执行。
 name: gates
@@ -47,6 +47,18 @@ jobs:
           python-version: ${{ matrix.python }}
           check-latest: true
 
+      - name: Exclude workspace and temp from Windows Defender
+        if: runner.os == 'Windows' && env.ACT != 'true'
+        shell: pwsh
+        run: |
+          Add-MpPreference -ExclusionPath "${{ github.workspace }}", "$env:TEMP", "$env:LOCALAPPDATA\pip"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/Library/Caches/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-${{ matrix.python }}-ruff-0.17.6-mypy-1.13.0-cryptography
       # ── 第一档：事实与台账（最便宜、最常红，放最前）──
       - name: 事实块与台账一致 + 发现式名录的全部闸门全绿
         shell: bash
@@ -86,14 +98,6 @@ jobs:
         shell: bash
         run: |
           python -c "import glob,os,subprocess,sys; os.environ['MYPYPATH']='zreflect'; files=sorted(glob.glob('zreflect/*.py'))+sorted(glob.glob('reflect-local/*.py'))+sorted(glob.glob('reflect-local/settlers/*.py')); sys.exit(subprocess.run([sys.executable,'-m','mypy']+files+['--check-untyped-defs','--ignore-missing-imports','--no-error-summary']).returncode)"
-
-      # ── 第四档：可运行示范（examples/）──
-      # 每个示范在临时仓里跑一遍真 CLI；覆盖已声明闸门与选定端到端流程。
-      # Windows 腿：标记 posix 的示范会显式 skip 并计入 skipped，不冒充通过。
-      - name: 可运行示范（已声明闸门 + 选定端到端流程）
-        shell: bash
-        run: |
-          python zreflect/examples.py --all
 
       # ── 第四档：全量自证 + 三语包端到端自证（并发）──
       - name: 全量自证（闸门 + 插件 + 平台模块）

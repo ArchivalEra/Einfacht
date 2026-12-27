@@ -1,7 +1,0 @@
-{
-  "description": "Affected gate selector: dry-run plan",
-  "platforms": ["posix", "windows"],
-  "steps": [
-    {"argv": ["{python}", "zreflect/registry.py", "--affected-plan"], "contains": ["registry.affected_plan"]}
-  ]
-}

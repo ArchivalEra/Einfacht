@@ -1158,6 +1158,31 @@ def _accept_preserves_schema2_ok(d):
             and "cmd" not in led2["facts"]["second"])
 
 
+def _custom_measure_roundtrip_ok(d):
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    ld = os.path.join(d, "reflect-local")
+    os.makedirs(ld, exist_ok=True)
+    open(os.path.join(ld, "measure_demo.py"), "w", encoding="utf-8").write(
+        'def measure():\n'
+        '    return {"answer": {"value": 42, "steps": [{"argv": ["{python}", "-c", "print(42)"]}], "source": "custom"}}\n'
+    )
+    old_mod = os.environ.get("REFLECT_MEASURE_MODULE")
+    os.environ["REFLECT_MEASURE_MODULE"] = "measure_demo"
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            if measure(["--allow-drop", "--accept-changes"]) != 0:
+                return False
+        led = load_or_fatal(os.path.join(d, "FACTS.json"))
+        return (get_value(led, "answer") == (True, 42)
+                and "answer" in render_block(led))
+    finally:
+        if old_mod is None:
+            os.environ.pop("REFLECT_MEASURE_MODULE", None)
+        else:
+            os.environ["REFLECT_MEASURE_MODULE"] = old_mod
+
+
 def _cases():
     return [
         ("★ ledger.dropped_refused_unless_allowed",
@@ -1196,6 +1221,8 @@ def _cases():
          lambda: _with_temp_repo(_migrate_steps_selftest)),
         ("★ facts.accept_preserves_schema2",
          lambda: _with_temp_repo(_accept_preserves_schema2_ok)),
+        ("★ facts.custom_measure_collector_roundtrip",
+         lambda: _with_temp_repo(_custom_measure_roundtrip_ok)),
     ]
 
 

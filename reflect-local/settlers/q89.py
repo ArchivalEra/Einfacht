@@ -15,8 +15,6 @@ import i18n  # noqa: E402
 import knobs  # noqa: E402
 import registry  # noqa: E402
 
-import examples  # noqa: E402
-
 
 def _rules_ok():
     ids = {r.id for r in doc.RULES}
@@ -55,10 +53,7 @@ def _slim_and_config_ok():
     reg_ok = not hasattr(registry, "enforced_by")
     knobs_ok = not hasattr(knobs, "_Semantic")
     harness_ok = not hasattr(harness, "run_configurable") and not hasattr(harness, "run_zero_language")
-    ex_mods_ok = examples.coverage_problems(
-        {"check_demo": {"description": "d", "steps": [{"argv": ["{python}", "-V"]}]}},
-        [{"file": "zreflect/check_demo.py"}],
-    ) == []
+    ex_mods_ok = not pathlib.Path("zreflect/examples.py").exists() and not pathlib.Path("examples").exists()
     return shell_gone and replay_ok and i18n_ok and sharp_ok and reg_ok and knobs_ok and harness_ok and ex_mods_ok
 
 

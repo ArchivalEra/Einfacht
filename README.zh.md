@@ -43,7 +43,7 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 
 ## 🗂️ 仓库文件地图
 
-- **唯一操作手册**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **运行示范**：[examples/README.md](examples/README.md)
+- **唯一操作手册**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
 - **实测状态、原则与悬案**：[STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [questions/](questions/)
 - **背景与本仓备注（非使用手册）**：[HISTORY.md](HISTORY.md) · [AGENTS.md](AGENTS.md)
 - **想提 PR？** 仓库暂时还没有 `CONTRIBUTING.md`，但欢迎提 issue、报 bug、交短小精悍的补丁。提 PR 时顺手把提交邮箱加进 [reflect-local/authors.py](reflect-local/authors.py) 的 `ALLOW`，省得门禁把你当可疑陌生人拦在门外（仅本仓使用，不会装进消费仓）。[secrets.json](secrets.json) 只列扫描路径和豁免理由，不含任何凭证。

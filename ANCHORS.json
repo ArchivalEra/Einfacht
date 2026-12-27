@@ -51,8 +51,8 @@
     "reflect-local/settlers/q86.py": "1fbc0af8f3c7b2e28a821522779800a9ae23ac2f42e124b704788a267e81eb4a",
     "reflect-local/settlers/q87.py": "11891a84613b18a7bea08d9366f7f156f60768a0f96d02202e694ac8315e4925",
     "reflect-local/settlers/q88.py": "3c1771bee1c373fdd240030e980a0757cc3bf47c717a8acb71b716b222ec383a",
-    "reflect-local/settlers/q89.py": "4525e6065ab42fb6da92e9e6959c1f4e00a9fbd8b59372e577e39402ee916bde",
-    "reflect-local/settlers/q90.py": "7cb6c007e636105dec8d74b14aebec7ac36a395f86bd0f38125b8580cf44a79e",
+    "reflect-local/settlers/q89.py": "d2462c62578aef9eea9ef480002a14ebbb84a0124b2c3027b62d0010a2edf7fe",
+    "reflect-local/settlers/q90.py": "71ce0fe7fa6d68fc609bd8273a160d53281fb957a4219edf67b7fb5ecdf79595",
     "reflect-local/settlers/q91.py": "35211cf9f967bdd7cf77a6e3c7a60823dc86ff73c414d26b25132e6a69069aa1"
   },
   "lock_core": true,
@@ -60,7 +60,7 @@
     "doctor.py"
   ],
   "policy_files": {
-    "secrets.json": "bf7383b5615d516161591e818ae7ee0a9a042a1b876b7b83b46df8d753814dd3"
+    "secrets.json": "771298994a49cb426ad2b5fa99f0ae2c24f08730d025daabac6ec1749aa492b3"
   },
   "principles": {
     "no_principles": false,
@@ -285,8 +285,8 @@
     },
     "questions/80-decompose-registry-facts-and-trust-boundaries.md": {
       "body_sha256": "21b101d296d01b9e8f857f6c7aeb0e7df0859b73733d02ac67833617d49f25ac",
-      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"role overlap, dual declarations, or dead helpers remain\",\"on_zero\":\"platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q80.py\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"{python}\",\"zreflect/examples.py\",\"--all\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
-      "sha256": "00d20bf8e93e78dc007370c29fe1049c24ca96db8b9001268ae690095f25eb6e",
+      "settling": "{\"kind\":\"command\",\"on_nonzero\":\"role overlap, dual declarations, or dead helpers remain\",\"on_zero\":\"platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/harness pass\",\"steps\":[{\"argv\":[\"{python}\",\"reflect-local/settlers/q80.py\"]},{\"argv\":[\"{python}\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"{python}\",\"zreflect/harness.py\"]}]}",
+      "sha256": "7376af6e5d1d8111f1e5071f0940eeec77f031b0c4d3ba0b360e4e4dbfd674f5",
       "status": "resolved"
     },
     "questions/81-lock-module-boundary-principles.md": {
@@ -361,7 +361,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 46,
-  "suite_tree_sha256": "5f67573020734324070510fb0d2f5e523bc036e4b0a793e34f8ebe3689e14cd2",
+  "suite_tree_sha256": "ece094ead0a01693dbef925bbb3d597a35893aa4968a60ad92bcf735f4a198f6",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

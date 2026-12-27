@@ -43,7 +43,7 @@ Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live
 
 ## 🗂️ Repository map
 
-- **Single living manual**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md) · **Demos**: [examples/README.md](examples/README.md)
+- **Single living manual**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
 - **Measured state, rules & open work**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [questions/](questions/)
 - **Background & repo notes (not operator docs)**: [HISTORY.md](HISTORY.md) · [AGENTS.md](AGENTS.md)
 - **Want to send a PR?** No `CONTRIBUTING.md` yet — issues, bug reports, and small sharp patches are welcome all the same. Add your commit email to `ALLOW` in [reflect-local/authors.py](reflect-local/authors.py) in the same PR so the repo stops treating you like a stranger (local to this repo; omitted from consumer installs). [secrets.json](secrets.json) lists scan paths and exemption reasons only — no credentials.

@@ -28,7 +28,6 @@
 !/reflect-local/
 !/questions/
 !/skills/
-!/examples/
 !/.github/
 
 # ---- build / runtime noise: ignored even inside whitelisted dirs ----

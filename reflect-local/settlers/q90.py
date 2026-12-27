@@ -85,7 +85,6 @@ def _docs_ok():
     agents = pathlib.Path("AGENTS.md").read_text(encoding="utf-8")
     skill = pathlib.Path("skills/einfacht/SKILL.md").read_text(encoding="utf-8")
     history = pathlib.Path("HISTORY.md").read_text(encoding="utf-8")
-    ex_readme = pathlib.Path("examples/README.md").read_text(encoding="utf-8")
     gitignore = pathlib.Path(".gitignore").read_text(encoding="utf-8")
     agents_lines = agents.splitlines()
     return (
@@ -104,7 +103,7 @@ def _docs_ok():
         and "check_lint" not in agents
         and "2026-12-06 to 2026-12-26" in history
         and "Q88" in history
-        and "declared-gate coverage only" in ex_readme
+        and not pathlib.Path("examples/README.md").exists()
         and "!/CODEOWNERS" in gitignore.splitlines()
         and pathlib.Path("zreflect/hook.py.tmpl").is_file()
     )

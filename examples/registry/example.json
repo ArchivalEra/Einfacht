@@ -1,7 +1,0 @@
-{
-  "description": "The execution face has one entry: gates declare their phase, nothing is globbed",
-  "platforms": ["posix", "windows"],
-  "steps": [
-    {"argv": ["{python}", "zreflect/registry.py", "--gates"], "contains": ["check_facts", "check_secrets"]}
-  ]
-}

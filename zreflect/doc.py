@@ -348,7 +348,7 @@ _LAYER_RANK = {
     "knobs": 0, "i18n": 1, "gate": 2,
     "trust_core": 3, "impact": 3, "doc": 4,
     "trust": 5, "next": 5, "registry": 6, "facts": 7,
-    "harness": 8, "examples": 8,
+    "harness": 8,
 }
 
 

@@ -21,18 +21,11 @@
       {
         "argv": [
           "{python}",
-          "zreflect/examples.py",
-          "--all"
-        ]
-      },
-      {
-        "argv": [
-          "{python}",
           "zreflect/harness.py"
         ]
       }
     ],
-    "on_zero": "platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/examples/harness pass",
+    "on_zero": "platform modules, hook entrypoints, and disjoint GATE/MODULE declarations are cleanly separated and all gates/harness pass",
     "on_nonzero": "role overlap, dual declarations, or dead helpers remain"
   }
 }

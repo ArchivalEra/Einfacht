@@ -505,10 +505,51 @@ def _cases():
          lambda: "reflect-local/hook.py" in plugins()
          and any(g["file"] == "zreflect/doctor.py" for g in gs)),
         ("registry.emit_multi_bullets_bounded", lambda: _emit_bullets_ok()),
+        ("★ registry.custom_phase_isolated_from_commit", lambda: _custom_phase_ok()),
         ("★ registry.off_policy_rejects_core_and_undeclared", lambda: _off_policy_ok()),
         ("★ registry.bad_flags_and_missing_run_phase_fail",
          lambda: main(["--run"]) == 2 and main(["--runnable", "--badflag"]) == 2),
     ]
+
+
+def _custom_phase_ok():
+    import tempfile  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as rt:
+        ld = os.path.join(rt, "reflect-local")
+        os.makedirs(ld)
+        open(os.path.join(ld, "check_answer.py"), "w", encoding="utf-8").write(
+            "import gate\n"
+            "GATE = gate.meta('Answer gate', 'custom phase probe', runs_at='lab')\n"
+            "if __name__ == '__main__':\n    print('answer-ok')\n"
+        )
+        old_repo = gate.GATE_REPO
+        old_phases = os.environ.get("REFLECT_PHASES")
+        try:
+            gate.GATE_REPO = rt
+            os.environ["REFLECT_PHASES"] = "lab"
+            local_res = _discover_dir(ld, "reflect-local", check_modules=False)
+            found, miss = local_res["gs"], local_res["missing"]
+            lab_files = [g["file"] for g in found if g.get("runs_at") == "lab"]
+            commit_files = [g["file"] for g in found if g.get("runs_at") == "commit"]
+            if miss or lab_files != ["reflect-local/check_answer.py"] or "reflect-local/check_answer.py" in commit_files:
+                return False
+            if problems(found, miss, mods=["m.py"], mods_missing=[], knob_problems=[], undeclared=[]):
+                return False
+            seen = []
+
+            def _rec(f):
+                seen.append(f)
+                return 0, "ok"
+
+            ph_lab = gate.run_phase("lab", found, runner=_rec, repo_root=rt)
+            ph_commit = gate.run_phase("commit", found, runner=lambda f: (0, "ok"), repo_root=rt)
+            return ph_lab["ran"] == 1 and seen == ["reflect-local/check_answer.py"] and ph_commit["ran"] == 0
+        finally:
+            gate.GATE_REPO = old_repo
+            if old_phases is None:
+                os.environ.pop("REFLECT_PHASES", None)
+            else:
+                os.environ["REFLECT_PHASES"] = old_phases
 
 
 def _off_policy_ok():
