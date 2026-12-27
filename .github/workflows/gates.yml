@@ -52,10 +52,7 @@ jobs:
           enable-cache: false
       - uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/uv
-            ~/Library/Caches/uv
-            ~/AppData/Local/uv/cache
+          path: ${{ env.UV_CACHE_DIR }}
           key: uv-${{ runner.os }}-${{ matrix.python }}-ruff-0.17.6-mypy-1.13.0-cryptography
       # ── 第一档：事实与台账（最便宜、最常红，放最前）──
       - name: 事实块与台账一致 + 发现式名录的全部闸门全绿
