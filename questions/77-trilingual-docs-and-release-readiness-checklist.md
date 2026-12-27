@@ -6,13 +6,13 @@
     "steps": [
       {
         "argv": [
-          "{python}",
+          "python3",
           "reflect-local/settlers/q77.py"
         ]
       },
       {
         "argv": [
-          "{python}",
+          "python3",
           "zreflect/check_readme_sync.py"
         ]
       }

@@ -4,7 +4,7 @@
     "text": "HEAD carries no author, committer, or `Co-authored-by` identity outside the children roster.",
     "steps": [
       {
-        "argv": ["{python}", "reflect-local/authors.py", "."]
+        "argv": ["python3", "reflect-local/authors.py", "."]
       }
     ]
   }

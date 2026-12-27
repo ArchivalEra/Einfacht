@@ -6,19 +6,19 @@
     "steps": [
       {
         "argv": [
-          "{python}",
+          "python3",
           "reflect-local/settlers/q81.py"
         ]
       },
       {
         "argv": [
-          "{python}",
+          "python3",
           "zreflect/check_facts_replay.py"
         ]
       },
       {
         "argv": [
-          "{python}",
+          "python3",
           "zreflect/registry.py",
           "--run",
           "commit"
@@ -26,7 +26,7 @@
       },
       {
         "argv": [
-          "{python}",
+          "python3",
           "zreflect/harness.py"
         ]
       }

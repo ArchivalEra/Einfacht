@@ -6,7 +6,7 @@
     "steps": [
       {
         "argv": [
-          "{python}",
+          "python3",
           "reflect-local/settlers/q57.py"
         ]
       }

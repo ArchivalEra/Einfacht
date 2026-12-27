@@ -6,13 +6,13 @@
     "steps": [
       {
         "argv": [
-          "{python}",
+          "python3",
           "reflect-local/settlers/q80.py"
         ]
       },
       {
         "argv": [
-          "{python}",
+          "python3",
           "zreflect/registry.py",
           "--run",
           "commit"
@@ -20,7 +20,7 @@
       },
       {
         "argv": [
-          "{python}",
+          "python3",
           "zreflect/harness.py"
         ]
       }
