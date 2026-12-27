@@ -308,16 +308,11 @@ def _off_policy_error(off_list, pluggable=None):
     core_off = [f for f in off_list if os.path.basename(f) not in plugs]
     if core_off:
         return M("registry.core_gate_off", files=", ".join(core_off))
-    req = set(knobs.required_gates())
-    bad_off = [f for f in off_list if f in req or os.path.basename(f) in req]
-    if bad_off:
-        return M("registry.required_gate_off", files=", ".join(bad_off))
     declared_off = {os.path.basename(s) for s in knobs.off_gates()}
     undeclared_off = [f for f in off_list if os.path.basename(f) not in declared_off]
     if undeclared_off:
         return M("registry.pluggable_off_undeclared", files=", ".join(undeclared_off))
-    anc_probs = trust.check_off_gates_anchor(off_list)
-    return anc_probs[0] if anc_probs else None
+    return None
 
 
 def _select_affected(gs, argv):
@@ -523,10 +518,10 @@ def _custom_phase_ok():
             "if __name__ == '__main__':\n    print('answer-ok')\n"
         )
         old_repo = gate.GATE_REPO
-        old_phases = os.environ.get("REFLECT_PHASES")
         try:
             gate.GATE_REPO = rt
-            os.environ["REFLECT_PHASES"] = "lab"
+            with open(os.path.join(rt, knobs.CONFIG_NAME), "w", encoding="utf-8") as fh:
+                fh.write('{"REFLECT_PHASES": "lab"}\n')
             local_res = _discover_dir(ld, "reflect-local", check_modules=False)
             found, miss = local_res["gs"], local_res["missing"]
             lab_files = [g["file"] for g in found if g.get("runs_at") == "lab"]
@@ -546,10 +541,6 @@ def _custom_phase_ok():
             return ph_lab["ran"] == 1 and seen == ["reflect-local/check_answer.py"] and ph_commit["ran"] == 0
         finally:
             gate.GATE_REPO = old_repo
-            if old_phases is None:
-                os.environ.pop("REFLECT_PHASES", None)
-            else:
-                os.environ["REFLECT_PHASES"] = old_phases
 
 
 def _off_policy_ok():

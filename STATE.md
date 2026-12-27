@@ -9,11 +9,11 @@
 
 | key | value | measured at | replay cmd |
 |---|---|---|---|
-| `core_seal` | `d05ed84a40a605f1...` | 2026-12-27T12:59:34+0800 | `python3 zreflect/trust.py --verify-seal` |
-| `md_files` | **56** | 2026-12-27T12:59:34+0800 | `python3 zreflect/facts.py --count -files .md` |
-| `md_lines` | **1987** | 2026-12-27T12:59:34+0800 | `python3 zreflect/facts.py --count -md` |
-| `py_files` | **72** | 2026-12-27T12:59:34+0800 | `python3 zreflect/facts.py --count -files .py` |
-| `py_lines` | **18151** | 2026-12-27T12:59:34+0800 | `python3 zreflect/facts.py --count -lines .py` |
+| `core_seal` | `1a4d92f9f84104f7...` | 2026-12-27T14:20:34+0800 | `python3 zreflect/trust.py --verify-seal` |
+| `md_files` | **56** | 2026-12-27T14:20:34+0800 | `python3 zreflect/facts.py --count -files .md` |
+| `md_lines` | **1987** | 2026-12-27T14:20:34+0800 | `python3 zreflect/facts.py --count -md` |
+| `py_files` | **72** | 2026-12-27T14:20:34+0800 | `python3 zreflect/facts.py --count -files .py` |
+| `py_lines` | **18037** | 2026-12-27T14:20:34+0800 | `python3 zreflect/facts.py --count -lines .py` |
 
 5 facts.
 <!-- /AUTO:FACTS -->
@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | `check_parallel.py`（Parallel safety gate） | commit | orchestrator gates and entries invoking them must explicitly declare parallel=False | `REFLECT_FACTS`, `REFLECT_LOCAL_DIR` | -- |
 | `check_facts.py`（Facts gate） | commit | block agreement / bare numbers / bad citations | `REFLECT_DOC`, `REFLECT_DOCS`, `REFLECT_FACTS`, `REFLECT_NAKED_MIN`, `REFLECT_QUESTIONS` | -- |
-| `check_facts_replay.py`（Replay gate） | commit | ledger fact and principle steps re-run verbatim (bare-value contract: stdout must equal the value) | `REFLECT_FACTS`, `REFLECT_QUESTIONS`, `REFLECT_REPLAY`, `REFLECT_REPLAY_TIMEOUT` | closes only when REFLECT_REPLAY=off is explicitly set |
+| `check_facts_replay.py`（Replay gate） | commit | ledger fact and principle steps re-run verbatim (bare-value contract: stdout must equal the value) | `REFLECT_FACTS`, `REFLECT_QUESTIONS`, `REFLECT_REPLAY_TIMEOUT` | optional replay gate, disabled via REFLECT_OFF_GATES in knobs.json |
 | `check_i18n.py`（language coverage gate） | commit | zero-language core output via M(code) and optional language pack sync/coverage | `REFLECT_I18N_ROOT`, `REFLECT_I18N`, `REFLECT_LANGS` | -- |
 | `check_questions.py`（Question ledger gate） | commit | an unresolved question must carry a runnable settler | `REFLECT_QUESTIONS` | -- |
 | `check_readme_sync.py`（Trilingual README gate） | commit | language versions are three copies of one assertion: structural cross-links + same-batch on every push | `REFLECT_READMES` | a repo that sets REFLECT_READMES to an empty list states it has no README group; unset is different and uses the registry default |

@@ -15,7 +15,6 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
 import registry  # noqa: E402
-import trust  # noqa: E402
 from gate import finish, main_selftest_or, meta  # noqa: E402
 
 _ORCH_CALL_NAMES = frozenset({"run_owners"})
@@ -52,7 +51,7 @@ def _is_orchestrator_ast(path):
 
 def _discover_orchestrators(root):
     z_gs, _missing = registry.gates(os.path.join(root, "zreflect"))
-    ldir_name = trust.local_dir_name(root)
+    ldir_name = knobs.local_dir_name(root)
     ldir = os.path.join(root, ldir_name)
     l_gs = []
     if os.path.isdir(ldir):

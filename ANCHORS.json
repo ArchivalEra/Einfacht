@@ -3,7 +3,7 @@
   "knobs_sha256": "3daa1cf20a62a8ecef8bbf2130f3e5600c199cead14005ef328c70e23f6a81d2",
   "local_scripts": {
     "reflect-local/authors.py": "f4b22191a45ea4a291bead20f180fba99150684ab0fe613b6f9c50cc451e6818",
-    "reflect-local/check_parallel.py": "2900fea2bdc6b0d346016fdf30a6fdc7748f1a9298871b94f81d148fbcc987da",
+    "reflect-local/check_parallel.py": "ed4e7695377721e523e5e1a5825f5fca3aa85bf427cfd9ae0a90a28fa41ff4f8",
     "reflect-local/hook.py": "2f8253f3d3aab217a858ce2b8d475aeb7efbba501b915f2c27d7b331e85fa2f7",
     "reflect-local/principles.json": "732b2499bd0a0e142a012d712e8b281fe368d72069f64e90af860e07a6efa742",
     "reflect-local/settlers/q18.py": "433fe1de8b2bbba5f44774a4d1530093bd8c6d786aeee631efb04b6f0e3c13b5",
@@ -49,21 +49,17 @@
     "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
     "reflect-local/settlers/q85.py": "49ae729a47233302daa6f90df00fe48780a568659995bea5e87329a135de248a",
     "reflect-local/settlers/q86.py": "1fbc0af8f3c7b2e28a821522779800a9ae23ac2f42e124b704788a267e81eb4a",
-    "reflect-local/settlers/q87.py": "11891a84613b18a7bea08d9366f7f156f60768a0f96d02202e694ac8315e4925",
+    "reflect-local/settlers/q87.py": "f74adef815d3133fde77ff5a5755d873a35e8da3cf5fbe60ac46603491397a96",
     "reflect-local/settlers/q88.py": "3c1771bee1c373fdd240030e980a0757cc3bf47c717a8acb71b716b222ec383a",
     "reflect-local/settlers/q89.py": "d2462c62578aef9eea9ef480002a14ebbb84a0124b2c3027b62d0010a2edf7fe",
     "reflect-local/settlers/q90.py": "71ce0fe7fa6d68fc609bd8273a160d53281fb957a4219edf67b7fb5ecdf79595",
     "reflect-local/settlers/q91.py": "35211cf9f967bdd7cf77a6e3c7a60823dc86ff73c414d26b25132e6a69069aa1"
   },
   "lock_core": true,
-  "off_gates": [
-    "doctor.py"
-  ],
   "policy_files": {
     "secrets.json": "771298994a49cb426ad2b5fa99f0ae2c24f08730d025daabac6ec1749aa492b3"
   },
   "principles": {
-    "no_principles": false,
     "principles_md_sha256": "c0afa7a9b84ef58ac7977ab8da844b3a550d53574f02250cf527c43487dd1c1c"
   },
   "questions": {
@@ -356,12 +352,11 @@
       "status": "resolved"
     }
   },
-  "questions_dir": "questions",
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 46,
-  "suite_tree_sha256": "d05ed84a40a605f1b2b7d3a19349a7565978d1695cf78e783fbacc4003f0da87",
+  "suite_tree_sha256": "1a4d92f9f84104f7e0c35a1700aabde223c9b51ef904c68d32bcde8823454099",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

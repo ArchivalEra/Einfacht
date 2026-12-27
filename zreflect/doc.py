@@ -628,9 +628,7 @@ def render_rules(rows=None):
 
 
 def accepts_principles(repo_root=None):
-    """Return True if `PRINCIPLES.md` exists and `REFLECT_NO_PRINCIPLES` is not true."""
-    if knobs.flag("REFLECT_NO_PRINCIPLES") is True:
-        return False
+    """Return True if `PRINCIPLES.md` exists."""
     base = repo_root or gate.GATE_REPO
     return os.path.exists(os.path.join(base, PRINCIPLES))
 
@@ -713,17 +711,7 @@ def _accepts_principles_ok():
             return False
         with open(os.path.join(root, PRINCIPLES), "w", encoding="utf-8") as fh:
             fh.write("# PRINCIPLES\n")
-        saved = os.environ.pop("REFLECT_NO_PRINCIPLES", None)
-        try:
-            if not accepts_principles(root):
-                return False
-            os.environ["REFLECT_NO_PRINCIPLES"] = "1"
-            return not accepts_principles(root)
-        finally:
-            if saved is not None:
-                os.environ["REFLECT_NO_PRINCIPLES"] = saved
-            else:
-                os.environ.pop("REFLECT_NO_PRINCIPLES", None)
+        return accepts_principles(root)
 
 
 def _local_rules_ok():

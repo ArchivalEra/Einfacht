@@ -43,12 +43,12 @@ def _check_trust_local_dir():
         env["REFLECT_LOCAL_DIR"] = "env-local"
         r = subprocess.run(
             [sys.executable, "-c",
-             "import sys; sys.path.insert(0, 'zreflect'); import trust; print(trust.local_dir_name(sys.argv[1]))",
+             "import sys; sys.path.insert(0, 'zreflect'); import knobs; print(knobs.local_dir_name(sys.argv[1]))",
              td],
             capture_output=True, text=True, env=env, timeout=30,
         )
         if r.returncode != 0 or r.stdout.strip() != "cfg-local":
-            return f"trust.local_dir_name honored env override: rc={r.returncode} out={r.stdout!r} err={r.stderr!r}"
+            return f"knobs.local_dir_name honored env override: rc={r.returncode} out={r.stdout!r} err={r.stderr!r}"
     return None
 
 
