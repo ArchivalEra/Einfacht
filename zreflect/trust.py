@@ -51,6 +51,8 @@ def default_system_pub_dir():
 DEFAULT_APPROVER_URL = "http://127.0.0.1:18443"
 AUTO_MIN_WAIT_SEC = 120
 AUTO_POLL_INTERVAL_SEC = 2.0
+_MAX_TARGET_CONTENT_BYTES = 262144
+_MAX_DIFF_SUMMARY_CHARS = 16000
 _RUFF_TOML = "ruff.toml"
 _RECEIPT_FILE = "einfacht-receipt.json"
 _HEAD_PREFIX = "HEAD:"
@@ -512,7 +514,7 @@ def _git_prev_sha_and_diff(base, rel):
     r = _git_run(base, "show", _HEAD_PREFIX + rel, text=False)
     prev_sha = _sha256_bytes_norm(r.stdout) if (r is not None and r.returncode == 0) else "NONE"
     d = _git_run(base, "diff", "HEAD", "--", rel)
-    return prev_sha, ((d.stdout if d is not None else "") or "")[:8000]
+    return prev_sha, ((d.stdout if d is not None else "") or "")[:_MAX_DIFF_SUMMARY_CHARS]
 
 
 def _symbolic_request(rel, rname, agent, base=None):
@@ -649,25 +651,27 @@ def _anchored_overrides(base, anchors):
 def _file_request(base, rel, rname, agent, prev_override=None, target_override=None, *,
                   action_override=None, diff_override=None):
     full = os.path.join(base, rel)
+    exists = os.path.isfile(full)
     text = None
-    if os.path.isfile(full):
+    if exists:
         try:
-            with open(full, encoding="utf-8", errors="replace") as fh:
+            with open(full, encoding="utf-8") as fh:
                 text = fh.read()
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             text = None
     target_sha = target_override or _sha256_norm_file(full) or "DELETED"
     git_prev, diff_sum = _git_prev_sha_and_diff(base, rel)
     prev_sha = prev_override if prev_override is not None else git_prev
     summary = (f"{diff_override}\n{diff_sum}" if diff_sum else diff_override) if diff_override else diff_sum
+    action_text = text if text is not None else ("" if exists else None)
     return {
         "repo": rname,
         "agent_id": agent,
-        "action": action_override or _classify_action(rel, text, prev_sha=prev_sha),
+        "action": action_override or _classify_action(rel, action_text, prev_sha=prev_sha),
         "target_path": rel,
         "prev_sha256": prev_sha,
         "target_sha256": target_sha,
-        "target_content": text if (text is not None and len(text.encode("utf-8")) <= 262144) else "",
+        "target_content": text if (text is not None and len(text.encode("utf-8")) <= _MAX_TARGET_CONTENT_BYTES) else "",
         "diff_summary": summary or ("(new or binary file %s)" % rel),
     }
 
@@ -3622,6 +3626,43 @@ def _selftest_suite_security_hardening():
         return True
 
 
+def _selftest_file_request_content_bounds():
+    with tempfile.TemporaryDirectory() as rt:
+        os.makedirs(os.path.join(rt, "questions"))
+        os.makedirs(os.path.join(rt, "zreflect"))
+        cases = (
+            ("zreflect/mid.py", ("a" * 40000).encode("utf-8"), 40000),
+            ("zreflect/exact.py", ("b" * _MAX_TARGET_CONTENT_BYTES).encode("utf-8"), _MAX_TARGET_CONTENT_BYTES),
+            ("zreflect/over.py", ("c" * (_MAX_TARGET_CONTENT_BYTES + 1)).encode("utf-8"), 0),
+        )
+        for rel, raw, expected_len in cases:
+            with open(os.path.join(rt, rel), "wb") as fh:
+                fh.write(raw)
+            req = _file_request(rt, rel, _TEST_ORG, "agent", prev_override="NONE")
+            tc = req["target_content"]
+            if len(tc.encode("utf-8")) != expected_len:
+                return False
+            if expected_len and trust_core.sha256_text(tc) != req["target_sha256"]:
+                return False
+        bad_raw = b"\xff\xfe\x80\n"
+        bad_rel = "zreflect/bad.bin"
+        with open(os.path.join(rt, bad_rel), "wb") as fh:
+            fh.write(bad_raw)
+        bad_req = _file_request(rt, bad_rel, _TEST_ORG, "agent", prev_override="NONE")
+        if bad_req["target_content"] != "" or bad_req["target_sha256"] != trust_core.sha256_bytes(bad_raw):
+            return False
+        bad_q = "questions/bad.md"
+        with open(os.path.join(rt, bad_q), "wb") as fh:
+            fh.write(bad_raw)
+        bad_q_req = _file_request(rt, bad_q, _TEST_ORG, "agent", prev_override="p0")
+        if bad_q_req["action"] != "question.modify" or bad_q_req["target_content"] != "":
+            return False
+        gone_req = _file_request(rt, "questions/gone.md", _TEST_ORG, "agent", prev_override="p0")
+        return (gone_req["action"] == "question.delete"
+                and gone_req["target_sha256"] == "DELETED"
+                and gone_req["target_content"] == "")
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
@@ -3650,6 +3691,7 @@ def _cases():
         ("★ trust.v1_sig19_upgrade_bridge", _selftest_v1_sig19_bridge),
         ("★ trust.suite_security_hardening", _selftest_suite_security_hardening),
         ("★ trust.auto_wait_and_sync", _selftest_auto_mode),
+        ("trust.file_request_content_bounds", _selftest_file_request_content_bounds),
         ("trust.question_shared_evaluation", _selftest_question_evaluation_shared),
     ]
 
