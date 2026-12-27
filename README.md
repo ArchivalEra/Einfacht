@@ -16,8 +16,8 @@ Coding agents love saying "all checks passed" and "numbers updated." Einfacht is
 
 | File | Holds | Enforced by |
 |---|---|---|
-| `STATE.md` | Measured counts (`[[key]]`) | Rendered from `FACTS.json` (`steps`); `facts.py --check` compares bytes |
-| `PRINCIPLES.md` | One-sentence rules + display-only summary | `check_facts_replay.py` re-runs structured `steps` on every commit |
+| `FACTS.json` | Measured values & `core_seal` (`[[key]]`) | JSON single source (`value` + `steps`); replayed by `check_facts_replay.py` |
+| `reflect-local/principles.json` | Local rules + `zreflect/doc.py` `RULES` | JSON single source; `check_facts_replay.py` re-runs structured `steps` on every commit |
 | `questions/` | Open work (byte-0 JSON header + `steps`/`argv`) | Closes only when `check_questions.py` gets `rc=0` under `shell=False` — clicking Close proves nothing |
 | `HISTORY.md` | Design notes & post-mortems | The one file allowed to tell stories; kept outside every scanned surface |
 
@@ -56,12 +56,12 @@ Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live
 | `2026-11-21`–`2026-12-06` | Trust v2, retirements & keyless OIDC | Split pure algebra (`trust_core.py`) from adapters (`trust.py`), moved reference signing out to `Einfacht-Approver`, abolished `wontfix`, retired `check_right.py` 5 days after adding it, replaced v1 release signatures with GitHub Actions OIDC attestations (`attest-suite.yml`), locked a one-way layer DAG with 6 AST rules, and cut 58 unused i18n keys. |
 | `2026-12-18`–`2026-12-25` | `shell=False`, pluggable gates & parallel CI | Added `--auto` polling and `macos-latest` CI; migrated questions, rules, and facts to byte-0 JSON headers and shared `gate.run_steps` (`shell=False`); added pluggable `check_arch`, `check_contracts`, and `check_deadcode` gates; unified parallel runs behind explicit `REFLECT_PARALLEL` in `knobs.json`, split `gates.yml` into 3 parallel jobs, and gated OIDC attestations on passing `gates` + `readme-sync`. |
 | `2026-12-26` | Pruning & optional parallel knob | Retired 12 wrapper/theater gates (Q88) and switched `REFLECT_PARALLEL` to an optional strict JSON bool (defaults to `false` when omitted). |
-| `2026-12-27` | `file.edit` & frozen `steps` | Consolidated the control plane into `knobs.json`, elevated `suite.switch` to owner-only, collapsed non-owner approval actions into `file.edit` (keeping legacy verification aliases), and froze `steps` at `[{argv, rc?}]` — dropping `contains`/`not_contains`/`env` and the `argv[0]` allowlist, and replacing `{python}` with plain `python3` across the repo. |
+| `2026-12-27` | `file.edit`, frozen `steps` & JSON-only state | Consolidated the control plane into `knobs.json`, elevated `suite.switch` to owner-only, collapsed non-owner approval actions into `file.edit` (keeping legacy verification aliases), froze `steps` at `[{argv, rc?}]` without `contains`/`not_contains`/`env` or an `argv[0]` allowlist, migrated `{python}` to `python3`, stripped dead/timestamp fields, and retired rendered `STATE.md`/`PRINCIPLES.md` views in favor of `FACTS.json` + `reflect-local/principles.json`. |
 
 ## 🗂️ Repository map
 
 - **Single living manual**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
-- **Measured state, rules & open work**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [questions/](questions/)
+- **Measured state, rules & open work**: [FACTS.json](FACTS.json) · [reflect-local/principles.json](reflect-local/principles.json) · [questions/](questions/)
 - **Background & repo notes (not operator docs)**: [HISTORY.md](HISTORY.md) · [AGENTS.md](AGENTS.md)
 - **Want to send a PR?** No `CONTRIBUTING.md` yet — issues, bug reports, and small sharp patches are welcome all the same. Add your commit email to `ALLOW` in [reflect-local/authors.py](reflect-local/authors.py) in the same PR so the repo stops treating you like a stranger (local to this repo; omitted from consumer installs). [secrets.json](secrets.json) lists scan paths and exemption reasons only — no credentials.
 

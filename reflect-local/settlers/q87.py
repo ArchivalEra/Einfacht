@@ -131,8 +131,8 @@ def _check_facts_accept_schema2():
             led = facts.load_or_fatal(os.path.join(td, "FACTS.json"))
         finally:
             gate.GATE_REPO = old_repo
-    if led.get("schema") != 2:
-        return f"cmd_accept downgraded schema to {led.get('schema')!r}"
+    if "schema" in led:
+        return f"cmd_accept unexpectedly wrote schema={led.get('schema')!r}"
     for key in ("first", "second"):
         ent = led["facts"][key]
         if "steps" not in ent or "cmd" in ent:

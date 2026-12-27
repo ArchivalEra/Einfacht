@@ -5,8 +5,8 @@ knob tables, schema prose, or tutorials here (`README.md` owns onboarding).
 
 ## Single Origins
 
-- **Rules:** `zreflect/doc.py` `RULES` → rendered into `PRINCIPLES.md` (`AUTO:RULES`).
-- **State & numbers:** `FACTS.json` → rendered into `STATE.md` (`AUTO:FACTS`, `AUTO:GATES`). Cite numbers only as `[[key]]`.
+- **Rules:** `zreflect/doc.py` `RULES` + `reflect-local/principles.json` (replayed by `check_facts_replay.py`).
+- **State & numbers:** `FACTS.json` (view via `python3 zreflect/facts.py show`). Cite numbers only as `[[key]]`.
 - **Gates:** `python3 zreflect/registry.py --gates` (never glob `check_*.py`).
 - **Knobs:** `python3 zreflect/knobs.py --list` (`knobs.json > REGISTRY`; control-plane keys forbidden from `os.environ`).
 - **Resume context:** `python3 zreflect/next.py` (stdout only, never persisted; host-agnostic).

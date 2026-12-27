@@ -1,83 +1,7 @@
 {
- "schema": 2,
- "generated": "2026-12-27T19:01:01+0800",
- "_why": "facts.ledger_why",
  "facts": {
-  "py_files": {
-   "value": 72,
-   "source": "repo",
-   "measured_at": "2026-12-27T19:01:01+0800",
-   "first_seen": "2026-12-27",
-   "steps": [
-    {
-     "argv": [
-      "python3",
-      "zreflect/facts.py",
-      "--count",
-      "-files",
-      ".py"
-     ]
-    }
-   ],
-   "note": "facts.note.example_fact"
-  },
-  "md_files": {
-   "value": 56,
-   "source": "repo",
-   "measured_at": "2026-12-27T19:01:01+0800",
-   "first_seen": "2026-12-27",
-   "steps": [
-    {
-     "argv": [
-      "python3",
-      "zreflect/facts.py",
-      "--count",
-      "-files",
-      ".md"
-     ]
-    }
-   ]
-  },
-  "py_lines": {
-   "value": 18007,
-   "source": "repo",
-   "measured_at": "2026-12-27T19:01:01+0800",
-   "first_seen": "2026-12-27",
-   "steps": [
-    {
-     "argv": [
-      "python3",
-      "zreflect/facts.py",
-      "--count",
-      "-lines",
-      ".py"
-     ]
-    }
-   ],
-   "note": "facts.note.bare_number_demo"
-  },
-  "md_lines": {
-   "value": 2038,
-   "source": "repo",
-   "measured_at": "2026-12-27T19:01:01+0800",
-   "first_seen": "2026-12-27",
-   "steps": [
-    {
-     "argv": [
-      "python3",
-      "zreflect/facts.py",
-      "--count",
-      "-md"
-     ]
-    }
-   ],
-   "note": "facts.note.excludes_machine_block"
-  },
   "core_seal": {
-   "value": "b95acc899ef792f4c3b5b7ca6d7fa1a706acce67029aef7f7b3cfb6fdc803e10",
-   "source": "seal",
-   "measured_at": "2026-12-27T19:01:01+0800",
-   "first_seen": "2026-12-27",
+   "value": "52803bff9e7dc54e0dcc0b536920a70d8399de91652d2cfda489ea49e43d43b4",
    "steps": [
     {
      "argv": [
@@ -86,8 +10,7 @@
       "--verify-seal"
      ]
     }
-   ],
-   "note": "facts.note.core_seal"
+   ]
   }
  }
 }

@@ -16,8 +16,8 @@ Coding-Agents behaupten gern „alle Prüfungen bestanden“ und „Zahlen aktua
 
 | Datei | Inhalt | Durchsetzung |
 |---|---|---|
-| `STATE.md` | Gemessene Zahlen (`[[key]]`) | Aus `FACTS.json` (`steps`) gerendert; `facts.py --check` prüft Bytes |
-| `PRINCIPLES.md` | Ein-Satz-Regeln + Anzeigezusammenfassung | `check_facts_replay.py` führt strukturierte `steps` bei jedem Commit erneut aus |
+| `FACTS.json` | Messwerte & `core_seal` (`[[key]]`) | JSON-Einzelquelle (`value` + `steps`); von `check_facts_replay.py` wiederholt |
+| `reflect-local/principles.json` | Lokale Regeln + `zreflect/doc.py` `RULES` | JSON-Einzelquelle; `check_facts_replay.py` führt strukturierte `steps` bei jedem Commit aus |
 | `questions/` | Offene Arbeit (JSON-Kopf ab Byte 0 + `steps`/`argv`) | Schließt erst, wenn `check_questions.py` unter `shell=False` `rc=0` sieht — „Close“ klicken beweist nichts |
 | `HISTORY.md` | Hintergrund & Post-Mortems | Die einzige Datei, in der Prosa erlaubt ist; von allen Scanflächen ausgeschlossen |
 
@@ -56,12 +56,12 @@ Frühere Notizen (inklusive der Vorgeschichte ab `2026-09-26` in `Octave-Full-Wa
 | `2026-11-21`–`2026-12-06` | Trust v2, Rückbauten & OIDC | Reine Algebra (`trust_core.py`) von Adaptern (`trust.py`) getrennt, Referenz-Signaturbackend nach `Einfacht-Approver` ausgelagert, `wontfix` abgeschafft, `check_right.py` nach 5 Tagen wieder entfernt, alte Release-Signaturen durch GitHub-Actions-OIDC-Atteste (`attest-suite.yml`) ersetzt, einen Einweg-Schichten-DAG mit 6 AST-Regeln festgezogen und 58 ungenutzte i18n-Keys gelöscht. |
 | `2026-12-18`–`2026-12-25` | `shell=False`, Plug-in-Tore & parallele CI | `--auto`-Polling und `macos-latest`-CI ergänzt; Fragen, Regeln und Fakten auf JSON-Header ab Byte 0 und gemeinsames `gate.run_steps` (`shell=False`) umgestellt; `check_arch`, `check_contracts` und `check_deadcode` als Plug-in-Tore ergänzt; Parallelität hinter explizitem `REFLECT_PARALLEL` in `knobs.json` gebündelt, `gates.yml` in 3 parallele Jobs geteilt und OIDC-Atteste an grünes `gates` + `readme-sync` gekoppelt. |
 | `2026-12-26` | Rückbau & optionaler Parallel-Schalter | 12 Wrapper-/Theater-Tore zurückgebaut (Q88) und `REFLECT_PARALLEL` auf optionales striktes JSON-Bool umgestellt (Standard `false`, falls weggelassen). |
-| `2026-12-27` | `file.edit` & eingefrorene `steps` | Steuerung in `knobs.json` gebündelt, `suite.switch` auf owner-only angehoben, normale Datei-Freigaben zu `file.edit` zusammengeführt (alte Namen bleiben prüfbar) und `steps` auf `[{argv, rc?}]` eingefroren — ohne `contains`/`not_contains`/`env` und ohne `argv[0]`-Allowlist; `{python}` im Repo auf `python3` umgestellt. |
+| `2026-12-27` | `file.edit`, eingefrorene `steps` & reines JSON | Steuerung in `knobs.json` gebündelt, `suite.switch` auf owner-only angehoben, normale Freigaben zu `file.edit` vereint (alte Namen bleiben prüfbar), `steps` auf `[{argv, rc?}]` ohne `contains`/`not_contains`/`env` und Allowlist eingefroren, `{python}` auf `python3` umgestellt, tote Zeitstempel entfernt und gerenderte `STATE.md`/`PRINCIPLES.md`-Ansichten zugunsten von JSON-Einzelquellen abgeschafft. |
 
 ## 🗂️ Repository-Karte
 
 - **Einziges lebendes Handbuch**: [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
-- **Zustand, Regeln & offene Arbeit**: [STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [questions/](questions/)
+- **Zustand, Regeln & offene Arbeit**: [FACTS.json](FACTS.json) · [reflect-local/principles.json](reflect-local/principles.json) · [questions/](questions/)
 - **Hintergrund & Repo-Notizen (kein Handbuch)**: [HISTORY.md](HISTORY.md) · [AGENTS.md](AGENTS.md)
 - **PR schicken?** Es gibt noch keine `CONTRIBUTING.md` — Issues, Bugreports und kleine, präzise Patches sind trotzdem willkommen. Ergänze deine Commit-E-Mail im selben PR in `ALLOW` unter [reflect-local/authors.py](reflect-local/authors.py), damit dich das Repo nicht für einen Fremden hält (nur repo-lokal, nicht im Consumer-Install). [secrets.json](secrets.json) enthält nur Scan-Pfade und Ausnahmen — keine Zugangsdaten.
 

@@ -16,8 +16,8 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 
 | 载体 | 存什么 | 怎么拦人 |
 |---|---|---|
-| `STATE.md` | 实测计数引用（`[[key]]`） | 由 `FACTS.json`（`steps`）渲染，`facts.py --check` 逐字节对账 |
-| `PRINCIPLES.md` | 一句话原则 + 仅作展示的命令摘要 | `check_facts_replay.py` 每次提交重跑结构化 `steps` |
+| `FACTS.json` | 实测值与 `core_seal`（`[[key]]`） | JSON 唯一真源（`value` + `steps`）；`check_facts_replay.py` 每次提交重跑 |
+| `reflect-local/principles.json` | 本地规则 + `zreflect/doc.py` `RULES` | JSON 唯一真源；`check_facts_replay.py` 每次提交重跑结构化 `steps` |
 | `questions/` | 待结算任务（第 0 字节 JSON 头 + `steps`/`argv`） | 只有 `check_questions.py` 在 `shell=False` 下跑出 `rc=0` 才算结案——光点 Close 不算数 |
 | `HISTORY.md` | 设计记叙与翻车实录 | 全仓唯一允许讲故事的文件，关在全部扫描面之外 |
 
@@ -56,12 +56,12 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 | `2026-11-21`–`2026-12-06` | Trust v2、退役与无密钥 OIDC | 把纯验签代数（`trust_core.py`）和适配层（`trust.py`）拆开，参考签批后端独立成 `Einfacht-Approver`；废除 `wontfix`；`check_right.py` 上线 5 天就被请走；用 GitHub Actions OIDC 证明（`attest-suite.yml`）替代旧版发版签名；用 6 条 AST 规则锁死单向分层 DAG，并清掉 58 个废弃 i18n 键。 |
 | `2026-12-18`–`2026-12-25` | `shell=False`、可插拔闸门与并行 CI | 加上 `--auto` 轮询与 `macos-latest` CI；题单、原则和台账统一迁到第 0 字节 JSON 头和公共 `gate.run_steps`（`shell=False`）；新增可插拔 `check_arch` / `check_contracts` / `check_deadcode`；并行执行收口为 `knobs.json` 必填 `REFLECT_PARALLEL`，`gates.yml` 拆成 3 个并行 job，OIDC 发版证明改为等 `gates` 和 `readme-sync` 全绿再签。 |
 | `2026-12-26` | 精简退役与可选并行旋钮 | 批量退役 12 个封装/表演性闸门（Q88），并将 `REFLECT_PARALLEL` 改为可选严格 JSON 布尔值（缺省默认 `false`）。 |
-| `2026-12-27` | `file.edit` 与定格 `steps` | 控制面统一收归 `knobs.json`，`suite.switch` 升为 owner-only；普通文件审批动作收拢为 `file.edit`（保留旧名验签兼容）；`steps` 语法定格为 `[{argv, rc?}]`，砍掉 `contains`/`not_contains`/`env` 与 `argv[0]` 白名单，并将全仓 `{python}` 迁为 `python3`。 |
+| `2026-12-27` | `file.edit`、定格 `steps` 与纯 JSON 状态 | 控制面收归 `knobs.json`，`suite.switch` 升为 owner-only；普通审批收拢为 `file.edit`（保留旧名兼容）；`steps` 定格为 `[{argv, rc?}]` 并移除 `contains`/`not_contains`/`env` 与白名单；`{python}` 迁为 `python3`；砍掉时间戳等死字段，并退役 `STATE.md`/`PRINCIPLES.md` 渲染视图，只留 JSON 唯一真源。 |
 
 ## 🗂️ 仓库文件地图
 
 - **唯一操作手册**：[skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)
-- **实测状态、原则与悬案**：[STATE.md](STATE.md) · [PRINCIPLES.md](PRINCIPLES.md) · [questions/](questions/)
+- **实测状态、原则与悬案**：[FACTS.json](FACTS.json) · [reflect-local/principles.json](reflect-local/principles.json) · [questions/](questions/)
 - **背景与本仓备注（非使用手册）**：[HISTORY.md](HISTORY.md) · [AGENTS.md](AGENTS.md)
 - **想提 PR？** 仓库暂时还没有 `CONTRIBUTING.md`，但欢迎提 issue、报 bug、交短小精悍的补丁。提 PR 时顺手把提交邮箱加进 [reflect-local/authors.py](reflect-local/authors.py) 的 `ALLOW`，省得门禁把你当可疑陌生人拦在门外（仅本仓使用，不会装进消费仓）。[secrets.json](secrets.json) 只列扫描路径和豁免理由，不含任何凭证。
 

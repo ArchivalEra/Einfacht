@@ -312,7 +312,7 @@ def _selftest_ledger_extracted_once():
         return real_facts(*a, **k)
 
     with (patch.object(facts, "facts_of", count_facts),
-          patch.object(doc, "accepts_principles", return_value=False)):
+          patch.object(doc, "facts_of_rules", return_value={})):
         stats = replay_all(ledger, runner=lambda _c: (0, "12"), include_principles=True)
     if stats["problems"] or calls != ["facts"]:
         return False

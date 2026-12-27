@@ -9,7 +9,6 @@ import re
 import shlex
 import shutil
 import sys
-import time
 from typing import Any, NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -624,12 +623,10 @@ def rule(rid):
     return _BY_ID[rid]
 
 
-def _rule_fact_entry(r, now, today):
+def _rule_fact_entry(r):
     base: dict[str, Any] = {
         "value": "ok",
         "source": "principle",
-        "measured_at": now,
-        "first_seen": today,
         "note": r.text,
         "kind": "principle",
     }
@@ -644,9 +641,7 @@ def _rule_fact_entry(r, now, today):
 
 def facts_of_rules(root=None):
     """Convert `all_rules()` (`RULES` + local rules) to `{principle.<id>: fact_dict}` for replay."""
-    now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-    today = time.strftime("%Y-%m-%d")
-    return {"principle." + r.id: _rule_fact_entry(r, now, today) for r in all_rules(root)}
+    return {"principle." + r.id: _rule_fact_entry(r) for r in all_rules(root)}
 
 
 def _legacy_cmd_shape_problem(r):

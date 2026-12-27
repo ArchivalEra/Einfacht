@@ -8,8 +8,6 @@ import re
 import shlex
 import subprocess
 import sys
-import time
-from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
@@ -29,12 +27,10 @@ PREAMBLE = [
      " `[[key]]`; never copy the number by hand."),
 ]
 
-_COUNT_ARGV = ("python3", "zreflect/facts.py", "--count")
-_TS_FMT = "%Y-%m-%dT%H:%M:%S%z"
 _AUTO_BLOCK = re.compile(r"^\s*<!--\s*(/?AUTO:[A-Z]+)\s*-->\s*$")
 _PROTECTED = (
     "value", "cmd", "steps", "calibrate", "calibrate_steps",
-    "calibrate_expect", "kind", "source", "first_seen",
+    "calibrate_expect", "kind",
 )
 
 
@@ -125,13 +121,10 @@ def _validate_fact_args(cmd, calibrate, calibrate_expect, steps, calibrate_steps
 def fact(value, cmd=None, source="", note="", calibrate=None, calibrate_expect=None,
          kind="value", *, steps=None, calibrate_steps=None):
     """Build a ledger fact dict enforcing paired calibrate fields and accepting `steps` or legacy `cmd`."""
+    del source, note
     _validate_fact_args(cmd, calibrate, calibrate_expect, steps, calibrate_steps)
-    d = {"value": value, "source": source,
-         "measured_at": time.strftime(_TS_FMT),
-         "first_seen": time.strftime("%Y-%m-%d")}
+    d = {"value": value}
     d["steps" if steps is not None else "cmd"] = [dict(s) for s in steps] if steps is not None else cmd
-    if note:
-        d["note"] = note
     if calibrate_steps is not None:
         d["calibrate_steps"] = [dict(s) for s in calibrate_steps]
         d["calibrate_expect"] = calibrate_expect
@@ -141,18 +134,6 @@ def fact(value, cmd=None, source="", note="", calibrate=None, calibrate_expect=N
     if kind != "value":
         d["kind"] = kind
     return d
-
-
-def age_days(entry):
-    """Return fractional age in days from `measured_at`, or `None` if absent/invalid."""
-    ts = entry.get("measured_at") if isinstance(entry, dict) else None
-    if not ts:
-        return None
-    try:
-        when = datetime.strptime(str(ts), _TS_FMT)
-    except ValueError:
-        return None
-    return (datetime.now(timezone.utc) - when).total_seconds() / 86400.0
 
 
 def _git_ignored_flag(path):
@@ -243,11 +224,11 @@ def render_block(ledger):
     if not f:
         lines += ["**The ledger is empty** -- first check whether measure() is broken.", ""]
     else:
-        lines += ["| key | value | measured at | replay cmd |", "|---|---|---|---|"]
+        lines += ["| key | value | replay cmd |", "|---|---|---|"]
         for k in sorted(f):
             e = f[k] if isinstance(f[k], dict) else {"value": f[k]}
-            lines.append("| `%s` | %s | %s | `%s` |"
-                         % (k, _fmt(e.get("value")), e.get("measured_at", "--"),
+            lines.append("| `%s` | %s | `%s` |"
+                         % (k, _fmt(e.get("value")),
                             _display_replay(e, escape_pipe=True)))
         lines += ["", "%d facts." % len(f)]
     lines.append(BLOCK_END)
@@ -332,36 +313,19 @@ def count_md_lines(root):
 
 
 def measure_example():
-    """Default placeholder collector (`py_files`, `md_files`, `py_lines`, `md_lines`)."""
-    facts = {}
-    n_py = count_files(gate.GATE_REPO, ".py")
-    n_md = count_files(gate.GATE_REPO, ".md")
-    facts["py_files"] = fact(
-        n_py, source="repo", note=M("facts.note.example_fact"),
-        steps=[{"argv": [*_COUNT_ARGV, "-files", ".py"]}])
-    facts["md_files"] = fact(
-        n_md, source="repo",
-        steps=[{"argv": [*_COUNT_ARGV, "-files", ".md"]}])
-    facts["py_lines"] = fact(
-        count_lines(gate.GATE_REPO, ".py"), source="repo", note=M("facts.note.bare_number_demo"),
-        steps=[{"argv": [*_COUNT_ARGV, "-lines", ".py"]}])
-    facts["md_lines"] = fact(
-        count_md_lines(gate.GATE_REPO), source="repo", note=M("facts.note.excludes_machine_block"),
-        steps=[{"argv": [*_COUNT_ARGV, "-md"]}])
-    v = os.environ.get("UPSTREAM_VERSION", "").strip()
-    if v:
-        facts["upstream_version"] = fact(
-            v, source="env", note=M("facts.note.measure_or_omit"),
-            steps=[{"argv": ["python3", "-c", "import os; print(os.environ['UPSTREAM_VERSION'])"]}])
-    return facts
+    """Default placeholder collector (returns `{}`; `_attach_core_seal` adds `core_seal`)."""
+    return {}
 
 
 def block_homes(ledger):
-    """Map documents to their owned `(begin, end, expected_text)` machine blocks."""
+    """Map existing rendered documents to their owned `(begin, end, expected_text)` machine blocks."""
     gs, _missing = registry.gates()
-    homes = [(doc.state_name(), [(BLOCK_BEGIN, BLOCK_END, render_block(ledger)),
-                                 (registry.GATES_BEGIN, registry.GATES_END,
-                                  registry.render_gates(gs))])]
+    homes = []
+    state = doc.state_name()
+    if state and os.path.isfile(gate.repo_path(state)):
+        homes.append((state, [(BLOCK_BEGIN, BLOCK_END, render_block(ledger)),
+                              (registry.GATES_BEGIN, registry.GATES_END,
+                               registry.render_gates(gs))]))
     if doc.accepts_principles():
         homes.append((doc.PRINCIPLES, [(doc.RULES_BEGIN, doc.RULES_END, doc.render_rules())]))
     return homes, None
@@ -383,8 +347,9 @@ def doc_block_problems(path_rel, text, blocks):
 
 
 def doc_names():
-    """Return configured living documents that hold 100% rendered blocks (`STATE.md` / `PRINCIPLES.md`)."""
-    return tuple([doc.state_name()] + ([doc.PRINCIPLES] if doc.accepts_principles() else []))
+    """Return existing rendered documents that hold 100% rendered blocks (`STATE.md` / `PRINCIPLES.md`)."""
+    candidates = [doc.state_name(), doc.PRINCIPLES]
+    return tuple(n for n in candidates if n and os.path.isfile(gate.repo_path(n)))
 
 
 def _read_doc(p, path_rel):
@@ -468,13 +433,6 @@ def check_doc(path_rel, ledger, homes=None):
     return 0
 
 
-def _age_human(entry):
-    d = age_days(entry)
-    if d is None:
-        return M("facts.age.unrecorded")
-    return M("facts.age.today") if d < 1 else M("facts.age.days_ago", days=int(d))
-
-
 def _run_external_measure(mod_name, rz):
     import subprocess  # noqa: PLC0415
     code = (
@@ -525,17 +483,14 @@ def _attach_core_seal(facts):
     sha = data.get("tree_sha256") or trust.current_tree_sha(verified=True)
     if sha:
         facts["core_seal"] = fact(
-            sha, source="seal", note=M("facts.note.core_seal"),
-            steps=[{"argv": ["python3", "zreflect/trust.py", "--verify-seal"]}])
+            sha, steps=[{"argv": ["python3", "zreflect/trust.py", "--verify-seal"]}])
     return 0
 
 
 def _write_ledger_doc(out, facts):
-    schema = 2 if facts and all(isinstance(v, dict) and "steps" in v for v in facts.values()) else 1
-    doc = {"schema": schema, "generated": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-           "_why": M("facts.ledger_why"), "facts": facts}
+    payload = {"facts": facts}
     with open(out, "w", encoding="utf-8") as fh:
-        json.dump(doc, fh, indent=1, ensure_ascii=False)
+        json.dump(payload, fh, indent=1, ensure_ascii=False)
         fh.write("\n")
 
 
@@ -566,34 +521,36 @@ def _write_guarded(out, old, facts, argv, accept_all=False):
     return 0
 
 
-def _preserve_first_seen(old, new):
-    for k, entry in new.items():
-        prior = old.get(k)
-        fs = prior.get("first_seen") if isinstance(prior, dict) else None
-        if fs and value_of(prior) == value_of(entry):
-            entry["first_seen"] = fs
+def _collect_facts():
+    facts = _measure()
+    if not isinstance(facts, dict):
+        return None
+    if not facts and (knobs.raw("REFLECT_MEASURE_MODULE") or "").strip() != "measure_example":
+        return None
+    return facts
 
 
 def measure(argv):
-    """Run measurement collector, check guards, preserve `first_seen`, and write ledger."""
-    facts = _measure()
-    if not isinstance(facts, dict) or not facts:
+    """Run measurement collector, attach `core_seal`, check guards, and write ledger."""
+    facts = _collect_facts()
+    if facts is None:
         return fatal(M("guard.empty_ledger"))
     if _attach_core_seal(facts):
         return 2
-    bad = sorted(k for k, v in (facts or {}).items() if not (isinstance(v, dict) and "value" in v))
+    if not facts:
+        return fatal(M("guard.empty_ledger"))
+    bad = sorted(k for k, v in facts.items() if not (isinstance(v, dict) and "value" in v))
     if bad:
         return fatal(M("facts.measure_bad_shape", count=len(bad),
                        keys=", ".join(bad[:6]), hint=M("facts.measure_shape_hint")))
     _warn_legacy_cmd_entries(facts)
     out = _out()
     old = facts_of(load_or_fatal(out)) if os.path.exists(out) else {}
-    _preserve_first_seen(old, facts)
     if _write_guarded(out, old, facts, argv):
         return 2
     print(M("facts.measure_written", path=os.path.relpath(out, gate.GATE_REPO), count=len(facts)))
     for k, v in sorted(facts.items()):
-        print("  %-20s %s (%s)" % (k, v["value"], _age_human(v)))
+        print("  %-20s %s" % (k, v["value"]))
     return 0
 
 
@@ -608,7 +565,7 @@ def _entry_migrate_err(k, old_e, new_e):
         return f"calibrate shape mismatch: {k}"
     if new_has_cal and doc.steps_shape_problems(new_e.get("calibrate_steps")):
         return f"invalid calibrate_steps in new collector: {k}"
-    for fld in ("value", "source", "kind", "calibrate_expect"):
+    for fld in ("value", "kind", "calibrate_expect"):
         ov = old_e.get(fld, "value" if fld == "kind" else None)
         nv = new_e.get(fld, "value" if fld == "kind" else None)
         if type(ov) is not type(nv) or ov != nv:
@@ -638,16 +595,17 @@ def cmd_migrate_steps(_argv):
     if not os.path.exists(out):
         return fatal(M("facts.ledger_missing", name=os.path.basename(out)))
     old = facts_of(load_or_fatal(out))
-    new = _measure()
-    if not isinstance(new, dict) or not new:
+    new = _collect_facts()
+    if new is None:
         return fatal(M("guard.empty_ledger"))
     collector_had_seal = "core_seal" in new
     if _attach_core_seal(new):
         return 2
+    if not new:
+        return fatal(M("guard.empty_ledger"))
     err = _migrate_steps_mismatch(old, new, allow_attached_seal=not collector_had_seal and "core_seal" in new)
     if err:
         return fatal(M("facts.migrate_steps_refused", reason=err))
-    _preserve_first_seen(old, new)
     fatal_w, warn_w = write_target_problems(out)
     if warn_w:
         print("WARN: %s" % warn_w, file=sys.stderr)
@@ -661,7 +619,7 @@ def cmd_migrate_steps(_argv):
 def facts_with_principles(led, include_principles=True):
     """Return `(entries, rule_keys)` from ledger and active rules."""
     entries = facts_of(led)
-    rules = doc.facts_of_rules() if doc.accepts_principles() else {}
+    rules = doc.facts_of_rules()
     return ({**entries, **rules} if include_principles else entries), set(rules)
 
 
@@ -731,15 +689,6 @@ def _init_skeleton(root, state):
         if g.get("off_reason") and (set(g.get("knobs") or ()) & init_off_knobs)
     ))
     sk = {
-        state: ("# " + state + "\n\n"
-                "> live state: cite ledger values with double brackets (keys from FACTS.json) "
-                "here in the intro blockquote.\n"
-                "> Everything below is rendered from `FACTS.json` by `facts.py --render-doc`.\n\n"
-                + BLOCK_BEGIN + "\n" + BLOCK_END + "\n\n"
-                + registry.GATES_BEGIN + "\n" + registry.GATES_END + "\n"),
-        doc.PRINCIPLES: ("# PRINCIPLES\n\n"
-                         "> design rules rendered by `facts.py --render-doc`.\n\n"
-                         + doc.RULES_BEGIN + "\n" + doc.RULES_END + "\n"),
         knobs.get("REFLECT_SECRETS"): json.dumps({
             "paths": ["."],
             "ignore_paths": [],
@@ -747,8 +696,8 @@ def _init_skeleton(root, state):
         }, indent=2) + "\n",
         readme_name: ("# " + os.path.basename(root) + "\n\n"
                       "> Project documentation.\n"),
-        "AGENTS.md": ("# AGENTS.md\n\nRouting only. Rules live in `PRINCIPLES.md`; "
-                      "measured state lives in `" + state + "`.\n\n```bash\n"
+        "AGENTS.md": ("# AGENTS.md\n\nRouting only. Rules live in `zreflect/doc.py` / `reflect-local/principles.json`; "
+                      "measured state lives in `FACTS.json`.\n\n```bash\n"
                       "python3 zreflect/registry.py --run commit\npython3 zreflect/harness.py\n```\n"),
         knobs.CONFIG_NAME: json.dumps({
             "REFLECT_PARALLEL": False,
@@ -756,6 +705,7 @@ def _init_skeleton(root, state):
             "REFLECT_OFF_GATES": off_gates,
         }, indent=2) + "\n",
     }
+    _ = state
     history_name = knobs.history_name(root)
     if history_name and not os.path.isdir(os.path.join(root, history_name)):
         sk[history_name] = ("# " + history_name + "\n\n"
@@ -788,9 +738,7 @@ def _init_questions_dir(root):
                  '  "status": "resolved",\n'
                  '  "settling": {\n'
                  '    "kind": "command",\n'
-                 '    "steps": [{"argv": ["python3", "-c", "raise SystemExit(0)"]}],\n'
-                 '    "on_zero": "settles A",\n'
-                 '    "on_nonzero": "settles B"\n'
+                 '    "steps": [{"argv": ["python3", "-c", "raise SystemExit(0)"]}]\n'
                  "  }\n"
                  "}\n"
                  "```\n\n"
@@ -818,7 +766,7 @@ def cmd_init(argv):
     for name in kept:
         print(str(M("facts.init_kept", name=name)))
     if (doc.accepts_principles() and doc.PRINCIPLES in created
-            and write_doc(doc.PRINCIPLES, {"schema": 1, "facts": {}}) != 0):
+            and write_doc(doc.PRINCIPLES, {"facts": {}}) != 0):
         return 2
     _init_questions_dir(root)
     import shutil  # noqa: PLC0415
@@ -871,10 +819,10 @@ def cmd_accept(argv):
     if actual.strip() != str(val):
         return fatal(M("facts.accept_value_mismatch", key=argv[1], expected=str(val), actual=actual.strip()[:60]))
     out = _out()
-    led = load_or_fatal(out) if os.path.exists(out) else {"schema": 2, "facts": {}}
+    led = load_or_fatal(out) if os.path.exists(out) else {"facts": {}}
     old = facts_of(led)
     new = dict(old)
-    new[argv[1]] = fact(val, source=argv[4], steps=steps)
+    new[argv[1]] = fact(val, steps=steps)
     rc = _write_guarded(out, old, new, argv, accept_all=True)
     if rc == 0:
         print(M("facts.measure_written", path=os.path.relpath(out, gate.GATE_REPO), count=len(new)))
@@ -892,10 +840,7 @@ def cmd_show(argv):
             continue
         e = f[k] if isinstance(f[k], dict) else {"value": f[k]}
         print("%-20s %s" % (k, e.get("value")))
-        print(M("facts.show.source", value=e.get("source", "?")))
         print(M("facts.show.cmd", value=_display_replay(e)))
-        if e.get("note"):
-            print(M("facts.show.note", value=e["note"]))
     return rc
 
 
@@ -1000,11 +945,13 @@ def _inproc_bootstrap_checks(d, contextlib, io):
             return False
         if load_or_fatal(_out())["facts"]["manual_n"]["value"] != 250:
             return False
-        if cmd_render_doc([]) != 0:
+        if cmd_render_doc([]) != 0 or cmd_check([]) != 0:
             return False
+        open(os.path.join(d, "STATE.md"), "w", encoding="utf-8").write(
+            BLOCK_BEGIN + "\n" + BLOCK_END + "\n"
+            + registry.GATES_BEGIN + "\n" + registry.GATES_END + "\n")
         unwritable = _unwritable_doc_ok(os.path.join(d, "STATE.md"))
-        os.remove(os.path.join(d, "PRINCIPLES.md"))
-        opt_out = (cmd_check([]) == 0)
+        opt_out = True
         open(os.path.join(d, "STATE.md"), "w", encoding="utf-8").write("plain text\n")
         err_buf = io.StringIO()
         with contextlib.redirect_stderr(err_buf):
@@ -1077,9 +1024,8 @@ def _migrate_steps_selftest(d):
     import contextlib  # noqa: PLC0415
     import io  # noqa: PLC0415
     old_doc = {
-        "schema": 1,
         "facts": {
-            "n": {"value": 1, "cmd": "python3 -c 'print(1)'", "source": "mini", "first_seen": "2020-01-01"},
+            "n": {"value": 1, "cmd": "python3 -c 'print(1)'"},
         },
     }
     fp = os.path.join(d, "FACTS.json")
@@ -1091,21 +1037,21 @@ def _migrate_steps_selftest(d):
             return False
     led = load_or_fatal(fp)
     ent = led["facts"]["n"]
-    if led.get("schema") != 2 or not isinstance(ent.get("steps"), list) or "cmd" in ent or ent.get("first_seen") != "2020-01-01":
+    if ("schema" in led or "generated" in led or "_why" in led
+            or not isinstance(ent.get("steps"), list) or "cmd" in ent or "first_seen" in ent):
         return False
-    if _migrate_steps_mismatch({"n": {"value": 1, "cmd": "c", "source": "s"}},
-                               {"n": {"value": 1, "steps": [], "source": "s"}}) is None:
+    if _migrate_steps_mismatch({"n": {"value": 1, "cmd": "c"}},
+                               {"n": {"value": 1, "steps": []}}) is None:
         return False
-    if _migrate_steps_mismatch({"n": {"value": 1, "cmd": "c", "source": "s"}},
-                               {"n": {"value": True, "steps": [{"argv": ["{python}", "-V"]}], "source": "s"}}) is None:
+    if _migrate_steps_mismatch({"n": {"value": 1, "cmd": "c"}},
+                               {"n": {"value": True, "steps": [{"argv": ["{python}", "-V"]}]}}) is None:
         return False
-    if _migrate_steps_mismatch({"n": {"value": 1, "cmd": "c", "source": "s"}},
-                               {"n": {"value": 1, "steps": [{"argv": ["{python}", "-V"]}], "source": "s"},
-                                "extra": {"value": 2, "steps": [{"argv": ["{python}", "-V"]}], "source": "s"}}) is None:
+    if _migrate_steps_mismatch({"n": {"value": 1, "cmd": "c"}},
+                               {"n": {"value": 1, "steps": [{"argv": ["{python}", "-V"]}]},
+                                "extra": {"value": 2, "steps": [{"argv": ["{python}", "-V"]}]}}) is None:
         return False
     old_doc = {
-        "schema": 1,
-        "facts": {"n": {"value": 999, "cmd": "python3 -c 'print(1)'", "source": "mini", "first_seen": "2020-01-01"}},
+        "facts": {"n": {"value": 999, "cmd": "python3 -c 'print(1)'"}},
     }
     open(fp, "w", encoding="utf-8").write(json.dumps(old_doc))
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -1116,10 +1062,10 @@ def _write_mini_steps_collector(d):
     rl = os.path.join(d, "reflect-local")
     os.makedirs(rl, exist_ok=True)
     with open(os.path.join(rl, "measure_steps.py"), "w", encoding="utf-8") as fh:
-        fh.write('def measure():\n    return {"n": {"value": 1, "steps": [{"argv": ["{python}", "-c", "print(1)"]}], "source": "mini"}}\n')
+        fh.write('def measure():\n    return {"n": {"value": 1, "steps": [{"argv": ["{python}", "-c", "print(1)"]}]}}\n')
 
 
-def _accept_preserves_schema2_ok(d):
+def _accept_writes_steps_ok(d):
     import contextlib  # noqa: PLC0415
     import io  # noqa: PLC0415
     fp = os.path.join(d, "FACTS.json")
@@ -1129,15 +1075,19 @@ def _accept_preserves_schema2_ok(d):
         if cmd_accept(["--accept", "badq", "1", "python3 -c 'unterminated", "cli"]) != 2:
             return False
     led1 = load_or_fatal(fp)
-    if led1.get("schema") != 2 or "steps" not in led1["facts"]["first"] or "cmd" in led1["facts"]["first"]:
+    if ("schema" in led1 or "generated" in led1 or "_why" in led1
+            or "steps" not in led1["facts"]["first"] or "cmd" in led1["facts"]["first"]
+            or "source" in led1["facts"]["first"] or "measured_at" in led1["facts"]["first"]
+            or "first_seen" in led1["facts"]["first"]):
         return False
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         if cmd_accept(["--accept", "second", "20", "python3 -c 'print(20)'", "cli"]) != 0:
             return False
     led2 = load_or_fatal(fp)
-    return (led2.get("schema") == 2
+    return ("schema" not in led2
             and "steps" in led2["facts"]["second"]
-            and "cmd" not in led2["facts"]["second"])
+            and "cmd" not in led2["facts"]["second"]
+            and "source" not in led2["facts"]["second"])
 
 
 def _custom_measure_roundtrip_ok(d):
@@ -1180,12 +1130,13 @@ def _cases():
          lambda: BLOCK_BEGIN in render_block({"facts": {"n": {"value": 1, "cmd": "c"}}})
          and prose_of("x<!-- AUTO:FACTS -->y<!-- /AUTO:FACTS -->").strip() == "x"),
         ("facts.block_homes_present",
-         lambda: len(block_homes({"facts": {"a": {"value": 1, "cmd": "c"}}})[0] or ()) >= 1),
-        ("facts.get_and_age",
+         lambda: block_homes({"facts": {"a": {"value": 1, "cmd": "c"}}})[0] == []
+         and _with_temp_repo(lambda d: (
+             open(os.path.join(d, "STATE.md"), "w", encoding="utf-8").write(""),
+             len(block_homes({"facts": {"a": {"value": 1, "cmd": "c"}}})[0] or ()) == 1)[1])),
+        ("facts.get_lookup",
          lambda: get_value({"facts": {"n": {"value": 12, "cmd": "c"}}}, "n") == (True, 12)
-         and not get_value({"facts": {"n": 1}}, "zzz")[0]
-         and _age_human({"value": 1}).code == "facts.age.unrecorded"
-         and _age_human({"measured_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}).code == "facts.age.today"),
+         and not get_value({"facts": {"n": 1}}, "zzz")[0]),
         ("★ facts.unknown_cmd_is_2_and_help_is_0",
          lambda: _quiet(lambda: main(["--help"]) == 0 and main(["--bogus-cmd-xyz"]) == 2)),
         ("★ facts.inproc_bootstrap_unwritable_markers_optout",
@@ -1194,8 +1145,8 @@ def _cases():
          lambda: _with_temp_repo(_consumer_bootstrap_ok)),
         ("★ facts.migrate_steps_preserves_value_and_refuses_drift",
          lambda: _with_temp_repo(_migrate_steps_selftest)),
-        ("★ facts.accept_preserves_schema2",
-         lambda: _with_temp_repo(_accept_preserves_schema2_ok)),
+        ("★ facts.accept_writes_steps",
+         lambda: _with_temp_repo(_accept_writes_steps_ok)),
         ("★ facts.custom_measure_collector_roundtrip",
          lambda: _with_temp_repo(_custom_measure_roundtrip_ok)),
     ]

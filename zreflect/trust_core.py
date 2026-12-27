@@ -565,10 +565,9 @@ def eval_seal_files(expected_files, actual_hashes, expected_tree_sha=None):
     return probs
 
 
-def eval_local_scripts(expected_map, actual_map, *, lock_core=True, receipt, repo_name,
+def eval_local_scripts(expected_map, actual_map, *, receipt, repo_name,
                        pub_b64, pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
     """Verify `reflect-local/*.py` (including `hook.py`, `measure_*.py`, custom `check_*.py`)."""
-    _ = lock_core
     exp = expected_map or {}
     act = actual_map or {}
     out = []
@@ -761,14 +760,14 @@ def _eval_local_anchor(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq
         if not (head_anchors.get("schema") == 1 and cur_anchors.get("schema") == 2):
             return [M("approval.anchors_broken")]
         return eval_local_scripts(
-            head_anchors["custom_scripts"], cur_anchors.get("local_scripts") or {}, lock_core=True,
+            head_anchors["custom_scripts"], cur_anchors.get("local_scripts") or {},
             receipt=receipt, repo_name=repo_name, pub_b64=pub, pq_pub=pq_pub,
             revoked_ids=revoked, verify_sig_fn=verify_sig_fn,
         )
     hl, cl = _local_map(head_anchors), _local_map(cur_anchors)
     if hl is None:
         return []
-    return eval_local_scripts(hl, cl or {}, lock_core=True, receipt=receipt, repo_name=repo_name,
+    return eval_local_scripts(hl, cl or {}, receipt=receipt, repo_name=repo_name,
                               pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
 
 
@@ -824,12 +823,9 @@ def _selftest_migration():
         "schema": 1,
         "repo": "org/repo",
         "approver_pub": "PUB",
-        "lock_core": True,
         "revoked_ids": ["r1"],
         "knobs_sha256": "aaa",
-        "questions_dir": "questions",
         "custom_scripts": {"reflect-local/measure_app.py": "bbb"},
-        "off_gates": ["doctor.py"],
         "policy_files": {"secrets.json": "sss"},
         "principles": {"doc_py_sha256": "ccc", "principles_md_sha256": "ddd"},
         "questions": {_T_Q: {"sha256": "eee", "status": "resolved", "settling": _T_CMD, "body_sha256": "fff"}},
@@ -945,20 +941,6 @@ def _selftest_seal_and_receipt():
     return _selftest_suite_attestation_checks(tree) and _selftest_receipt_checks(ok_sig)
 
 
-def _selftest_qdir_change(base, rec, req_code):
-    qdir_no_knobs = dict(base, questions_dir=".scratch/issues")
-    qdir_with_knobs = dict(base, questions_dir=".scratch/issues", knobs_sha256="k2")
-    qdir_rec = {"receipts": [{"repo": _T_ORG, "action": FILE_EDIT_ACTION, "target_path": _KNOBS_JSON,
-                              "prev_sha256": "k1", "target_sha256": "k2",
-                              "expires_at": "2099-01-01T00:00:00Z", "sig": "ok"}]}
-    return (
-        [p.code for p in eval_anchors_integrity(base, qdir_no_knobs, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
-        and [p.code for p in eval_anchors_integrity(base, qdir_with_knobs, receipt=rec, repo_name=_T_ORG)] == [req_code]
-        and eval_anchors_integrity(base, qdir_with_knobs, receipt=qdir_rec, repo_name=_T_ORG,
-                                   verify_sig_fn=lambda *_a: (True, None)) == []
-    )
-
-
 def _selftest_v1_v2_local_anchor(base, rec, req_code):
     v1_head = {k: v for k, v in base.items() if k != "local_scripts"}
     v1_head.update(schema=1, custom_scripts={"reflect-local/a.py": "h1"})
@@ -976,9 +958,9 @@ def _selftest_v1_v2_local_anchor(base, rec, req_code):
 
 def _selftest_anchors_integrity():
     base = {
-        "schema": 2, "repo": _T_ORG, "approver_pub": "PUB", "lock_core": True,
-        "revoked_ids": ["r1"], "suite_seq": 1, "knobs_sha256": "k1", "questions_dir": "questions",
-        "local_scripts": {}, "off_gates": [],
+        "schema": 2, "repo": _T_ORG, "approver_pub": "PUB",
+        "revoked_ids": ["r1"], "suite_seq": 1, "knobs_sha256": "k1",
+        "local_scripts": {},
         "principles": {"principles_md_sha256": "p1"},
         "questions": {_T_Q: {"sha256": "q1", "status": "ready-for-agent", "settling": _T_CMD, "body_sha256": "b1"}},
     }

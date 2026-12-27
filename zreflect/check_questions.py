@@ -181,11 +181,12 @@ def _json_parallel_problems(name, meta):
 
 def _json_settling_cmd_problems(name, sv, chk):
     out: list = []
-    oz, onz = sv.get("on_zero"), sv.get("on_nonzero")
-    if not (isinstance(oz, str) and oz.strip()
-            and isinstance(onz, str) and onz.strip()
-            and oz.strip() != onz.strip()):
-        out.append(M("questions.no_distinct_outcomes", name=name))
+    if "on_zero" in sv or "on_nonzero" in sv:
+        oz, onz = sv.get("on_zero"), sv.get("on_nonzero")
+        if not (isinstance(oz, str) and oz.strip()
+                and isinstance(onz, str) and onz.strip()
+                and oz.strip() != onz.strip()):
+            out.append(M("questions.no_distinct_outcomes", name=name))
     steps = sv.get("steps")
     s_errs = doc.steps_shape_problems(steps)
     if s_errs:
@@ -521,7 +522,10 @@ def _json_header_cases():
             + '{"status":"ready-for-agent","parallel":true,"settling":{"kind":"command",'
             + '"steps":[{"argv":["{python}","zreflect/facts.py","--check"]}],'
             + '"on_zero":"ok","on_nonzero":"bad"}}\n```\n\n# 1: sample\n')
-    if problems({"questions/01.md": ok_j}, exists=lambda _p: True):
+    ok_min = (doc.JSON_HDR_OPEN
+              + '{"status":"ready-for-agent","settling":{"kind":"command",'
+              + '"steps":[{"argv":["{python}","zreflect/facts.py","--check"]}]}}\n```\n\n# 1b: minimal\n')
+    if problems({"questions/01.md": ok_j, "questions/01b.md": ok_min}, exists=lambda _p: True):
         return False
     none_open = (doc.JSON_HDR_OPEN
                  + '{"status":"ready-for-agent","settling":{"kind":"none","first_deliverable":"build it"}}\n```\n# 2\n')
@@ -564,7 +568,7 @@ def _anchor_before_exec_case():
         with open(os.path.join(rt, "questions", "01.md"), "w", encoding="utf-8") as fh:
             fh.write(_q(status="resolved", settling=f"{cmd} -- rc=0 => ok; rc=1 => bad"))
         with open(os.path.join(rt, "ANCHORS.json"), "w", encoding="utf-8") as fh:
-            fh.write('{"schema":2,"repo":"o/r","approver_pub":"PUB","lock_core":true,"revoked_ids":[],"suite_seq":1,"knobs_sha256":"NONE","questions_dir":"questions","local_scripts":{},"off_gates":[],"principles":{},"questions":{}}\n')
+            fh.write('{"schema":2,"repo":"o/r","approver_pub":"PUB","revoked_ids":[],"suite_seq":1,"knobs_sha256":"NONE","local_scripts":{},"principles":{},"questions":{}}\n')
         gate.GATE_REPO = rt
         return run(["questions"]) == 1 and not os.path.exists(marker)
     finally:
@@ -573,7 +577,9 @@ def _anchor_before_exec_case():
 
 
 GATE = meta("Question ledger gate", "an unresolved question must carry a runnable settler",
-            knobs=("REFLECT_QUESTIONS",), name_dependent=True, parallel=False)
+            knobs=("REFLECT_QUESTIONS",),
+            scopes=("ANCHORS.json", "reflect-local/settlers/*.py"),
+            name_dependent=True, parallel=False)
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.questions"),
