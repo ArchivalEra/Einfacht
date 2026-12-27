@@ -259,28 +259,9 @@ def prose_in_exec_problems(where, field_name, value):
                    where=where, field=field_name, value=str(value)[:60])]
 
 
-STEP_EXEC_PREFIXES = frozenset(EXEC_PREFIXES) | {"{python}"}
-
-
-def step_argv_allowed(argv):
-    """Return True if `argv[0]` is a declared executable prefix or an existing absolute binary path."""
-    if not isinstance(argv, list) or not argv or not isinstance(argv[0], str) or not argv[0]:
-        return False
-    first = argv[0]
-    if first in STEP_EXEC_PREFIXES:
-        return True
-    return first.startswith("/") and (os.path.exists(first) or shutil.which(first) is not None)
-
-
 def steps_shape_problems(steps):
-    """Validate structured `steps` against `gate.step_shape_problems` and the `argv[0]` allowlist."""
-    errs = gate.step_shape_problems(steps)
-    if errs:
-        return errs
-    for idx, step in enumerate(steps, 1):
-        if not step_argv_allowed(step.get("argv")):
-            errs.append(f"step {idx}: exec_not_allowed")
-    return errs
+    """Validate structured `steps` against `gate.step_shape_problems` (no `argv[0]` allowlist)."""
+    return gate.step_shape_problems(steps)
 
 
 def _display_arg(arg):
@@ -721,7 +702,7 @@ def _local_rules_ok():
         return False
     _, dup_err = parse_local_rules([{"id": "only_measured", "text": "t", "argv": ["{python}", "-c", "pass"]}])
     _, style_err = parse_local_rules([{"id": "style", "text": "t", "argv": ["{python}", "-c", "pass"]}])
-    _, bad_cmd = parse_local_rules([{"id": "local_bad", "text": "t", "argv": ["nonexistent_bin_xyz"]}])
+    _, bad_cmd = parse_local_rules([{"id": "local_bad", "text": "t", "steps": [{"argv": ["python3", "-V"], "env": {"A": "1"}}]}])
     leg_rows, leg_err = parse_local_rules([{"id": "legacy_ok", "text": "t", "cmd": "python3 reflect-local/a.py"}])
     _, leg_bad = parse_local_rules([{"id": "legacy_bad", "text": "t", "cmd": "echo nope"}])
     if (not (dup_err and style_err and bad_cmd and leg_bad) or leg_err
@@ -802,7 +783,8 @@ def _cases():
          lambda: RULES_BEGIN in render_rules() and RULES_END in render_rules()
          and "nope" in render_rules([Rule("nope", "t", ({"argv": ["{python}", "-c", "pass"]},))])),
         ("★ doc.empty_steps_is_rejected",
-         lambda: _cmd_shape_problems([Rule("x", "t", ())]) == [("x", "steps_empty")]),
+         lambda: _cmd_shape_problems([Rule("x", "t", ())]) == [("x", "steps_empty")]
+         and steps_shape_problems([{"argv": ["uv", "run", "pytest"]}]) == []),
         ("★ doc.json_header_dual_read_and_dup_keys", _json_header_dual_read_ok),
         ("doc.state_name_uses_knob", lambda: state_name() == knobs.get("REFLECT_DOC")),
         ("★ doc.accepts_principles_opt_out", lambda: _accepts_principles_ok()),

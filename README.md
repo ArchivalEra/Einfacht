@@ -39,7 +39,7 @@ Not a YAML rival and not a workflow DSL — just a small repo-local dialect for 
 ]
 ```
 
-- **`argv`** (required): direct argument array in any allowed runtime (`python3`, `bash`, `node`, `cargo`, `go`, `test`, or an absolute path). `python3` / `python` automatically use the current interpreter (`sys.executable`) — no `{}` placeholder syntax needed.
+- **`argv`** (required): direct argument array for any executable (no allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig`, etc.). `python3` / `python` automatically use the current interpreter (`sys.executable`) — no `{}` placeholder syntax needed.
 - **`rc`** (optional, `0..255`, default `0`): the expected exit code — steps run **strictly serially** and stop on the first mismatch.
 - **No extra keys**: unknown fields are rejected loudly. Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
 
@@ -56,6 +56,7 @@ Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live
 | `2026-11-21`–`2026-12-06` | Trust v2, retirements & keyless OIDC | Split pure algebra (`trust_core.py`) from adapters (`trust.py`), moved reference signing out to `Einfacht-Approver`, abolished `wontfix`, retired `check_right.py` 5 days after adding it, replaced v1 release signatures with GitHub Actions OIDC attestations (`attest-suite.yml`), locked a one-way layer DAG with 6 AST rules, and cut 58 unused i18n keys. |
 | `2026-12-18`–`2026-12-25` | `shell=False`, pluggable gates & parallel CI | Added `--auto` polling and `macos-latest` CI; migrated questions, rules, and facts to byte-0 JSON headers and shared `gate.run_steps` (`shell=False`); added pluggable `check_arch`, `check_contracts`, and `check_deadcode` gates; unified parallel runs behind explicit `REFLECT_PARALLEL` in `knobs.json`, split `gates.yml` into 3 parallel jobs, and gated OIDC attestations on passing `gates` + `readme-sync`. |
 | `2026-12-26` | Pruning & optional parallel knob | Retired 12 wrapper/theater gates (Q88) and switched `REFLECT_PARALLEL` to an optional strict JSON bool (defaults to `false` when omitted). |
+| `2026-12-27` | `file.edit` & frozen `steps` | Consolidated the control plane into `knobs.json`, elevated `suite.switch` to owner-only, collapsed non-owner approval actions into `file.edit` (keeping legacy verification aliases), and froze `steps` at `[{argv, rc?}]` — dropping `contains`/`not_contains`/`env` and the `argv[0]` allowlist, and replacing `{python}` with plain `python3` across the repo. |
 
 ## 🗂️ Repository map
 

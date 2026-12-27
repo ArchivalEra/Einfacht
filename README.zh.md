@@ -39,7 +39,7 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 ]
 ```
 
-- **`argv`**（必填）：参数数组，不限语言（`python3`、`bash`、`node`、`cargo`、`go`、`test` 或已存在的绝对路径）。`python3` / `python` 会自动映射到当前解释器（`sys.executable`），无需 `{}` 占位符语法。
+- **`argv`**（必填）：参数数组，任意可执行程序都行（无白名单——`python3`、`bash`、`node`、`cargo`、`uv`、`zig` 等均可）。`python3` / `python` 会自动映射到当前解释器（`sys.executable`），无需 `{}` 占位符语法。
 - **`rc`**（可选，`0..255`，默认 `0`）：期望退出码——`steps` 内部**严格串行**，首错即停。
 - **拒收多余键**：出现未知字段直接报错，不静默忽略。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
 
@@ -56,6 +56,7 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 | `2026-11-21`–`2026-12-06` | Trust v2、退役与无密钥 OIDC | 把纯验签代数（`trust_core.py`）和适配层（`trust.py`）拆开，参考签批后端独立成 `Einfacht-Approver`；废除 `wontfix`；`check_right.py` 上线 5 天就被请走；用 GitHub Actions OIDC 证明（`attest-suite.yml`）替代旧版发版签名；用 6 条 AST 规则锁死单向分层 DAG，并清掉 58 个废弃 i18n 键。 |
 | `2026-12-18`–`2026-12-25` | `shell=False`、可插拔闸门与并行 CI | 加上 `--auto` 轮询与 `macos-latest` CI；题单、原则和台账统一迁到第 0 字节 JSON 头和公共 `gate.run_steps`（`shell=False`）；新增可插拔 `check_arch` / `check_contracts` / `check_deadcode`；并行执行收口为 `knobs.json` 必填 `REFLECT_PARALLEL`，`gates.yml` 拆成 3 个并行 job，OIDC 发版证明改为等 `gates` 和 `readme-sync` 全绿再签。 |
 | `2026-12-26` | 精简退役与可选并行旋钮 | 批量退役 12 个封装/表演性闸门（Q88），并将 `REFLECT_PARALLEL` 改为可选严格 JSON 布尔值（缺省默认 `false`）。 |
+| `2026-12-27` | `file.edit` 与定格 `steps` | 控制面统一收归 `knobs.json`，`suite.switch` 升为 owner-only；普通文件审批动作收拢为 `file.edit`（保留旧名验签兼容）；`steps` 语法定格为 `[{argv, rc?}]`，砍掉 `contains`/`not_contains`/`env` 与 `argv[0]` 白名单，并将全仓 `{python}` 迁为 `python3`。 |
 
 ## 🗂️ 仓库文件地图
 
