@@ -1,0 +1,28 @@
+{
+ "facts": {
+  "lang_packs": {
+   "value": "de,en,zh",
+   "steps": [
+    {
+     "argv": [
+      "python3",
+      "-c",
+      "import sys; sys.path.insert(0,'zreflect'); import i18n; print(','.join(i18n.installed_langs()))"
+     ]
+    }
+   ]
+  },
+  "harness_lines": {
+   "value": 709,
+   "steps": [
+    {
+     "argv": [
+      "python3",
+      "-c",
+      "print(sum(1 for _ in open('zreflect/harness.py', encoding='utf-8')))"
+     ]
+    }
+   ]
+  }
+ }
+}

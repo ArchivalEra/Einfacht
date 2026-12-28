@@ -20,9 +20,28 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 | `questions/` | 待结算任务（第 0 字节 JSON 头 + `steps`/`argv`） | 只有 `check_questions.py` 在 `shell=False` 下跑出 `rc=0` 才算结案——光点 Close 不算数 |
 | `HISTORY.md` | 设计记叙与翻车实录 | 全仓唯一允许讲故事的文件，关在全部扫描面之外 |
 
+## 🚀 安装
+
+需要 Python 3.11+（核心检查仅用标准库）。在目标仓库根目录执行：
+
+```bash
+# 1. 从 Einfacht 复制封缄核心与 ruff 配置
+cp -r /path/to/Einfacht/zreflect /path/to/Einfacht/ruff.toml .
+
+# 2. 生成初始配置、questions/ 与 reflect-local/hook.py（不覆盖已有文件）
+python3 zreflect/facts.py --init
+
+# 3. 安装可逆的 pre-commit 链式包装器（不改 core.hooksPath）
+python3 reflect-local/hook.py --chain
+```
+
+可选：
+- **启用签批与校验**：`pip install cryptography`，然后运行 `python3 zreflect/trust.py --init --pub /path/to/signing_pub.pem`
+- **后续升级**：不要手工覆盖 `zreflect/`；运行 `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .`
+
 ## 📘 唯一手册与可插拔签批
 
-核心检查只用 Python 3.11+ 标准库。安装命令与 CLI 规则**故意不**在这里再抄一份——第二份手册早晚会腐烂。人类和 Coding Agent 共用的、我们会持续更新的唯一操作手册是 [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)：`REFLECT_PARALLEL`、`main` 滚动主干无密钥 OIDC 升级（经 `gh attestation verify` 校验 `upstream_workflow`，不用手动发 GitHub Releases）以及带外审批流程，全在里面。想要自己的 Einfacht 版本？直接 fork 过去自己改，推到自己仓库的 `main` 就会自动产出无密钥 OIDC 证明——没有中心化发版私钥卡脖子，这就是自由发版。想切去哪个 fork、降级，还是随时再切回上游，消费仓一条签批过的 `suite.switch` 来回自由切换。
+核心检查只用 Python 3.11+ 标准库。CLI 规则与运维细节**故意不**在这里再抄一份——第二份手册早晚会腐烂。人类和 Coding Agent 共用的、我们会持续更新的唯一操作手册是 [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)：`REFLECT_PARALLEL`、`main` 滚动主干无密钥 OIDC 升级（经 `gh attestation verify` 校验 `upstream_workflow`，不用手动发 GitHub Releases）以及带外审批流程，全在里面。想要自己的 Einfacht 版本？直接 fork 过去自己改，推到自己仓库的 `main` 就会自动产出无密钥 OIDC 证明——没有中心化发版私钥卡脖子，这就是自由发版。想切去哪个 fork、降级，还是随时再切回上游，消费仓一条签批过的 `suite.switch` 来回自由切换。
 
 审批后端也不是绑死在某一个实现上的。你完全可以照着 [zreflect/trust.py](zreflect/trust.py) 和 [zreflect/trust_core.py](zreflect/trust_core.py) 的接口，自己接硬件密钥、审批队列或各种定制玩法。[PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) 只是其中一个可选参考实现（Ed25519 + ML-DSA-65；POSIX 以 `root` 运行，Windows 以 `SYSTEM`/管理员加 `icacls` NTFS ACL 隔离）。启用签批校验时运行期只依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
 
@@ -65,7 +84,7 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 | `2026-12-18`–`2026-12-25` | `shell=False`、可插拔闸门与并行 CI | 加上 `--auto` 轮询与 `macos-latest` CI；题单、原则和台账统一迁到第 0 字节 JSON 头和公共 `gate.run_steps`（`shell=False`）；新增可插拔 `check_arch` / `check_contracts` / `check_deadcode`；并行执行收口为 `knobs.json` 必填 `REFLECT_PARALLEL`，`gates.yml` 拆成 3 个并行 job，OIDC 发版证明改为等 `gates` 和 `readme-sync` 全绿再签。 |
 | `2026-12-26` | 精简退役与可选并行旋钮 | 批量退役 12 个封装/表演性闸门（Q88），并将 `REFLECT_PARALLEL` 改为可选严格 JSON 布尔值（缺省默认 `false`）。 |
 | `2026-12-27` | `file.edit`、定格 `steps` 与纯 JSON 状态 | 控制面收归 `knobs.json`，`suite.switch` 升为 owner-only；普通审批收拢为 `file.edit`（保留旧名兼容）；`steps` 定格为 `[{argv, rc?}]` 并移除 `contains`/`not_contains`/`env` 与白名单；`{python}` 迁为 `python3`；砍掉时间戳等死字段，并退役 `STATE.md`/`PRINCIPLES.md` 渲染视图，只留 JSON 唯一真源。 |
-| `2026-12-28` | 一日拆迁：连斩 `impact`、`gate`、`registry`、`meta` | 锁定 `knobs.py` 与独立 `steps.py`（`run_step`/`run_steps_serial`、扁平 AND-skip `steps.json`、单飞去重、删隐式运行缓存，Q92），删掉 `impact.py`、`gate.py`、`registry.py`（收归 `i18n.py`、`steps.py`、`harness.py`），随后把刚拆出来的 `meta.py`（Q93）连同 `GATE`/`MODULE` 声明与 `REFLECT_PHASES` 一并退役——编排收归 `knobs.json`（`REFLECT_GATES`，复用 `steps` 语法），`harness.py` 从 1,072 行砍到 709 行。 |
+| `2026-12-28` | 一日拆迁：连斩 `impact`、`gate`、`registry`、`meta` | 锁定 `knobs.py` 与独立 `steps.py`（`run_step`/`run_steps_serial`、扁平 AND-skip `steps.json`、单飞去重、删隐式运行缓存，Q92），删掉 `impact.py`、`gate.py`、`registry.py`（收归 `i18n.py`、`steps.py`、`harness.py`），随后把刚拆出来的 `meta.py`（Q93）连同 `GATE`/`MODULE` 声明与 `REFLECT_PHASES` 一并退役——编排收归 `knobs.json`（`REFLECT_GATES`，复用 `steps` 语法），`harness.py` 从 1,072 行砍到 [[harness_lines]] 行。 |
 
 ## 🗂️ 仓库文件地图
 

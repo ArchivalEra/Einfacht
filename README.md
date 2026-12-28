@@ -20,9 +20,28 @@ Coding agents love saying "all checks passed" and "numbers updated." Einfacht is
 | `questions/` | Open work (byte-0 JSON header + `steps`/`argv`) | Closes only when `check_questions.py` gets `rc=0` under `shell=False` — clicking Close proves nothing |
 | `HISTORY.md` | Design notes & post-mortems | The one file allowed to tell stories; kept outside every scanned surface |
 
+## 🚀 Install
+
+Requires Python 3.11+ (stdlib only for core checks). Run from your target repository root:
+
+```bash
+# 1. Copy the sealed suite and ruff config from your Einfacht checkout
+cp -r /path/to/Einfacht/zreflect /path/to/Einfacht/ruff.toml .
+
+# 2. Scaffold config, questions/, and reflect-local/hook.py (never overwrites existing files)
+python3 zreflect/facts.py --init
+
+# 3. Install the reversible pre-commit chain wrapper (leaves core.hooksPath untouched)
+python3 reflect-local/hook.py --chain
+```
+
+Optional:
+- **Trust & approvals**: `pip install cryptography` then `python3 zreflect/trust.py --init --pub /path/to/signing_pub.pem`
+- **Upgrades later**: never hand-copy `zreflect/`; run `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .`
+
 ## 📘 Single manual & pluggable trust
 
-Core checks run on Python 3.11+ with the standard library alone. Setup commands and CLI rules are intentionally **not** copied into this README — a second manual always rots. The one living manual we keep up to date for both humans and coding agents is [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): start there for `REFLECT_PARALLEL`, rolling keyless OIDC upgrades from `main` (`gh attestation verify` against `upstream_workflow`, with no manual GitHub Releases), and out-of-band approval loops. Want your own Einfacht? Fork it, tweak it, push to your fork's `main`, and OIDC attests your releases automatically — no gatekept release keys required. Consumers can switch to a fork, downgrade, or switch right back upstream anytime with owner-signed `suite.switch`.
+Core checks run on Python 3.11+ with the standard library alone. CLI rules and operational details are intentionally **not** copied into this README — a second manual always rots. The one living manual we keep up to date for both humans and coding agents is [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): start there for `REFLECT_PARALLEL`, rolling keyless OIDC upgrades from `main` (`gh attestation verify` against `upstream_workflow`, with no manual GitHub Releases), and out-of-band approval loops. Want your own Einfacht? Fork it, tweak it, push to your fork's `main`, and OIDC attests your releases automatically — no gatekept release keys required. Consumers can switch to a fork, downgrade, or switch right back upstream anytime with owner-signed `suite.switch`.
 
 Approval signing is also pluggable, not welded to one backend. You can build your own signing queues, hardware-key gates, or custom workflows directly against [zreflect/trust.py](zreflect/trust.py) and [zreflect/trust_core.py](zreflect/trust_core.py). [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) is just one optional reference implementation (Ed25519 + ML-DSA-65; `root` on POSIX, `SYSTEM` / Administrator with `icacls` NTFS ACLs on Windows). Opt-in trust verification uses unmodified, unbundled `cryptography` (optional static checks: `ruff`, `mypy`).
 
@@ -65,7 +84,7 @@ Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live
 | `2026-12-18`–`2026-12-25` | `shell=False`, pluggable gates & parallel CI | Added `--auto` polling and `macos-latest` CI; migrated questions, rules, and facts to byte-0 JSON headers and shared `gate.run_steps` (`shell=False`); added pluggable `check_arch`, `check_contracts`, and `check_deadcode` gates; unified parallel runs behind explicit `REFLECT_PARALLEL` in `knobs.json`, split `gates.yml` into 3 parallel jobs, and gated OIDC attestations on passing `gates` + `readme-sync`. |
 | `2026-12-26` | Pruning & optional parallel knob | Retired 12 wrapper/theater gates (Q88) and switched `REFLECT_PARALLEL` to an optional strict JSON bool (defaults to `false` when omitted). |
 | `2026-12-27` | `file.edit`, frozen `steps` & JSON-only state | Consolidated the control plane into `knobs.json`, elevated `suite.switch` to owner-only, collapsed non-owner approval actions into `file.edit` (keeping legacy verification aliases), froze `steps` at `[{argv, rc?}]` without `contains`/`not_contains`/`env` or an `argv[0]` allowlist, migrated `{python}` to `python3`, stripped dead/timestamp fields, and retired rendered `STATE.md`/`PRINCIPLES.md` views in favor of `FACTS.json` + `reflect-local/principles.json`. |
-| `2026-12-28` | One-day demolition: retired `impact`, `gate`, `registry`, `meta` | Locked `knobs.py` and standalone `steps.py` (`run_step`/`run_steps_serial`, flat AND-skip `steps.json`, single-flight dedup, no run cache, Q92), deleted `impact.py`, `gate.py`, and `registry.py` (into `i18n.py`, `steps.py`, and `harness.py`), then also retired `meta.py` (briefly extracted as Q93), `GATE`/`MODULE` dicts, and `REFLECT_PHASES` — moving gate orchestration into `knobs.json` (`REFLECT_GATES`, `steps` syntax) and trimming `harness.py` from 1,072 to 709 lines. |
+| `2026-12-28` | One-day demolition: retired `impact`, `gate`, `registry`, `meta` | Locked `knobs.py` and standalone `steps.py` (`run_step`/`run_steps_serial`, flat AND-skip `steps.json`, single-flight dedup, no run cache, Q92), deleted `impact.py`, `gate.py`, and `registry.py` (into `i18n.py`, `steps.py`, and `harness.py`), then also retired `meta.py` (briefly extracted as Q93), `GATE`/`MODULE` dicts, and `REFLECT_PHASES` — moving gate orchestration into `knobs.json` (`REFLECT_GATES`, `steps` syntax) and trimming `harness.py` from 1,072 to [[harness_lines]] lines. |
 
 ## 🗂️ Repository map
 

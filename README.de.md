@@ -20,9 +20,28 @@ Coding-Agents behaupten gern „alle Prüfungen bestanden“ und „Zahlen aktua
 | `questions/` | Offene Arbeit (JSON-Kopf ab Byte 0 + `steps`/`argv`) | Schließt erst, wenn `check_questions.py` unter `shell=False` `rc=0` sieht — „Close“ klicken beweist nichts |
 | `HISTORY.md` | Hintergrund & Post-Mortems | Die einzige Datei, in der Prosa erlaubt ist; von allen Scanflächen ausgeschlossen |
 
+## 🚀 Installation
+
+Erfordert Python 3.11+ (nur Standardbibliothek für Kernprüfungen). Im Root des Ziel-Repositories ausführen:
+
+```bash
+# 1. Versiegelten Kern und ruff-Konfiguration aus deinem Einfacht-Checkout kopieren
+cp -r /path/to/Einfacht/zreflect /path/to/Einfacht/ruff.toml .
+
+# 2. Grundkonfiguration, questions/ und reflect-local/hook.py anlegen (überschreibt nichts)
+python3 zreflect/facts.py --init
+
+# 3. Umkehrbaren pre-commit-Chain-Wrapper installieren (lässt core.hooksPath unberührt)
+python3 reflect-local/hook.py --chain
+```
+
+Optional:
+- **Vertrauen & Freigaben**: `pip install cryptography` und dann `python3 zreflect/trust.py --init --pub /path/to/signing_pub.pem`
+- **Spätere Upgrades**: `zreflect/` nie von Hand kopieren; stattdessen `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .`
+
 ## 📘 Zentrales Handbuch & austauschbare Freigaben
 
-Die Kernprüfungen brauchen nur Python 3.11+ und die Standardbibliothek. Setup-Befehle und CLI-Regeln werden hier absichtlich **nicht** wiederholt — ein zweites Handbuch veraltet immer. Das eine lebende Handbuch, das wir für Mensch und Coding-Agent aktuell halten, ist [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): dort stehen `REFLECT_PARALLEL`, schlüssellose Rolling-OIDC-Upgrades auf `main` (`gh attestation verify` gegen `upstream_workflow`, ohne manuelle GitHub Releases) und Out-of-Band-Freigaben. Willst du dein eigenes Einfacht? Einfach forken, anpassen und auf das eigene `main` pushen — OIDC testiert deine eigenen Releases automatisch, ganz ohne zentrale Release-Schlüssel. Auf einen Fork wechseln, downgraden oder jederzeit zurück zum Upstream geht über ein signiertes `suite.switch`.
+Die Kernprüfungen brauchen nur Python 3.11+ und die Standardbibliothek. CLI-Regeln und Betriebsdetails werden hier absichtlich **nicht** wiederholt — ein zweites Handbuch veraltet immer. Das eine lebende Handbuch, das wir für Mensch und Coding-Agent aktuell halten, ist [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): dort stehen `REFLECT_PARALLEL`, schlüssellose Rolling-OIDC-Upgrades auf `main` (`gh attestation verify` gegen `upstream_workflow`, ohne manuelle GitHub Releases) und Out-of-Band-Freigaben. Willst du dein eigenes Einfacht? Einfach forken, anpassen und auf das eigene `main` pushen — OIDC testiert deine eigenen Releases automatisch, ganz ohne zentrale Release-Schlüssel. Auf einen Fork wechseln, downgraden oder jederzeit zurück zum Upstream geht über ein signiertes `suite.switch`.
 
 Auch die Freigabe-Signatur ist kein Zwangspaket. Du kannst eigene Signier-Queues, Hardware-Key-Prüfungen oder beliebige Workflows direkt gegen [zreflect/trust.py](zreflect/trust.py) und [zreflect/trust_core.py](zreflect/trust_core.py) bauen. [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) ist nur eine optionale Referenzimplementierung (Ed25519 + ML-DSA-65; unter POSIX als `root`, unter Windows als `SYSTEM`/Administrator mit `icacls`-NTFS-ACLs). Die optionale Vertrauensprüfung nutzt unverändertes, nicht mitgeliefertes `cryptography` (optional: `ruff`, `mypy`).
 
@@ -65,7 +84,7 @@ Frühere Notizen (inklusive der Vorgeschichte ab `2026-09-26` in `Octave-Full-Wa
 | `2026-12-18`–`2026-12-25` | `shell=False`, Plug-in-Tore & parallele CI | `--auto`-Polling und `macos-latest`-CI ergänzt; Fragen, Regeln und Fakten auf JSON-Header ab Byte 0 und gemeinsames `gate.run_steps` (`shell=False`) umgestellt; `check_arch`, `check_contracts` und `check_deadcode` als Plug-in-Tore ergänzt; Parallelität hinter explizitem `REFLECT_PARALLEL` in `knobs.json` gebündelt, `gates.yml` in 3 parallele Jobs geteilt und OIDC-Atteste an grünes `gates` + `readme-sync` gekoppelt. |
 | `2026-12-26` | Rückbau & optionaler Parallel-Schalter | 12 Wrapper-/Theater-Tore zurückgebaut (Q88) und `REFLECT_PARALLEL` auf optionales striktes JSON-Bool umgestellt (Standard `false`, falls weggelassen). |
 | `2026-12-27` | `file.edit`, eingefrorene `steps` & reines JSON | Steuerung in `knobs.json` gebündelt, `suite.switch` auf owner-only angehoben, normale Freigaben zu `file.edit` vereint (alte Namen bleiben prüfbar), `steps` auf `[{argv, rc?}]` ohne `contains`/`not_contains`/`env` und Allowlist eingefroren, `{python}` auf `python3` umgestellt, tote Zeitstempel entfernt und gerenderte `STATE.md`/`PRINCIPLES.md`-Ansichten zugunsten von JSON-Einzelquellen abgeschafft. |
-| `2026-12-28` | Ein-Tages-Rückbau: `impact`, `gate`, `registry`, `meta` raus | `knobs.py` und eigenständiges `steps.py` (`run_step`/`run_steps_serial`, flaches AND-Skip-`steps.json`, Single-Flight-Dedup, ohne Lauf-Cache, Q92) festgezogen, `impact.py`, `gate.py` und `registry.py` entfernt (in `i18n.py`, `steps.py` und `harness.py` überführt) und anschließend das kurz zuvor extrahierte `meta.py` (Q93) samt `GATE`/`MODULE`-Dicts und `REFLECT_PHASES` ebenfalls zurückgebaut — Gate-Orchestrierung liegt jetzt in `knobs.json` (`REFLECT_GATES`, `steps`-Syntax), `harness.py` von 1.072 auf 709 Zeilen geschrumpft. |
+| `2026-12-28` | Ein-Tages-Rückbau: `impact`, `gate`, `registry`, `meta` raus | `knobs.py` und eigenständiges `steps.py` (`run_step`/`run_steps_serial`, flaches AND-Skip-`steps.json`, Single-Flight-Dedup, ohne Lauf-Cache, Q92) festgezogen, `impact.py`, `gate.py` und `registry.py` entfernt (in `i18n.py`, `steps.py` und `harness.py` überführt) und anschließend das kurz zuvor extrahierte `meta.py` (Q93) samt `GATE`/`MODULE`-Dicts und `REFLECT_PHASES` ebenfalls zurückgebaut — Gate-Orchestrierung liegt jetzt in `knobs.json` (`REFLECT_GATES`, `steps`-Syntax), `harness.py` von 1.072 auf [[harness_lines]] Zeilen geschrumpft. |
 
 ## 🗂️ Repository-Karte
 

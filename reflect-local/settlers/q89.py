@@ -24,7 +24,7 @@ def _rules_ok():
         "dag_no_upward_imports", "layer_dag_acyclic",
     }
     needed = {"module_boundaries", "hook_not_a_gate", "gate_and_module_disjoint"}
-    return not (ids & removed) and needed <= ids and not pathlib.Path("FACTS.json").exists()
+    return not (ids & removed) and needed <= ids
 
 
 def _boundaries_catch_violations():

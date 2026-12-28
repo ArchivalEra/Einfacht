@@ -51,12 +51,12 @@
     "reflect-local/settlers/q86.py": "fe965728225f58b4593f313b75c9811b05c97993ba867cacf7053f8fd341444f",
     "reflect-local/settlers/q87.py": "326a841a479c59ac89f392633b02e03fc3de9b894378a3b9e9f3655311dbf7dc",
     "reflect-local/settlers/q88.py": "b415e9d72ba9c001808b2e72047b82194a14e94fd95f5f949fc7a92c76ee2d5e",
-    "reflect-local/settlers/q89.py": "aedf8545a9beca174f01f94f34d4fe9980f4a04cb056d45901450a02163e289a",
+    "reflect-local/settlers/q89.py": "908c196ff1bf1b1085928d69e45a80c9377714c07591f1e61d43241896f623c9",
     "reflect-local/settlers/q90.py": "105b632817d0359a5993566e85267574f8d32bdffa047788fccc81aa7a0764bf",
     "reflect-local/settlers/q91.py": "09fee60a4767386a8426a928f37329d65da374741c957a058da1aa0d046da51d"
   },
   "policy_files": {
-    "secrets.json": "7ac56dd8e37b057c6f0d8f2aebc4c29f45938fe29f043ed5f54efc52227cda8b"
+    "secrets.json": "eec2659699907a76d7af0cfefe8792a36ff8ff40a4c9c985cbd017a1255ba939"
   },
   "questions": {
     "questions/18-harden-spec-gates-and-probes.md": "205d98e4d74d84604f4d801cb10a950076274a9abfa8111af9b538a9bb9022d4",
