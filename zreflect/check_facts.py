@@ -9,11 +9,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
 import facts as ledger  # noqa: E402
-import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-from gate import fatal, finish, main_selftest_or, repo  # noqa: E402
-from i18n import M  # noqa: E402
+from i18n import M, fatal, finish, guard_nonempty, main_selftest_or  # noqa: E402
 
 _DEFAULT_NAKED_MIN = int(knobs.default("REFLECT_NAKED_MIN"))
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
@@ -31,13 +29,10 @@ def _default_doc():
 
 
 def _bare_min():
-    raw_val = knobs.raw("REFLECT_NAKED_MIN")
-    if raw_val is None or not str(raw_val).strip():
-        return _DEFAULT_NAKED_MIN
-    s = str(raw_val).strip()
-    if not (s.isascii() and s.isdigit() and int(s) > 0):
-        raise SystemExit(fatal(M("facts.bad_bare_min", value=s))) from None
-    return int(s)
+    val, bad = knobs.positive_int("REFLECT_NAKED_MIN", default=_DEFAULT_NAKED_MIN)
+    if bad is not None:
+        raise SystemExit(fatal(M("facts.bad_bare_min", value=bad))) from None
+    return val
 
 
 def _number_lines(doc_text):
@@ -114,7 +109,7 @@ def _docs_to_scan(argv):
 
 
 def _scan_doc_item(doc_name, argv, f, single_doc):
-    p = gate.repo_path(doc_name)
+    p = knobs.resolve_path(doc_name)
     if not os.path.exists(p):
         if single_doc and argv:
             return None, None, fatal(M("facts.doc_missing", path=p))
@@ -133,7 +128,7 @@ def _scan_absent_ledger(docs, argv):
     import trust  # noqa: PLC0415
     probs = []
     for doc_name in docs:
-        p = gate.repo_path(doc_name)
+        p = knobs.resolve_path(doc_name)
         if not os.path.exists(p):
             if len(docs) == 1 and argv:
                 return None, fatal(M("facts.doc_missing", path=p))
@@ -141,14 +136,14 @@ def _scan_absent_ledger(docs, argv):
             continue
         with open(p, encoding="utf-8") as fh:
             probs += _cite_problems(fh.read(), {}, doc_name)
-    probs += trust.check_knobs_anchor(repo())
+    probs += trust.check_knobs_anchor(knobs.repo())
     return probs, None
 
 
 def _scan_present_ledger(docs, argv, f):
     import trust  # noqa: PLC0415
     if not f:
-        return [M("facts.empty_ledger")] + trust.check_knobs_anchor(repo()), None
+        return [M("facts.empty_ledger")] + trust.check_knobs_anchor(knobs.repo()), None
     probs = []
     for doc_name in docs:
         dprobs, text, err_rc = _scan_doc_item(doc_name, argv, f, len(docs) == 1)
@@ -158,18 +153,18 @@ def _scan_present_ledger(docs, argv, f):
             probs.append(M("facts.doc_missing", path=doc_name))
             continue
         probs += dprobs
-    return probs + trust.check_knobs_anchor(repo()), None
+    return probs + trust.check_knobs_anchor(knobs.repo()), None
 
 
 def run(argv):
     docs = _docs_to_scan(list(argv))
-    rc = gate.guard_nonempty("check_facts", docs, M("facts.scanned_docs"))
+    rc = guard_nonempty("check_facts", docs, M("facts.scanned_docs"))
     if rc:
         return rc
     facts_name = knobs.get("REFLECT_FACTS")
-    led_path = repo(facts_name)
+    led_path = knobs.repo(facts_name)
     if not os.path.exists(led_path):
-        if (knobs.raw("REFLECT_MEASURE_MODULE") or "").strip():
+        if knobs.is_set("REFLECT_MEASURE_MODULE"):
             return fatal(M("facts.ledger_missing", name=facts_name))
         probs, err_rc = _scan_absent_ledger(docs, argv)
         if err_rc is not None:
@@ -257,7 +252,7 @@ def _absent_ledger_scan_ok():
             fh.write("all clean 12345\n")
         with open(dangling_p, "w", encoding="utf-8") as fh:
             fh.write("see [[nope]]\n")
-        with patch.object(gate, "GATE_REPO", td):
+        with patch.dict(os.environ, {knobs.ENV_ROOT: td}):
             with patch.object(trust, "check_knobs_anchor", return_value=[]):
                 ok_probs, ok_rc = _scan_absent_ledger(["CLEAN.md"], [])
                 dang_probs, dang_rc = _scan_absent_ledger(["DANGLING.md"], [])
@@ -292,7 +287,7 @@ def _run_empty_ledger_ok():
         with open(os.path.join(td, "DOC.md"), "w", encoding="utf-8") as fh:
             fh.write("number 99999\n")
         buf = io.StringIO()
-        with (patch.object(gate, "GATE_REPO", td),
+        with (patch.dict(os.environ, {knobs.ENV_ROOT: td}),
               patch.object(knobs, "get_list", return_value=["DOC.md"]),
               patch.object(trust, "check_knobs_anchor", return_value=[]),
               contextlib.redirect_stderr(buf)):
@@ -322,7 +317,7 @@ def _missing_doc_reported_ok():
             return real_scan(doc_name, argv, f, single_doc)
 
         buf = io.StringIO()
-        with (patch.object(gate, "GATE_REPO", td),
+        with (patch.dict(os.environ, {knobs.ENV_ROOT: td}),
               patch.object(knobs, "get_list", return_value=["MISSING.md", "EXISTS.md"]),
               patch.object(ledger, "load_or_fatal", return_value=led),
               patch.object(trust, "check_knobs_anchor", return_value=[]),
@@ -336,25 +331,21 @@ def _bad_naked_min_fatals_ok():
     import contextlib  # noqa: PLC0415
     import io  # noqa: PLC0415
     import tempfile  # noqa: PLC0415
-    old_repo = gate.GATE_REPO
-    with tempfile.TemporaryDirectory() as d:
-        gate.GATE_REPO = d
-        try:
-            for bad in ("abc", "0", "-1", "100.0", "1e2", "1_000"):
-                with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
-                    fh.write(f'{{"REFLECT_NAKED_MIN": "{bad}"}}\n')
-                with contextlib.redirect_stderr(io.StringIO()):
-                    try:
-                        _bare_min()
-                        return False
-                    except SystemExit as exc:
-                        if exc.code != 2:
-                            return False
+    from unittest.mock import patch  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {knobs.ENV_ROOT: d}):
+        for bad in ("abc", "0", "-1", "100.0", "1e2", "1_000"):
             with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
-                fh.write('{"REFLECT_NAKED_MIN": "42"}\n')
-            return _bare_min() == 42
-        finally:
-            gate.GATE_REPO = old_repo
+                fh.write(f'{{"REFLECT_NAKED_MIN": "{bad}"}}\n')
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    _bare_min()
+                    return False
+                except SystemExit as exc:
+                    if exc.code != 2:
+                        return False
+        with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"REFLECT_NAKED_MIN": "42"}\n')
+        return _bare_min() == 42
 
 
 GATE = {"knobs": ("REFLECT_DOCS", "REFLECT_FACTS", "REFLECT_NAKED_MIN")}

@@ -38,8 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import knobs  # noqa: E402
 from doc import CITE_RE, DATED_RECORD, living_lines  # noqa: E402
 from facts import facts_of, load_or_fatal, value_of  # noqa: E402
-from gate import fatal, finish, guard_nonempty, main_selftest_or, repo  # noqa: E402
-from i18n import M  # noqa: E402
+from i18n import M, fatal, finish, guard_nonempty, main_selftest_or  # noqa: E402
 
 SHA_NEAR = re.compile(r"sha|hash|commit|digest|checksum|fingerprint|校验|指纹", re.I)
 SHA_TOKEN = re.compile(r"(?<![0-9A-Fa-f`])([0-9A-Fa-f]{8,64})(?![0-9A-Fa-f`])")
@@ -145,7 +144,7 @@ def _load_docs(names):
     `docs` (`guard_nonempty` rules on emptiness)."""
     docs = {}
     for name in names:
-        p = repo(name)
+        p = knobs.repo(name)
         if os.path.exists(p):
             with open(p, encoding="utf-8", errors="replace") as fh:
                 docs[name] = fh.read()
@@ -158,8 +157,8 @@ def run(argv):
     if rc:
         return rc
     facts_name = knobs.get("REFLECT_FACTS")
-    facts_path = repo(facts_name)
-    has_collector = bool((knobs.raw("REFLECT_MEASURE_MODULE") or "").strip())
+    facts_path = knobs.repo(facts_name)
+    has_collector = knobs.is_set("REFLECT_MEASURE_MODULE")
     retired = knobs.get_list("REFLECT_RETIRED", empty_means_off=True)
     if not os.path.exists(facts_path):
         if has_collector:

@@ -2,14 +2,14 @@
 """Module-level snapshot aliasing gate.
 
 Guards against mutable global snapshots in ``zreflect/*.py``:
-``from gate import GATE_REPO`` freezes a value copy at import time, and
+``from knobs import GATE_REPO`` freezes a value copy at import time, and
 top-level derived assignments such as ``OUT = repo("L.json")`` freeze its
 derived value. Import the module and read the attribute on demand instead.
 
 Boundaries:
   - Static AST analysis flags risk shapes without proving runtime reassignment.
   - Assignments outside the scan surface (``REFLECT_SNAPSHOT_ROOT``, defaulting
-    to ``gate.zdir()``) are invisible.
+    to ``knobs.zdir()``) are invisible.
 """
 from __future__ import annotations
 
@@ -18,10 +18,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate  # noqa: E402
 import knobs  # noqa: E402
-from gate import fatal, finish, main_selftest_or  # noqa: E402
-from i18n import M  # noqa: E402
+import steps as steps_mod  # noqa: E402
+from i18n import M, fatal, finish, main_selftest_or  # noqa: E402
 
 KNOB = "REFLECT_SNAPSHOT_ROOT"
 
@@ -279,12 +278,10 @@ def problems(paths=None, sources=None):
 
 def run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    configured = (knobs.raw(KNOB) or "").strip()
-    root = gate.zdir() if not configured \
-        else os.path.join(gate.GATE_REPO, configured)
-    if not os.path.isdir(root):
-        return fatal(M("snapshot.scan_empty_dir", root=root))
-    paths = gate.py_sources(root)
+    root = knobs.zdir() if not knobs.is_set(KNOB) else knobs.repo_path(KNOB)
+    if not root or not os.path.isdir(root):
+        return fatal(M("snapshot.scan_empty_dir", root=root or ""))
+    paths = knobs.py_sources(root)
     if not paths:
         return fatal(M("snapshot.scan_empty_dir", root=root))
     probs = problems(paths)
@@ -373,18 +370,15 @@ def _cases_derived():
 
 def _default_root_case():
     """Default scan anchors at tool repo regardless of cwd."""
-    import subprocess  # noqa: PLC0415
     import tempfile  # noqa: PLC0415
-    d = tempfile.mkdtemp()
-    env = {k: v for k, v in os.environ.items() if k != KNOB}
-    try:
-        p = subprocess.run([sys.executable, os.path.abspath(__file__)],
-                           cwd=d, env=env, capture_output=True, text=True,
-                           timeout=120, encoding="utf-8", errors="replace")
-        return p.returncode == 0
-    finally:
-        import shutil  # noqa: PLC0415
-        shutil.rmtree(d, True)
+    with tempfile.TemporaryDirectory() as d:
+        rc, _out = steps_mod.run_step(
+            {"argv": [sys.executable, os.path.abspath(__file__)]},
+            cwd=d,
+            root=d,
+            timeout=knobs.positive_number("REFLECT_REPLAY_TIMEOUT")[0],
+        )
+        return rc == 0
 
 
 def _cases():

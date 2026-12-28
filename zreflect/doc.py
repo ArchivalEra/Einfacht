@@ -11,11 +11,10 @@ import sys
 from typing import Any, NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
+import meta  # noqa: E402
 import steps as steps_mod  # noqa: E402
-from gate import main_selftest_or  # noqa: E402
 
 VALID_STATUS = ("ready-for-agent", "ready-for-human", "resolved")
 CLOSED_STATUS = ("resolved",)
@@ -61,10 +60,10 @@ def _parse_json_question(text):
     prefix_len = len(JSON_HDR_OPEN_CRLF) if text.startswith(JSON_HDR_OPEN_CRLF) else len(JSON_HDR_OPEN)
     dec = json.JSONDecoder(object_pairs_hook=_reject_dup_keys)
     try:
-        meta, end = dec.raw_decode(text, prefix_len)
+        qmeta, end = dec.raw_decode(text, prefix_len)
     except ValueError as exc:
         return {}, "", f"invalid JSON header: {exc}"
-    if not isinstance(meta, dict):
+    if not isinstance(qmeta, dict):
         return {}, "", "JSON header must be an object"
     tail = text[end:]
     close_len = len(JSON_HDR_CLOSE)
@@ -76,7 +75,7 @@ def _parse_json_question(text):
         return {}, "", "missing closing ``` fence after JSON header"
     if rest and not rest.startswith(("\n", "\r\n")):
         return {}, "", "unexpected characters after closing ``` fence"
-    return meta, rest.strip(), None
+    return qmeta, rest.strip(), None
 
 
 def parse_question_record(text):
@@ -88,10 +87,10 @@ def parse_question_record(text):
 
 def status_of(text):
     """Normalized `Status` word (lowercased) -- single yardstick for question status."""
-    meta, _body, err = parse_question_record(text)
+    qmeta, _body, err = parse_question_record(text)
     if err:
         return ""
-    raw_val = meta.get("status")
+    raw_val = qmeta.get("status")
     raw = raw_val.strip().lower() if isinstance(raw_val, str) else ""
     return raw.split()[0] if raw else ""
 
@@ -110,8 +109,16 @@ def question_sort_key(name):
 
 def collect_questions(d=None, root=None):
     """Read `{rel_path: content}` for all `*.md` files under the configured questions dir."""
-    rel_dir = d or knobs.get("REFLECT_QUESTIONS", root).strip().rstrip("/") or knobs.default("REFLECT_QUESTIONS")
-    base = os.path.join(root or gate.GATE_REPO, rel_dir)
+    base_root = knobs.repo_root(root)
+    if d:
+        rel_dir = d.strip().rstrip("/")
+        base = os.path.join(base_root, rel_dir)
+    else:
+        resolved = knobs.repo_path("REFLECT_QUESTIONS", base_root)
+        if not resolved:
+            return {}
+        base = resolved
+        rel_dir = knobs.get("REFLECT_QUESTIONS", base_root).strip().rstrip("/")
     files: dict[str, str] = {}
     if os.path.isdir(base):
         for f in sorted(os.listdir(base), key=question_sort_key):
@@ -120,9 +127,12 @@ def collect_questions(d=None, root=None):
                     files["%s/%s" % (rel_dir, f)] = fh.read()
     return files
 
+
 def steps_shape_problems(steps, *, root=None):
-    """Validate structured `steps` against `{argv, rc?}` plus optional `<repo>/steps.json` fields."""
-    return steps_mod.step_shape_problems(steps, root=root)
+    """Validate structured `steps` against `{argv, rc?}` plus optional `<repo>/<steps_file>` fields."""
+    return steps_mod.step_shape_problems(
+        steps, root=root, steps_file=knobs.get("REFLECT_STEPS", root),
+    )
 
 
 def _display_arg(arg):
@@ -135,8 +145,7 @@ def format_steps_display(steps):
     """One-way human display string for structured `steps` (never parsed back to execute)."""
     parts = []
     for step in steps:
-        argv = step["argv"]
-        shown = ["python3" if i == 0 and a == "{python}" else a for i, a in enumerate(argv)]
+        shown = steps_mod.format_argv_display(step["argv"])
         txt = " ".join(_display_arg(a) for a in shown).replace("\r", " ").replace("\n", " ")
         parts.append(txt)
     return " && ".join(parts)
@@ -151,10 +160,10 @@ class Rule(NamedTuple):
 
 
 def _one_question_exec_problems(fname, body, *, root=None):
-    meta, _b, err = parse_question_record(body)
+    qmeta, _b, err = parse_question_record(body)
     if err:
         return [i18n.M("doc.corrupt_json", path=fname, error=err)]
-    sv = meta.get("settling")
+    sv = qmeta.get("settling")
     if isinstance(sv, dict) and sv.get("kind") == "command":
         s_errs = steps_shape_problems(sv.get("steps"), root=root)
         if s_errs:
@@ -177,16 +186,25 @@ def _question_exec_problems(qdir, *, root=None):
 
 def all_exec_position_problems(root=None):
     """Collect prose-in-command errors across `questions/*.md`."""
-    base = root or gate.GATE_REPO
+    base = knobs.repo_root(root)
     return _question_exec_problems(knobs.repo_path("REFLECT_QUESTIONS", base), root=base)
 
 
 _LAYER_RANK = {
-    "knobs": 0, "steps": 0, "meta": 0, "i18n": 1, "gate": 2,
-    "trust_core": 3, "doc": 4,
-    "trust": 5, "next": 5, "registry": 6, "facts": 7,
-    "harness": 8,
+    "knobs": 0, "meta": 0, "steps": 0,
+    "i18n": 1,
+    "trust_core": 2,
+    "doc": 3,
+    "trust": 4, "next": 4,
+    "facts": 5,
+    "harness": 6,
 }
+
+_ENV_EXEMPT_FILES = frozenset({
+    "knobs", "knobs.py",
+    "trust", "trust.py",
+    "trust_core", "trust_core.py",
+})
 
 
 def _imp_mod(name):
@@ -223,45 +241,106 @@ def _ast_imports(path, *, prod_only=False):
     return out
 
 
-def _top_assigns(path):
-    with open(path, encoding="utf-8") as fh:
-        tree = ast.parse(fh.read())
-    out: set[str] = set()
-    for st in tree.body:
-        if isinstance(st, ast.Assign):
-            out.update(t.id for t in st.targets if isinstance(t, ast.Name))
-        elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name):
-            out.add(st.target.id)
-    return out
+def _record_env_import(node, os_names, environ_names, getenv_names):
+    if isinstance(node, ast.Import):
+        os_names.update(a.asname or a.name for a in node.names if a.name == "os")
+    elif isinstance(node, ast.ImportFrom) and node.module == "os":
+        for a in node.names:
+            target = environ_names if a.name == "environ" else (getenv_names if a.name == "getenv" else None)
+            if target is not None:
+                target.add(a.asname or a.name)
 
 
-def _plain_env_key(node):
-    key = None
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args:
-        is_getenv = isinstance(node.func.value, ast.Name) and node.func.value.id == "os" and node.func.attr == "getenv"
-        is_env_get = node.func.attr == "get" and isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "environ"
-        key = node.args[0] if (is_getenv or is_env_get) else None
-    elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) and node.value.attr == "environ":
-        key = node.slice
-    if isinstance(key, ast.Constant) and isinstance(key.value, str) and key.value.startswith("REFLECT_"):
+def _collect_env_aliases(stmts):
+    os_names: set[str] = set()
+    environ_names: set[str] = set()
+    getenv_names: set[str] = set()
+    for stmt in stmts:
+        for n in ast.walk(stmt):
+            _record_env_import(n, os_names, environ_names, getenv_names)
+    return os_names, environ_names, getenv_names
+
+
+def _is_environ_expr(node, os_names, environ_names):
+    return (
+        (isinstance(node, ast.Name) and node.id in environ_names)
+        or (
+            isinstance(node, ast.Attribute)
+            and node.attr == "environ"
+            and isinstance(node.value, ast.Name)
+            and node.value.id in os_names
+        )
+    )
+
+
+def _fmt_env_key(key):
+    if isinstance(key, ast.Constant) and isinstance(key.value, str):
         return key.value
-    return None
+    return ast.unparse(key)
+
+
+def _plain_env_keys(node, os_names, environ_names, getenv_names):
+    if isinstance(node, ast.Call) and node.args:
+        func = node.func
+        is_getenv = (
+            (isinstance(func, ast.Name) and func.id in getenv_names)
+            or (
+                isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name)
+                and func.value.id in os_names
+                and func.attr == "getenv"
+            )
+        )
+        is_env_method = (
+            isinstance(func, ast.Attribute)
+            and func.attr in ("get", "pop", "setdefault")
+            and _is_environ_expr(func.value, os_names, environ_names)
+        )
+        if is_getenv or is_env_method:
+            return [_fmt_env_key(node.args[0])]
+    elif (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.ctx, ast.Load)
+        and _is_environ_expr(node.value, os_names, environ_names)
+    ):
+        return [_fmt_env_key(node.slice)]
+    elif isinstance(node, ast.Compare):
+        hits: list[str] = []
+        prev = node.left
+        for op, comp in zip(node.ops, node.comparators, strict=False):
+            if isinstance(op, (ast.In, ast.NotIn)) and _is_environ_expr(comp, os_names, environ_names):
+                hits.append(_fmt_env_key(prev))
+            prev = comp
+        return hits
+    return []
 
 
 def direct_environ_hits(sources):
-    """Report non-knobs production sources reading `REFLECT_*` directly via `os.environ`."""
+    """Report non-exempt production sources reading `os.environ` / `os.getenv` directly."""
     out: list[str] = []
     for rel, text in sources:
-        if os.path.basename(rel) in ("knobs", "knobs.py"):
+        if os.path.basename(rel) in _ENV_EXEMPT_FILES:
             continue
         try:
             tree = ast.parse(text)
         except SyntaxError:
             continue
-        for stmt in tree.body:
-            if not _is_test_or_main(stmt):
-                out.extend(f"{rel}:{getattr(n, 'lineno', 0)}:{k}" for n in ast.walk(stmt) if (k := _plain_env_key(n)))
+        stmts = [stmt for stmt in tree.body if not _is_test_or_main(stmt)]
+        os_names, environ_names, getenv_names = _collect_env_aliases(stmts)
+        for stmt in stmts:
+            for n in ast.walk(stmt):
+                out.extend(
+                    f"{rel}:{getattr(n, 'lineno', 0)}:{k}"
+                    for k in _plain_env_keys(n, os_names, environ_names, getenv_names)
+                )
     return out
+
+
+def _is_imported_gate(zdir, mod_name):
+    mp = os.path.join(zdir, f"{mod_name}.py")
+    if os.path.isfile(mp):
+        return meta.is_gate_file(mp)
+    return meta.is_gate_candidate(f"{mod_name}.py")
 
 
 def _module_boundary_problems(zdir):
@@ -269,138 +348,169 @@ def _module_boundary_problems(zdir):
     kp = os.path.join(zdir, "knobs.py")
     if os.path.isfile(kp) and "ast" in _ast_imports(kp):
         out.append("knobs.py:ast")
-    gp = os.path.join(zdir, "gate.py")
-    gi = _ast_imports(gp) if os.path.isfile(gp) else set()
-    out.extend(sorted(f"gate.py:{m}" for m in gi if m in ("ast", "trust", "doc") or m.startswith("check_")))
-    out.extend(
-        f"{fn}:{m}"
-        for fn in sorted(os.listdir(zdir))
-        if fn.endswith(".py") and not fn.startswith("check_")
-        for m in sorted(_ast_imports(os.path.join(zdir, fn)))
-        if m.startswith("check_")
-    )
-    out.extend(
-        f"{m}->{dep}"
-        for m, rank in sorted(_LAYER_RANK.items(), key=lambda kv: (kv[1], kv[0]))
-        if os.path.isfile(os.path.join(zdir, f"{m}.py"))
-        for dep in sorted(_ast_imports(os.path.join(zdir, f"{m}.py"), prod_only=True))
-        if dep in _LAYER_RANK and _LAYER_RANK[dep] >= rank
-    )
+    for fn in sorted(os.listdir(zdir)):
+        if not fn.endswith(".py"):
+            continue
+        fp = os.path.join(zdir, fn)
+        if meta.is_gate_file(fp):
+            continue
+        out.extend(
+            f"{fn}:{m}"
+            for m in sorted(_ast_imports(fp))
+            if _is_imported_gate(zdir, m)
+        )
+    for m, rank in sorted(_LAYER_RANK.items(), key=lambda kv: (kv[1], kv[0])):
+        mp = os.path.join(zdir, f"{m}.py")
+        if not os.path.isfile(mp):
+            continue
+        _g_decl, m_decl, _tree = meta.parse_file(mp, f"zreflect/{m}.py")
+        if m_decl is not None and m_decl.get("layer") is not None and m_decl["layer"] != rank:
+            out.append(f"{m}:layer={m_decl['layer']}!={rank}")
+        out.extend(
+            f"{m}->{dep}"
+            for dep in sorted(_ast_imports(mp, prod_only=True))
+            if dep in _LAYER_RANK and _LAYER_RANK[dep] >= rank
+        )
     return out
 
 
 def boundary_problems(kind, root=None):
     """Evaluate one module-boundary principle (`module_boundaries`, `hook_not_a_gate`, `gate_and_module_disjoint`, `no_direct_reflect_env`)."""
-    base = root or gate.GATE_REPO
+    base = knobs.repo_root(root)
     zdir = os.path.join(base, "zreflect")
     if kind == "module_boundaries":
         return _module_boundary_problems(zdir) if os.path.isdir(zdir) else []
     ldir = os.path.join(base, knobs.dir_name("REFLECT_LOCAL_DIR", base))
     if kind == "hook_not_a_gate":
         cands = [os.path.join(ldir, "hook.py"), os.path.join(zdir, "hook.py.tmpl")]
-        return [os.path.relpath(p, base) for p in cands if os.path.isfile(p) and "GATE" in _top_assigns(p)]
+        return [os.path.relpath(p, base) for p in cands if os.path.isfile(p) and "GATE" in meta.top_decl_names(p)]
     if kind == "gate_and_module_disjoint":
         files = [os.path.join(d, f) for d in (zdir, ldir) if os.path.isdir(d)
                  for f in sorted(os.listdir(d)) if f.endswith(".py")]
-        return [os.path.relpath(p, base) for p in files if {"GATE", "MODULE"} <= _top_assigns(p)]
+        return [os.path.relpath(p, base) for p in files if {"GATE", "MODULE"} <= meta.top_decl_names(p)]
     if kind == "no_direct_reflect_env":
         sources: list[tuple[str, str]] = []
         for d in (zdir, ldir):
             if os.path.isdir(d):
                 prefix = os.path.relpath(d, base).replace(os.sep, "/")
-                sources.extend((f"{prefix}/{rel}", src) for rel, src in gate.py_sources(d))
+                sources.extend((f"{prefix}/{rel}", src) for rel, src in knobs.py_sources(d))
         return direct_environ_hits(sources)
     raise ValueError(f"unknown boundary kind: {kind!r}")
 
 
-def _boundary_steps(kind):
-    code = (
-        f"import sys;sys.path.insert(0,'zreflect');import doc;"
-        f"bad=doc.boundary_problems('{kind}');"
-        f"[print(x) for x in bad] or print('{kind}=ok');"
-        f"sys.exit(1 if bad else 0)"
-    )
-    return ({"argv": ["python3", "-c", code]},)
+def check_only_measured(root=None):
+    """Validate every fact entry in `REFLECT_FACTS` with `steps.step_shape_problems`."""
+    base = knobs.repo_root(root)
+    p = knobs.repo_path("REFLECT_FACTS", base)
+    has_c = knobs.is_set("REFLECT_MEASURE_MODULE", base)
+    if p and os.path.exists(p):
+        data, err = knobs.load_json_dict(p)
+        if err is not None or data is None or not isinstance(data.get("facts"), dict):
+            return [f"facts_unreadable:{p}"]
+        entries = data["facts"]
+    elif has_c:
+        return [f"missing_facts:{p}"]
+    else:
+        entries = {}
+    steps_file = knobs.get("REFLECT_STEPS", base)
+    bad = []
+    for k, v in sorted(entries.items()):
+        if not isinstance(v, dict) or steps_mod.step_shape_problems(
+            v.get("steps"), root=base, steps_file=steps_file,
+        ):
+            bad.append(k)
+    return bad
+
+
+def check_falsifiable(root=None):
+    """Return declared gate files lacking an AST-verified `--selftest` dispatch."""
+    base = knobs.repo_root(root)
+    zd = os.path.join(base, "zreflect")
+    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", base)
+    ld = os.path.join(base, ldir_name)
+    disc = meta.discover_all(zd, ld if os.path.isdir(ld) else None, local_prefix=ldir_name)
+    return [g["file"] for g in disc["gs"] if not meta.file_has_selftest(os.path.join(base, g["file"]))]
+
+
+def check_host_agnostic(root=None):
+    """Return suite files referencing host-specific directory names or env keys."""
+    base = knobs.repo_root(root)
+    markers = (".zcode/", "ZCODE_PROJECT_DIR", "hookSpecificOutput")
+    skip = os.path.normpath(os.path.join("zreflect", "doc.py"))
+    bad: list[str] = []
+    for d in ("zreflect", knobs.dir_name("REFLECT_LOCAL_DIR", base)):
+        full = os.path.join(base, d)
+        if not os.path.isdir(full):
+            continue
+        for r, _dirs, fs in os.walk(full):
+            for f in sorted(fs):
+                if not f.endswith((".py", ".tmpl")):
+                    continue
+                p = os.path.join(r, f)
+                rel = os.path.normpath(os.path.relpath(p, base))
+                if rel == skip:
+                    continue
+                with open(p, encoding="utf-8", errors="replace") as fh:
+                    if any(k in fh.read() for k in markers):
+                        bad.append(rel)
+    return bad
+
+
+def _rule_steps(rid):
+    return ({"argv": ["{python}", "zreflect/doc.py", "--rule", rid]},)
 
 
 RULES = (
     Rule("only_measured",
-         "numbers/behavior trust measurement only; every fact must carry a re-run command",
-         ({"argv": ["python3", "-c", (
-                    "import json,os,sys;sys.path.insert(0,'zreflect');import knobs;"
-                    "p=knobs.repo_path('REFLECT_FACTS');"
-                    "has_c=bool((knobs.raw('REFLECT_MEASURE_MODULE') or '').strip());"
-                    "d=json.load(open(p,encoding='utf-8'))['facts'] if os.path.exists(p) else ({} if not has_c else (_ for _ in ()).throw(FileNotFoundError(p)));"
-                    "bad=[k for k,v in d.items() if not (isinstance(v,dict) and isinstance(v.get('steps'),list) and bool(v['steps']))];"
-                    "print('facts_without_steps=%d' % len(bad));"
-                    "sys.exit(1 if bad else 0)")]},)),
+         "numbers/behavior trust measurement only; every fact must carry valid structured replay steps",
+         _rule_steps("only_measured")),
     Rule("hard_needs_criterion",
          "a rule is hard only if it has a machine criterion; without one it does not enter the table at all",
-         ({"argv": ["python3", "-c", (
-                    "import sys;sys.path.insert(0,'zreflect');import doc;"
-                    "p=doc._cmd_shape_problems();"
-                    "print('shape_problems=%d' % len(p));"
-                    "sys.exit(1 if p else 0)")]},)),
+         _rule_steps("hard_needs_criterion")),
     Rule("falsifiable",
          "claims must be falsifiable: every declared gate dispatches --selftest (executed by harness.py)",
-         ({"argv": ["python3", "-c", (
-                    "import sys;sys.path.insert(0,'zreflect');import registry;"
-                    "bad=registry.gates_without_selftest();"
-                    "print('gates_without_selftest=%d' % len(bad));sys.exit(1 if bad else 0)")]},)),
+         _rule_steps("falsifiable")),
     Rule("declared_not_globbed",
-         "predicates are declarations, not filenames: the execution surface reads registry --run <phase>",
-         ({"argv": ["python3", "zreflect/registry.py", "--gates"]},)),
+         "predicates are declarations, not filenames: the execution surface reads harness --gates / --run <phase>",
+         ({"argv": ["{python}", "zreflect/harness.py", "--gates"]},)),
     Rule("selfcert_harness",
          "every declared module must have a --selftest entry",
-         ({"argv": ["python3", "-c", (
-                    "import sys;sys.path.insert(0,'zreflect');import registry;"
-                    "u=registry.selftest_modules()[1];"
-                    "print('missing_selftest=%d' % len(u));sys.exit(1 if u else 0)")]},)),
+         ({"argv": ["{python}", "zreflect/harness.py", "--selftest-modules"]},)),
     Rule("host_agnostic",
          "the suite's source recognizes no host's directory names or config formats",
-         ({"argv": ["python3", "-c", (
-                    "import os,sys;sys.path.insert(0,'zreflect');import knobs\n"
-                    "w=['.zcode/','ZCODE_PROJECT_DIR','hookSpecificOutput']\n"
-                    "skip=os.path.normpath(os.path.join('zreflect','doc.py'))\n"
-                    "bad=[]\n"
-                    "for d in ('zreflect',knobs.dir_name('REFLECT_LOCAL_DIR')):\n"
-                    " for r,_,fs in (os.walk(d) if os.path.isdir(d) else ()):\n"
-                    "  for f in fs:\n"
-                    "   p=os.path.normpath(os.path.join(r,f))\n"
-                    "   if f.endswith(('.py','.tmpl')) and p!=skip:\n"
-                    "    with open(p,encoding='utf-8',errors='replace') as fh:\n"
-                    "     if any(k in fh.read() for k in w): bad.append(p)\n"
-                    "print('host_coupled=%d' % len(bad));sys.exit(1 if bad else 0)")]},)),
+         _rule_steps("host_agnostic")),
     Rule("exec_position_is_a_command",
          "every execution position (Settling / evidence) must hold a runnable command",
-         ({"argv": ["python3", "-c", (
-                    "import sys;sys.path.insert(0,'zreflect');import doc;"
-                    "bad=doc.all_exec_position_problems();"
-                    "[print(p) for p in bad] or print('prose_positions=0');sys.exit(1 if bad else 0)")]},)),
+         _rule_steps("exec_position_is_a_command")),
     Rule("module_boundaries",
-         "declarative import boundary matrix: pure `knobs.py`/`gate.py` (no `ast`), no non-`check_*` (incl. `doctor.py`) importing `check_*`, and one-way `_LAYER_RANK` DAG",
-         _boundary_steps("module_boundaries")),
+         "declarative import boundary matrix: pure `knobs.py` (no `ast`), no non-gate importing a gate, and one-way `_LAYER_RANK` DAG",
+         _rule_steps("module_boundaries")),
     Rule("hook_not_a_gate",
          "`reflect-local/hook.py` is a hook adapter, never declaring `GATE = {...}`",
-         _boundary_steps("hook_not_a_gate")),
+         _rule_steps("hook_not_a_gate")),
     Rule("gate_and_module_disjoint",
          "each core file declares at most one of `GATE` or `MODULE`, never both",
-         _boundary_steps("gate_and_module_disjoint")),
+         _rule_steps("gate_and_module_disjoint")),
     Rule("no_direct_reflect_env",
-         "production code outside `knobs.py` must resolve `REFLECT_*` via `knobs`, never directly from `os.environ`",
-         _boundary_steps("no_direct_reflect_env")),
+         "production code outside `knobs.py`/`trust.py`/`trust_core.py` must not read `os.environ`/`os.getenv` directly",
+         _rule_steps("no_direct_reflect_env")),
 )
 
 _BY_ID = {r.id: r for r in RULES}
 _STYLE_IDS = frozenset({"style", "naming", "comment", "layout", "format"})
 _RESERVED_RULE_IDS = frozenset(_BY_ID) | _STYLE_IDS
-LOCAL_PRINCIPLES_NAME = "principles.json"
 
 
 def _local_rules_rel(root=None):
-    base = root or gate.GATE_REPO
-    ldir = knobs.dir_name("REFLECT_LOCAL_DIR", base)
-    return os.path.join(ldir, LOCAL_PRINCIPLES_NAME).replace(os.sep, "/")
+    base = knobs.repo_root(root)
+    p = knobs.repo_path("REFLECT_PRINCIPLES", base)
+    if not p:
+        return knobs.default("REFLECT_PRINCIPLES")
+    try:
+        rel = os.path.relpath(p, base).replace(os.sep, "/")
+    except ValueError:
+        return p.replace(os.sep, "/")
+    return rel if not rel.startswith("..") else p.replace(os.sep, "/")
 
 
 def _validate_local_entry(item, seen, *, root=None):
@@ -440,10 +550,10 @@ def parse_local_rules(data, rel=None, *, root=None):
 
 
 def _load_local_rules(root=None):
-    base = root or gate.GATE_REPO
+    base = knobs.repo_root(root)
+    p = knobs.repo_path("REFLECT_PRINCIPLES", base)
     rel = _local_rules_rel(base)
-    p = os.path.join(base, rel)
-    if not os.path.exists(p):
+    if not p or not os.path.exists(p):
         return (), []
     if not os.path.isfile(p):
         return (), [i18n.M("doc.corrupt_json", path=rel, error="not a file")]
@@ -456,12 +566,12 @@ def _load_local_rules(root=None):
 
 
 def local_rules_problems(root=None):
-    """Return validation problems for optional `<REFLECT_LOCAL_DIR>/principles.json`."""
+    """Return validation problems for optional `<REFLECT_LOCAL_DIR>/<REFLECT_PRINCIPLES>`."""
     return _load_local_rules(root)[1]
 
 
 def local_rules(root=None):
-    """Return validated consumer local rules from `<REFLECT_LOCAL_DIR>/principles.json`."""
+    """Return validated consumer local rules from `<REFLECT_LOCAL_DIR>/<REFLECT_PRINCIPLES>`."""
     return _load_local_rules(root)[0]
 
 
@@ -495,12 +605,57 @@ def _single_cmd_shape_problem(r, *, root=None):
 
 
 def _cmd_shape_problems(rows=None, *, root=None):
-    out = [(LOCAL_PRINCIPLES_NAME, str(m)) for m in local_rules_problems(root)] if rows is None else []
+    rel = _local_rules_rel(root)
+    out = [(rel, str(m)) for m in local_rules_problems(root)] if rows is None else []
     for r in (all_rules(root) if rows is None else rows):
         hit = _single_cmd_shape_problem(r, root=root)
         if hit is not None:
             out.append(hit)
     return out
+
+
+def _emit_rule_check(label, bad, ok_msg):
+    if bad:
+        for item in bad:
+            print(item)
+        return 1
+    print(ok_msg if label is None else f"{label}={len(bad)}")
+    return 0
+
+
+def _run_rule_cli(rid, root=None):
+    counts: dict[str, tuple[str, Any]] = {
+        "only_measured": ("facts_without_steps", check_only_measured),
+        "hard_needs_criterion": ("shape_problems", lambda r: _cmd_shape_problems(root=r)),
+        "falsifiable": ("gates_without_selftest", check_falsifiable),
+        "host_agnostic": ("host_coupled", check_host_agnostic),
+    }
+    if rid in counts:
+        label, fn = counts[rid]
+        bad = fn(root)
+        print(f"{label}={len(bad)}")
+        return 1 if bad else 0
+    if rid == "exec_position_is_a_command":
+        return _emit_rule_check(None, all_exec_position_problems(root), "prose_positions=0")
+    if rid in ("module_boundaries", "hook_not_a_gate", "gate_and_module_disjoint", "no_direct_reflect_env"):
+        return _emit_rule_check(None, boundary_problems(rid, root=root), f"{rid}=ok")
+    return i18n.fatal(f"unknown rule: {rid}")
+
+
+def _parse_rule_arg(argv):
+    for i, a in enumerate(argv):
+        if a == "--rule":
+            return (argv[i + 1] if i + 1 < len(argv) else ""), True
+        if a.startswith("--rule="):
+            return a[len("--rule="):], True
+    return "", False
+
+
+def _cli_main(argv):
+    rid, has_rule = _parse_rule_arg(argv)
+    if has_rule:
+        return _run_rule_cli(rid) if rid else i18n.fatal("missing rule id for --rule")
+    return 0
 
 
 def _local_rules_ok():
@@ -517,7 +672,7 @@ def _local_rules_ok():
         return False
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "reflect-local"))
-        with open(os.path.join(d, "reflect-local", LOCAL_PRINCIPLES_NAME), "w", encoding="utf-8") as fh:
+        with open(os.path.join(d, "reflect-local", knobs.default("REFLECT_PRINCIPLES")), "w", encoding="utf-8") as fh:
             fh.write(json.dumps([{"id": "disk_arr", "text": "t", "steps": [{"argv": ["{python}", "-c", "pass"]}]}]))
         disk_rows, disk_err = _load_local_rules(d)
         return not disk_err and len(disk_rows) == 1 and disk_rows[0].id == "disk_arr"
@@ -525,8 +680,8 @@ def _local_rules_ok():
 
 def _json_header_strict_ok():
     good = JSON_HDR_OPEN + '{"status":"ready-for-agent","settling":{"kind":"command","steps":[{"argv":["{python}","-V"]}]}}\n```\n\n# 1: sample\n'
-    meta, body, err = parse_question_record(good)
-    if err or body != "# 1: sample" or meta["settling"]["kind"] != "command":
+    qmeta, body, err = parse_question_record(good)
+    if err or body != "# 1: sample" or qmeta["settling"]["kind"] != "command":
         return False
     dup = JSON_HDR_OPEN + '{"status":"ready-for-agent","status":"resolved"}\n```\n# dup\n'
     if parse_question_record(dup)[2] is None:
@@ -559,7 +714,6 @@ def _boundary_principles_ok():
         os.makedirs(ld)
         for fn, src in {
             "knobs.py": "from zreflect import ast\n",
-            "gate.py": "from . import check_facts\n",
             "doctor.py": "import check_facts\n",
             "trust.py": "import zreflect.facts\n",
             "doc.py": "import harness\n",
@@ -571,7 +725,12 @@ def _boundary_principles_ok():
         agg = boundary_problems("module_boundaries", root=rt)
         env_hits = boundary_problems("no_direct_reflect_env", root=rt)
         direct_pair = direct_environ_hits([
-            ("zreflect/bad.py", 'import os\ndef read():\n    return os.environ["REFLECT_FACTS"] or os.getenv("REFLECT_DOC")\n'),
+            ("zreflect/bad.py", 'import os\ndef read():\n    return os.environ["REFLECT_FACTS"] or os.getenv("FOO")\n'),
+            ("zreflect/aliases.py",
+             ('from os import environ as E, getenv as G\nimport os as _os\n'
+              'A = E.pop("P", None)\nB = _os.environ.setdefault("S", "1")\nC = "M" in E\nD = G("GV")\n')),
+            ("zreflect/trust.py", 'import os\nX = os.environ.get("BAR")\n'),
+            ("zreflect/copy_ok.py", 'import os\nE = dict(os.environ)\nos.environ["K"] = "V"\n'),
         ])
         prod_called_by_cases = direct_environ_hits([
             ("zreflect/prod.py",
@@ -583,9 +742,25 @@ def _boundary_principles_ok():
                 and any("harness.py:2:REFLECT_FACTS" in h for h in env_hits)
                 and direct_pair == [
                     "zreflect/bad.py:3:REFLECT_FACTS",
-                    "zreflect/bad.py:3:REFLECT_DOC",
+                    "zreflect/bad.py:3:FOO",
+                    "zreflect/aliases.py:3:P",
+                    "zreflect/aliases.py:4:S",
+                    "zreflect/aliases.py:5:M",
+                    "zreflect/aliases.py:6:GV",
                 ]
                 and prod_called_by_cases == ["zreflect/prod.py:3:REFLECT_FACTS"])
+
+
+def _only_measured_validates_shape_ok():
+    import tempfile  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as rt:
+        with open(os.path.join(rt, "FACTS.json"), "w", encoding="utf-8") as fh:
+            json.dump({"facts": {
+                "good": {"value": 1, "steps": [{"argv": ["python3", "-V"]}]},
+                "bad_field": {"value": 2, "steps": [{"argv": ["python3", "-V"], "bogus": 1}]},
+                "empty_steps": {"value": 3, "steps": []},
+            }}, fh)
+        return check_only_measured(rt) == ["bad_field", "empty_steps"]
 
 
 def _cases():
@@ -599,6 +774,7 @@ def _cases():
         ("★ doc.empty_steps_is_rejected",
          lambda: _cmd_shape_problems([Rule("x", "t", ())]) == [("x", "steps_empty")]
          and steps_shape_problems([{"argv": ["uv", "run", "pytest"]}]) == []),
+        ("★ doc.only_measured_validates_step_shape", _only_measured_validates_shape_ok),
         ("★ doc.json_header_strict_and_dup_keys", _json_header_strict_ok),
         ("★ living.sections_and_appendix",
          lambda: section_is_living("## 5 old", ("5",)) is False
@@ -612,7 +788,7 @@ def _cases():
     ]
 
 
-MODULE = {"selftest": True}
+MODULE = {"selftest": True, "layer": 3}
 
 if __name__ == "__main__":
-    sys.exit(main_selftest_or(sys.argv[1:], "doc", _cases, lambda _argv: 0))
+    sys.exit(i18n.main_selftest_or(sys.argv[1:], "doc", _cases, _cli_main))

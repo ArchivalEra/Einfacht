@@ -47,14 +47,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import knobs  # noqa: E402
-from gate import (  # noqa: E402
-    fatal,
-    finish,
-    main_selftest_or,
-    off,
-    repo,
-)
-from i18n import M, Message  # noqa: E402
+from i18n import M, Message, fatal, finish, main_selftest_or, off  # noqa: E402
 
 
 def _structure_sig(body):
@@ -176,7 +169,7 @@ def run(argv):
         return fatal(M("readme.unknown_arg", arg=argv[0]))
     files = {}
     for name in langs:
-        p = repo(name)
+        p = knobs.repo(name)
         if os.path.exists(p):
             with open(p, encoding="utf-8", errors="replace") as fh:
                 files[name] = fh.read()
@@ -314,6 +307,7 @@ def _cases():
 GATE = {
     "knobs": ("REFLECT_READMES",),
     "optional": True,
+    "changed_hook": True,
 }
 
 if __name__ == "__main__":

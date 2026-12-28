@@ -88,10 +88,10 @@ def _docs_ok():
     return (
         len(agents_lines) <= 50
         and "zreflect/doc.py" in agents
-        and "registry.py --gates" in agents
+        and "harness.py --gates" in agents
         and "knobs.py --list" in agents
         and "README.md" in agents
-        and "Do **not** hand-run `registry.py --run commit`" in agents
+        and "Do **not** hand-run `harness.py --run-all`" in agents
         and "disable-model-invocation: true" in skill
         and "Do NOT hand-run `registry.py --run`" not in skill
         and "einfacht-lock.sh" not in agents

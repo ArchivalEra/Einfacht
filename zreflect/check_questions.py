@@ -22,26 +22,16 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import doc  # noqa: E402
-import gate  # noqa: E402
 import knobs  # noqa: E402
+import meta as meta_mod  # noqa: E402
 import steps as steps_mod  # noqa: E402
-from gate import fatal, finish, main_selftest_or  # noqa: E402
-from i18n import M  # noqa: E402
+from i18n import M, fatal, finish, main_selftest_or  # noqa: E402
 
 PATHISH = (".py", ".sh", ".mjs", ".js", ".md", "/")
 
 
 def _missing_argv_path(argv, chk):
-    skip_next = False
-    for tok in argv[1:]:
-        if skip_next:
-            skip_next = False
-            continue
-        if tok in ("-c", "-m"):
-            skip_next = True
-            continue
-        if tok.startswith("-") or "://" in tok:
-            continue
+    for tok in steps_mod.script_path_tokens(argv):
         if any(tok.endswith(x) or x in tok for x in PATHISH) and not chk(tok):
             return tok
     return None
@@ -74,7 +64,7 @@ def _parse_all(files):
 
 
 def _batch_steps_config():
-    return steps_mod.load_config(root=gate.GATE_REPO)
+    return steps_mod.load_config(root=knobs.repo_root(), steps_file=knobs.get("REFLECT_STEPS"))
 
 
 def _status_of_meta(meta, err):
@@ -88,11 +78,17 @@ def _status_of_meta(meta, err):
 def _json_settling_cmd_problems(name, sv, chk, steps_cfg=_UNSET):
     out: list = []
     steps = sv.get("steps")
+    steps_file = knobs.get("REFLECT_STEPS")
     if steps_cfg is _UNSET:
-        s_errs = doc.steps_shape_problems(steps)
+        s_errs = steps_mod.step_shape_problems(
+            steps, root=knobs.repo_root(), steps_file=steps_file,
+        )
     else:
         fields, cfg_errs = steps_cfg
-        s_errs = cfg_errs if (cfg_errs or fields is None) else steps_mod.step_shape_problems(steps, config=fields)
+        s_errs = (
+            cfg_errs if (cfg_errs or fields is None)
+            else steps_mod.step_shape_problems(steps, config=fields, steps_file=steps_file)
+        )
     if s_errs:
         out.append(M("criteria.exec_position_is_prose",
                      where=name, field="settling", value="; ".join(s_errs)[:60]))
@@ -135,10 +131,11 @@ def _json_settling_problems(name, meta, st, chk, runner=None, verify_resolved=Fa
         rc, cmd_out = steps_mod.run_steps_serial(
             steps,
             timeout=knobs.positive_number("REFLECT_REPLAY_TIMEOUT")[0],
-            cwd=gate.GATE_REPO,
-            root=gate.GATE_REPO,
+            cwd=knobs.repo_root(),
+            root=knobs.repo_root(),
             config=eff_cfg_fields,
-            tool_root=gate.tool_repo(),
+            tool_root=knobs.tool_repo(),
+            steps_file=knobs.get("REFLECT_STEPS"),
         )
     if rc != 0:
         out.append(_settler_failed(name, display, rc, cmd_out))
@@ -180,26 +177,44 @@ def _settler_failed(name, cmd, rc, out):
              cmd=cmd[:60], detail=detail)
 
 
-def _record_is_reentrant(meta, err, cfg=_UNSET):
+def _reentrant_targets():
+    targets = {"check_questions", "harness"}
+    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR")
+    res = meta_mod.discover_all(
+        knobs.zdir(),
+        os.path.join(knobs.repo_root(), ldir_name),
+        local_prefix=ldir_name,
+    )
+    for item in res["gs"] + res["mods"]:
+        if item.get("reentrant") or item.get("orchestrator"):
+            targets.add(item["name"])
+            targets.add(item["file"])
+    return frozenset(targets)
+
+
+def _record_is_reentrant(meta, err, cfg=_UNSET, reentrant=_UNSET):
     if err:
         return True
     sv = meta.get("settling")
     if not isinstance(sv, dict) or sv.get("kind") != "command":
         return False
     steps = sv.get("steps")
+    steps_file = knobs.get("REFLECT_STEPS")
     if cfg is _UNSET:
         fields, cfg_errs = _batch_steps_config()
         if cfg_errs:
             return True
     else:
         fields = cfg
-    if fields is None or not isinstance(steps, list) or steps_mod.step_shape_problems(steps, config=fields):
+    if (fields is None or not isinstance(steps, list)
+            or steps_mod.step_shape_problems(steps, config=fields, steps_file=steps_file)):
         return True
+    target_names = _reentrant_targets() if reentrant is _UNSET else reentrant
     all_argvs = [st["argv"] for st in steps]
     for st in steps:
-        hook_argvs, _ = steps_mod.step_hook_argvs(st, config=fields)
+        hook_argvs, _ = steps_mod.step_hook_argvs(st, config=fields, steps_file=steps_file)
         all_argvs.extend(hook_argvs)
-    return any(tok in arg for argv in all_argvs for arg in argv for tok in _REENTRANT_SUB)
+    return any(steps_mod.is_reentrant_argv(argv, target_names) for argv in all_argvs)
 
 
 def _question_is_reentrant(text, cfg=_UNSET):
@@ -212,26 +227,25 @@ def _problems_inner(files, chk, runner, targets, parsed=None, steps_cfg=_UNSET):
     records = _parse_all(files) if parsed is None else parsed
     eff_cfg = _batch_steps_config() if steps_cfg is _UNSET else steps_cfg
     cfg_fields = None if eff_cfg[1] else eff_cfg[0]
-    if not targets or runner is not None:
-        out: list = []
-        for name, _text in ordered:
-            meta, _body, err = records[name]
-            out += _check_one_json_question(name, meta, err, chk, runner, name in targets, steps_cfg=eff_cfg)
-        return out
+    reentrant = _reentrant_targets() if (targets and runner is None) else frozenset()
+    base_par = False if (not targets or runner is not None) else knobs.parallel_default()
 
     def _par_of(item):
         name = item[0]
+        if not targets or runner is not None or name not in targets:
+            return False
         meta, _body, err = records[name]
-        if name not in targets or _record_is_reentrant(meta, err, cfg=cfg_fields):
+        if _record_is_reentrant(meta, err, cfg=cfg_fields, reentrant=reentrant):
             return False
         return _parallel_pref_of(meta, err)
 
-    results = gate.run_owners(
+    results = steps_mod.run_owners(
         ordered,
         lambda it: _check_one_json_question(
-            it[0], records[it[0]][0], records[it[0]][2], chk, None, it[0] in targets, steps_cfg=eff_cfg,
+            it[0], records[it[0]][0], records[it[0]][2], chk, runner, it[0] in targets, steps_cfg=eff_cfg,
         ),
         parallel_of=_par_of,
+        default_parallel=base_par,
     )
     return [p for chunk in results for p in chunk]
 
@@ -240,12 +254,9 @@ def problems(files, exists=None, runner=None, verify_resolved=False, parsed=None
     """Return the problem list (pure function: the selftest needs that)."""
     if not files:
         return [M("questions.empty")]
-    chk = exists or (lambda p: os.path.exists(os.path.join(gate.GATE_REPO, p)))
+    chk = exists or (lambda p: os.path.exists(knobs.resolve_path(p)))
     targets = _verify_set(verify_resolved, files)
     return _problems_inner(files, chk, runner, targets, parsed=parsed, steps_cfg=steps_cfg)
-
-
-_REENTRANT_SUB = ("check_questions", "registry.py", "harness.py")
 
 
 def _resolved_targets_to_verify(files, depth=0, parsed=None, steps_cfg=_UNSET):
@@ -255,7 +266,11 @@ def _resolved_targets_to_verify(files, depth=0, parsed=None, steps_cfg=_UNSET):
         return targets
     eff_cfg = _batch_steps_config() if steps_cfg is _UNSET else steps_cfg
     cfg_fields = None if eff_cfg[1] else eff_cfg[0]
-    return {k for k in targets if not _record_is_reentrant(records[k][0], records[k][2], cfg=cfg_fields)}
+    reentrant = _reentrant_targets()
+    return {
+        k for k in targets
+        if not _record_is_reentrant(records[k][0], records[k][2], cfg=cfg_fields, reentrant=reentrant)
+    }
 
 
 def _check_all_questions(files, qdir, depth, *, parsed=None):
@@ -272,9 +287,9 @@ def _check_all_questions(files, qdir, depth, *, parsed=None):
 
 
 def run(argv):
-    depth = steps_mod.trusted_replay_depth()
-    if depth < 0 or depth >= 3:
-        return fatal(M("replay.too_deep", depth=depth, limit=3))
+    depth, too_deep = steps_mod.check_replay_depth()
+    if too_deep:
+        return fatal(M("replay.too_deep", depth=depth, limit=steps_mod.MAX_DEPTH))
     qdir = argv[0] if argv else knobs.get("REFLECT_QUESTIONS")
     files = doc.collect_questions(argv[0] if argv else None)
     if not files:
@@ -428,11 +443,9 @@ def _json_header_cases():
 
 
 def _anchor_before_exec_case():
-    import shutil  # noqa: PLC0415
     import tempfile  # noqa: PLC0415
-    rt = tempfile.mkdtemp()
-    old_repo = gate.GATE_REPO
-    try:
+    from unittest.mock import patch  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as rt:
         os.makedirs(os.path.join(rt, "questions"))
         os.makedirs(os.path.join(rt, "zreflect"))
         marker = os.path.join(rt, "ran.txt")
@@ -442,16 +455,15 @@ def _anchor_before_exec_case():
             }))
         with open(os.path.join(rt, "ANCHORS.json"), "w", encoding="utf-8") as fh:
             fh.write('{"schema":2,"repo":"o/r","approver_pub":"PUB","revoked_ids":[],"suite_seq":1,"knobs_sha256":"NONE","local_scripts":{},"questions":{}}\n')
-        gate.GATE_REPO = rt
-        return run(["questions"]) == 1 and not os.path.exists(marker)
-    finally:
-        gate.GATE_REPO = old_repo
-        shutil.rmtree(rt, True)
+        with patch.dict(os.environ, {knobs.ENV_ROOT: rt}):
+            return run(["questions"]) == 1 and not os.path.exists(marker)
 
 
 GATE = {
-    "knobs": ("REFLECT_QUESTIONS",),
+    "knobs": ("REFLECT_QUESTIONS", "REFLECT_STEPS", "REFLECT_REPLAY_TIMEOUT"),
     "parallel": False,
+    "orchestrator": True,
+    "reentrant": True,
 }
 
 if __name__ == "__main__":

@@ -12,12 +12,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
-import gate  # noqa: E402
 import knobs  # noqa: E402
-import registry  # noqa: E402
+import meta  # noqa: E402
 import steps as steps_mod  # noqa: E402
-from gate import fatal, fatal_exit, main_selftest_or, repo  # noqa: E402
-from i18n import M, Message  # noqa: E402
+from i18n import M, Message, fatal, fatal_exit, main_selftest_or  # noqa: E402
 
 _PROTECTED = ("value", "steps", "kind")
 
@@ -110,7 +108,7 @@ def fact(value, *, steps=None):
 
 def _git_ignored_flag(path):
     import trust  # noqa: PLC0415
-    r = trust._git_run(gate.GATE_REPO, "check-ignore", "-q", path)
+    r = trust._git_run(knobs.repo_root(), "check-ignore", "-q", path)
     if r is None:
         return None
     if r.returncode == 0:
@@ -183,7 +181,7 @@ def _display_replay(entry):
 
 
 def _out():
-    return repo(knobs.get("REFLECT_FACTS"))
+    return knobs.repo(knobs.get("REFLECT_FACTS"))
 
 
 def count_files(root, suffix):
@@ -240,11 +238,12 @@ def _load_measure_module(mod_name, search_dirs):
 
 
 def _measure():
-    mod_name = (knobs.raw("REFLECT_MEASURE_MODULE") or "").strip()
-    if not mod_name:
+    if not knobs.is_set("REFLECT_MEASURE_MODULE"):
         return {}
-    local_dir = os.path.join(gate.GATE_REPO, knobs.dir_name("REFLECT_LOCAL_DIR", gate.GATE_REPO))
-    rz = os.path.join(gate.GATE_REPO, "zreflect")
+    mod_name = (knobs.raw("REFLECT_MEASURE_MODULE") or "").strip()
+    base = knobs.repo_root()
+    local_dir = os.path.join(base, knobs.dir_name("REFLECT_LOCAL_DIR", base))
+    rz = os.path.join(base, "zreflect")
     try:
         _m = _load_measure_module(mod_name, (local_dir, rz))
         fn = getattr(_m, "measure")   # noqa: B009
@@ -285,14 +284,14 @@ def _collect_facts():
     facts = _measure()
     if not isinstance(facts, dict):
         return None
-    if not facts and (knobs.raw("REFLECT_MEASURE_MODULE") or "").strip():
+    if not facts and knobs.is_set("REFLECT_MEASURE_MODULE"):
         return None
     return facts
 
 
 def measure(argv):
     """Run measurement collector, check guards, and write ledger (no-op when no collector configured)."""
-    if not (knobs.raw("REFLECT_MEASURE_MODULE") or "").strip():
+    if not knobs.is_set("REFLECT_MEASURE_MODULE"):
         return 0
     facts = _collect_facts()
     if facts is None or not facts:
@@ -308,7 +307,7 @@ def measure(argv):
     old = facts_of(load_or_fatal(out)) if os.path.exists(out) else {}
     if _write_guarded(out, old, facts, argv):
         return 2
-    print(M("facts.measure_written", path=os.path.relpath(out, gate.GATE_REPO), count=len(facts)))
+    print(M("facts.measure_written", path=os.path.relpath(out, knobs.repo_root()), count=len(facts)))
     for k, v in sorted(facts.items()):
         print("  %-20s %s" % (k, v["value"]))
     return 0
@@ -334,7 +333,7 @@ def _load_or_die():
     out = _out()
     if not os.path.exists(out):
         fatal_exit(M("facts.no_ledger_yet", name=os.path.basename(out),
-                     path=os.path.relpath(out, gate.GATE_REPO)))
+                     path=os.path.relpath(out, knobs.repo_root())))
     return load_or_fatal(out)
 
 
@@ -350,23 +349,39 @@ def cmd_get(argv):
 
 def _init_skeleton(root):
     import trust_core  # noqa: PLC0415
-    readme_name = (knobs.get_list("REFLECT_READMES", root, empty_means_off=True) or ["README.md"])[0]
+    default_readme = knobs.default("REFLECT_READMES").split(",")[0].strip()
+    readme_name = (knobs.get_list("REFLECT_READMES", root, empty_means_off=True) or [default_readme])[0]
+    default_doc = knobs.default("REFLECT_DOCS").split(",")[0].strip()
+    doc_name = (knobs.get_list("REFLECT_DOCS", root) or [default_doc])[0]
+    facts_name = knobs.get("REFLECT_FACTS", root)
+    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", root)
+    prin_path = knobs.repo_path("REFLECT_PRINCIPLES", root)
+    try:
+        prin_rel = os.path.relpath(prin_path, root).replace(os.sep, "/") if prin_path else knobs.default("REFLECT_PRINCIPLES")
+    except ValueError:
+        prin_rel = prin_path or knobs.default("REFLECT_PRINCIPLES")
     init_off_knobs = set(trust_core.POLICY_KNOBS) - {"REFLECT_SECRETS"}
+    ldir = os.path.join(root, ldir_name)
+    disc = meta.discover_all(
+        knobs.zdir(),
+        ldir if os.path.isdir(ldir) else None,
+        local_prefix=ldir_name,
+    )
     off_gates = ",".join(sorted(
-        os.path.basename(g["file"]) for g in registry.gates()[0]
+        os.path.basename(g["file"]) for g in disc["gs"]
         if g.get("optional") and (set(g.get("knobs") or ()) & init_off_knobs)
     ))
     sk = {
-        knobs.get("REFLECT_SECRETS"): json.dumps({
+        knobs.get("REFLECT_SECRETS", root): json.dumps({
             "paths": ["."],
             "ignore_paths": [],
             "allow": [],
         }, indent=2) + "\n",
         readme_name: ("# " + os.path.basename(root) + "\n\n"
                       "> Project documentation.\n"),
-        "AGENTS.md": ("# AGENTS.md\n\nRouting only. Rules live in `zreflect/doc.py` / `reflect-local/principles.json`; "
-                      "measured state lives in `FACTS.json`.\n\n```bash\n"
-                      "python3 zreflect/registry.py --run commit\npython3 zreflect/harness.py\n```\n"),
+        doc_name: (f"# {doc_name}\n\nRouting only. Rules live in `zreflect/doc.py` / `{prin_rel}`; "
+                   f"measured state lives in `{facts_name}`.\n\n```bash\n"
+                   "python3 zreflect/harness.py --run commit\npython3 zreflect/harness.py\n```\n"),
         knobs.CONFIG_NAME: json.dumps({
             "REFLECT_PARALLEL": False,
             "REFLECT_OFF_GATES": off_gates,
@@ -428,7 +443,7 @@ def _init_anchors_if_configured(root, trust):
 
 def cmd_init(argv):
     _ = argv
-    root = gate.GATE_REPO
+    root = knobs.repo_root()
     created, kept = _create_missing(root, _init_skeleton(root))
     for name in created:
         print(str(M("facts.init_created", name=name)))
@@ -440,7 +455,7 @@ def cmd_init(argv):
     import trust  # noqa: PLC0415
     ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", root)
     dst_hook = os.path.join(root, ldir_name, "hook.py")
-    src_hook = os.path.join(gate.zdir(), "hook.py.tmpl")
+    src_hook = os.path.join(knobs.zdir(), "hook.py.tmpl")
     if not os.path.isfile(dst_hook) and os.path.isfile(src_hook):
         os.makedirs(os.path.dirname(dst_hook), exist_ok=True)
         shutil.copy2(src_hook, dst_hook)
@@ -472,9 +487,15 @@ def cmd_accept(argv):
     steps, step_err = _accept_steps(argv[1], argv[3])
     if step_err is not None:
         return fatal(step_err)
+    base = knobs.repo_root()
     timeout = knobs.positive_number("REFLECT_REPLAY_TIMEOUT")[0]
     rc_cmd, actual = steps_mod.run_steps_serial(
-        steps, timeout=timeout, cwd=gate.GATE_REPO, root=gate.GATE_REPO, tool_root=gate.tool_repo(),
+        steps,
+        timeout=timeout,
+        cwd=base,
+        root=base,
+        tool_root=knobs.tool_repo(),
+        steps_file=knobs.get("REFLECT_STEPS", base),
     )
     if rc_cmd is None or rc_cmd != 0:
         return fatal(M("facts.accept_cmd_failed", key=argv[1], rc=str(rc_cmd), cmd=argv[3][:60]))
@@ -489,7 +510,7 @@ def cmd_accept(argv):
     new[argv[1]] = fact(val, steps=steps)
     rc = _write_guarded(out, old, new, argv, accept_all=True)
     if rc == 0:
-        print(M("facts.measure_written", path=os.path.relpath(out, gate.GATE_REPO), count=len(new)))
+        print(M("facts.measure_written", path=os.path.relpath(out, base), count=len(new)))
     return rc
 
 
@@ -510,11 +531,12 @@ def cmd_show(argv):
 
 def cmd_count(argv):
     rest = argv[1:]
+    base = knobs.repo_root()
     if rest == ["-md"]:
-        print(count_md_lines(gate.GATE_REPO))
+        print(count_md_lines(base))
         return 0
     if len(rest) == 2 and rest[0] in ("-files", "-lines"):
-        print((count_files if rest[0] == "-files" else count_lines)(gate.GATE_REPO, rest[1]))
+        print((count_files if rest[0] == "-files" else count_lines)(base, rest[1]))
         return 0
     print(M("facts.count_usage"), file=sys.stderr)
     return 2
@@ -545,13 +567,14 @@ def main(argv):
 
 def _with_temp_repo(fn):
     import tempfile  # noqa: PLC0415
-    saved = gate.GATE_REPO
+    saved_env = dict(os.environ)
     with tempfile.TemporaryDirectory() as d:
-        gate.GATE_REPO = d
+        os.environ[knobs.ENV_ROOT] = d
         try:
             return fn(d)
         finally:
-            gate.GATE_REPO = saved
+            os.environ.clear()
+            os.environ.update(saved_env)
 
 
 def _write_mini_collector(d):
@@ -590,47 +613,71 @@ def _quiet(fn):
         return fn()
 
 
-def _hook_tmpl_synced(trust):
-    import trust_core  # noqa: PLC0415
-    tool = gate.tool_repo()
-    if (trust.load_anchors(tool) or {}).get("repo") != trust_core.TRUSTED_UPSTREAM_REPO:
+def _hook_tmpl_synced():
+    tool = knobs.tool_repo()
+    src_tmpl = os.path.join(knobs.zdir(), "hook.py.tmpl")
+    real_hook = os.path.join(tool, knobs.dir_name("REFLECT_LOCAL_DIR", tool), "hook.py")
+    if not os.path.isfile(src_tmpl) or not os.path.isfile(real_hook):
         return True
-    src_tmpl = os.path.join(gate.zdir(), "hook.py.tmpl")
-    real_hook = os.path.join(tool, "reflect-local", "hook.py")
-    if not os.path.isfile(real_hook):
-        return True
-    return os.path.isfile(src_tmpl) and open(src_tmpl, "rb").read() == open(real_hook, "rb").read()
+    return open(src_tmpl, "rb").read() == open(real_hook, "rb").read()
 
 
 def _consumer_bootstrap_ok(d):
     import shutil  # noqa: PLC0415
 
     import trust  # noqa: PLC0415
-    if not _hook_tmpl_synced(trust):
+    if not _hook_tmpl_synced():
         return False
-    shutil.copytree(gate.zdir(), os.path.join(d, "zreflect"),
+    shutil.copytree(knobs.zdir(), os.path.join(d, "zreflect"),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "SUITE.sig.jsonl", "SEAL.json"))
-    shutil.copy2(os.path.join(gate.tool_repo(), "ruff.toml"), os.path.join(d, "ruff.toml"))
+    shutil.copy2(os.path.join(knobs.tool_repo(), "ruff.toml"), os.path.join(d, "ruff.toml"))
     _tree, err = trust.reseal([], force_all=True, root=d, zdir=os.path.join(d, "zreflect"))
     if err:
         return False
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("REFLECT_", "EINFACHT_", "GIT_"))}
-    env["GATE_REPO"] = d
-    for argv in (
-        ["git", "init", "-q"],
-        ["git", "config", "user.email", "dev@external.example"],
-        ["git", "config", "user.name", "External Dev"],
-        [sys.executable, "zreflect/facts.py", "--init"],
-        [sys.executable, "zreflect/facts.py"],
-        [sys.executable, "reflect-local/hook.py", "--chain"],
-        ["git", "add", "-A"],
-        ["git", "commit", "-m", "init"],
-    ):
-        if subprocess.run(argv, cwd=d, env=env, capture_output=True, text=True, check=False).returncode != 0:
+    saved_env = dict(os.environ)
+    strip_exact = {steps_mod.STEP_ENV, steps_mod.REPLAY_DEPTH_ENV}
+    clean_env = {
+        k: v for k, v in saved_env.items()
+        if k not in strip_exact and not k.startswith(("REFLECT_", "GIT_"))
+    }
+    clean_env[knobs.ENV_ROOT] = d
+    try:
+        os.environ.clear()
+        os.environ.update(clean_env)
+        for git_argv in (
+            ["git", "init", "-q"],
+            ["git", "config", "user.email", "dev@external.example"],
+            ["git", "config", "user.name", "External Dev"],
+        ):
+            if subprocess.run(git_argv, cwd=d, env=clean_env, capture_output=True, text=True, check=False).returncode != 0:
+                return False
+        suite_steps = [
+            {"argv": ["{python}", "zreflect/facts.py", "--init"]},
+            {"argv": ["{python}", "zreflect/facts.py"]},
+            {"argv": ["{python}", "reflect-local/hook.py", "--chain"]},
+        ]
+        rc, _out = steps_mod.run_steps_serial(
+            suite_steps,
+            timeout=knobs.positive_number("REFLECT_REPLAY_TIMEOUT", d)[0],
+            cwd=d,
+            root=d,
+            tool_root=d,
+            steps_file=knobs.get("REFLECT_STEPS", d),
+        )
+        if rc != 0:
             return False
+        for git_argv in (
+            ["git", "add", "-A"],
+            ["git", "commit", "-m", "init"],
+        ):
+            if subprocess.run(git_argv, cwd=d, env=clean_env, capture_output=True, text=True, check=False).returncode != 0:
+                return False
+    finally:
+        os.environ.clear()
+        os.environ.update(saved_env)
     return (os.path.isfile(os.path.join(d, "reflect-local", "hook.py"))
             and not os.path.exists(os.path.join(d, "reflect-local", "authors.py"))
-            and not os.path.exists(os.path.join(d, "reflect-local", "principles.json")))
+            and not os.path.exists(os.path.join(d, "reflect-local", knobs.default("REFLECT_PRINCIPLES"))))
 
 
 def _accept_writes_steps_ok(d):
@@ -719,7 +766,7 @@ def _cases():
     ]
 
 
-MODULE = {"selftest": True}
+MODULE = {"selftest": True, "lang_invariant": True, "layer": 5}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.facts_cli"), _cases, main))

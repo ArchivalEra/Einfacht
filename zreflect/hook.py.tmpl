@@ -5,10 +5,10 @@ Never touches `git config core.hooksPath` (which overrides `.git/hooks/` and
 silently disables husky/lefthook/pre-commit). Exposes a single command entry
 that external hook managers can call or install as a reversible chain wrapper:
 
-    python3 <repo>/reflect-local/hook.py commit "$(git rev-parse --show-toplevel)"
-    python3 <repo>/reflect-local/hook.py --chain [target repo]
-    python3 <repo>/reflect-local/hook.py --uninstall [target repo]
-    python3 <repo>/reflect-local/hook.py --instructions
+    python3 <repo>/<REFLECT_LOCAL_DIR>/hook.py commit "$(git rev-parse --show-toplevel)"
+    python3 <repo>/<REFLECT_LOCAL_DIR>/hook.py --chain [target repo]
+    python3 <repo>/<REFLECT_LOCAL_DIR>/hook.py --uninstall [target repo]
+    python3 <repo>/<REFLECT_LOCAL_DIR>/hook.py --instructions
 """
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ TOOL_REPO = _find_tool_repo(HERE)
 sys.path.insert(0, os.path.join(TOOL_REPO, "zreflect"))
 
 import knobs  # noqa: E402
-from gate import activate_or_fatal  # noqa: E402
-from i18n import M  # noqa: E402
+import steps  # noqa: E402
+from i18n import M, activate_or_fatal, selftest  # noqa: E402
 
 PHASES = ("commit",)
 PHASE_OF = {"pre-commit": "commit"}
@@ -44,7 +44,6 @@ GATE_SCRIPT = os.path.abspath(__file__)
 _HOOK_NAME = "hook.py"
 _PREV_SUFFIX = ".einfacht-prev"
 _HOOKS_PATH_CFG = "core.hooksPath"
-_RUFF_TOML = "ruff.toml"
 
 
 def _sh(cmd, stdin=None, cwd=None, env=None):
@@ -71,13 +70,26 @@ def _usage():
 def _check_staged_readmes(repo, staged):
     import tempfile  # noqa: PLC0415
     fd, path = tempfile.mkstemp()
+    saved_env = dict(os.environ)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        try:
+            fh = os.fdopen(fd, "w", encoding="utf-8")
+        except OSError:
+            os.close(fd)
+            raise
+        with fh:
             fh.write("\n".join(staged) + "\n")
-        rc, out = _sh([
-            sys.executable, os.path.join(repo, "zreflect", "check_readme_sync.py"),
-            "--changed", path,
-        ], cwd=repo, env=dict(os.environ, GATE_REPO=repo))
+        os.environ[knobs.ENV_ROOT] = repo
+        rc, out = steps.run_step(
+            {"argv": [
+                sys.executable, os.path.join(repo, "zreflect", "harness.py"),
+                "--run-changed", path,
+            ]},
+            timeout=knobs.positive_number("REFLECT_HARNESS_TIMEOUT", repo)[0],
+            cwd=repo,
+            root=repo,
+            steps_file=knobs.get("REFLECT_STEPS", repo),
+        )
         if rc == 0:
             return False
         print(str(M("hookgate.commit_readmes_not_together")), file=sys.stderr)
@@ -85,14 +97,16 @@ def _check_staged_readmes(repo, staged):
             print(ln, file=sys.stderr)
         return True
     finally:
-        os.unlink(path)
+        os.environ.clear()
+        os.environ.update(saved_env)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 def _commit_readmes_together(repo):
-    """Verify staged commits updating any README update all declared READMEs together."""
-    off = {os.path.basename(x) for x in knobs.get_list("REFLECT_OFF_GATES", repo)}
-    if "check_readme_sync.py" in off:
-        return False
+    """Verify staged commits updating any README trigger declared `changed_hook` gates."""
     readmes = set(knobs.get_list("REFLECT_READMES", repo, empty_means_off=True))
     if not readmes:
         return False
@@ -104,7 +118,7 @@ def _commit_readmes_together(repo):
 
 
 def _has_unstaged_facts(repo):
-    """Does `FACTS.json` have unstaged, untracked, or deleted changes in `repo`?"""
+    """Does `REFLECT_FACTS` have unstaged, untracked, or deleted changes in `repo`?"""
     facts_rel = knobs.get("REFLECT_FACTS", root=repo)
     rc, status_out = _git(repo, "status", "--porcelain", "--", facts_rel)
     if rc != 0:
@@ -139,24 +153,30 @@ def _prepare(repo):
 
 
 def _run_repo_gates(target_repo):
-    for ph_name in knobs.BUILTIN_PHASES:
-        p = subprocess.run(
-            [sys.executable, "-u", os.path.join(target_repo, "zreflect", "registry.py"),
-             "--run", ph_name], cwd=target_repo, stdout=sys.stderr, stderr=sys.stderr)
-        if p.returncode != 0:
-            return 1
-    return 0
+    rc, out = steps.run_step(
+        {"argv": [
+            sys.executable, "-u", os.path.join(target_repo, "zreflect", "harness.py"),
+            "--run-all",
+        ]},
+        timeout=knobs.positive_number("REFLECT_HARNESS_TIMEOUT", target_repo)[0],
+        cwd=target_repo,
+        root=target_repo,
+        steps_file=knobs.get("REFLECT_STEPS", target_repo),
+    )
+    if out:
+        sys.stderr.write(out if out.endswith("\n") else out + "\n")
+    return 0 if rc == 0 else 1
 
 
 def run(phase, repo):
-    """Run the commit hook phase (all commit + start-of-work checks). Returns 0, 1, or 2."""
+    """Run the commit hook phase (all declared phases via `harness.py --run-all`). Returns 0, 1, or 2."""
     if phase not in PHASES:
         print(str(M("hookgate.unknown_phase", phase=phase)), file=sys.stderr)
         return 2
     if not os.path.isdir(repo):
         print(str(M("hookgate.repo_missing", repo=repo)), file=sys.stderr)
         return 2
-    os.environ["GATE_REPO"] = repo
+    os.environ[knobs.ENV_ROOT] = repo
     if _prepare(repo):
         return 1
     if _commit_readmes_together(repo):
@@ -178,14 +198,15 @@ def _hooks_dir(repo):
     return os.path.join(repo, ".git", "hooks")
 
 
-def _wrapper_body(name, phase):
+def _wrapper_body(name, phase, repo=None):
     """Fixed chained wrapper preserving stdin across `$PREV`."""
     py = sys.executable or "python3"
+    ldir = knobs.dir_name("REFLECT_LOCAL_DIR", repo)
     return (
         "#!/bin/sh\n"
-        "# Einfacht chain wrapper (generated by reflect-local/hook.py --chain)\n"
+        "# Einfacht chain wrapper (generated by %s/%s --chain)\n"
         'HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\n'
-        'PREV="$HERE/%s.einfacht-prev"\n'
+        'PREV="$HERE/%s%s"\n'
         'if [ -x "$PREV" ]; then\n'
         "  STDIN=$(cat)\n"
         '  { [ -n "$STDIN" ] && printf \'%%s\\n\' "$STDIN"; } | "$PREV" "$@" || exit $?\n'
@@ -193,12 +214,12 @@ def _wrapper_body(name, phase):
         "  exit $?\n"
         "fi\n"
         'exec "%s" "%s" %s "$(git rev-parse --show-toplevel)"\n'
-        % (name, py, GATE_SCRIPT, phase, py, GATE_SCRIPT, phase)
+        % (ldir, _HOOK_NAME, name, _PREV_SUFFIX, py, GATE_SCRIPT, phase, py, GATE_SCRIPT, phase)
     )
 
 
 def _is_einfacht_hook(body):
-    return _HOOK_NAME in body or "gate.py" in body
+    return _HOOK_NAME in body
 
 
 def _read_hook(path):
@@ -239,7 +260,7 @@ def install_chain(repo):
             os.replace(target, target + _PREV_SUFFIX)
             lines.append(str(M("install.kept_existing", name=name)))
         with open(target, "w", encoding="utf-8") as fh:
-            fh.write(_wrapper_body(name, phase))
+            fh.write(_wrapper_body(name, phase, repo))
         _chmod_x(target)
         lines.append(str(M("install.installed_chain", name=name)))
     lines.append(str(M("install.chain_done")))
@@ -249,7 +270,7 @@ def install_chain(repo):
 def uninstall(repo):
     """Remove Einfacht chain wrappers and restore `.einfacht-prev` hooks."""
     lines = []
-    rc, _o = _git(repo, "config", "--unset", "core.hooksPath")
+    rc, _o = _git(repo, "config", "--unset", _HOOKS_PATH_CFG)
     lines.append(str(M("install.legacy_removed")) if rc == 0
                  else str(M("install.legacy_was_not_set")))
     hooks = _hooks_dir(repo)
@@ -372,8 +393,8 @@ def _t_chain(d):
     open(pre, "w", encoding="utf-8").write("#!/bin/sh\necho mine\n")
     _chmod_x(pre)
     rc, _l = install_chain(d)
-    return (rc == 0 and os.path.isfile(pre + ".einfacht-prev")
-            and "hook.py" in _read_hook(pre))
+    return (rc == 0 and os.path.isfile(pre + _PREV_SUFFIX)
+            and _HOOK_NAME in _read_hook(pre))
 
 
 def _t_uninstall(d):
@@ -383,11 +404,11 @@ def _t_uninstall(d):
     install_chain(d)
     uninstall(d)
     body = _read_hook(pre)
-    return "hook.py" not in body and "echo mine" in body
+    return _HOOK_NAME not in body and "echo mine" in body
 
 
 def _t_blocked(d):
-    _git(d, "config", _HOOKS_PATH_CFG, "reflect-local")
+    _git(d, "config", _HOOKS_PATH_CFG, knobs.dir_name("REFLECT_LOCAL_DIR"))
     rc, _l = install_chain(d)
     wrapper = os.path.join(_hooks_dir(d), "pre-commit")
     return rc == 2 and _HOOK_NAME not in _read_hook(wrapper)
@@ -399,8 +420,9 @@ def _t_staged_readmes(d):
     _git(d, "config", "user.name", "a")
     shutil.copytree(os.path.join(TOOL_REPO, "zreflect"), os.path.join(d, "zreflect"),
                     dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    if os.path.isfile(os.path.join(TOOL_REPO, _RUFF_TOML)):
-        shutil.copy2(os.path.join(TOOL_REPO, _RUFF_TOML), os.path.join(d, _RUFF_TOML))
+    ruff_toml = os.path.join(TOOL_REPO, "ruff.toml")
+    if os.path.isfile(ruff_toml):
+        shutil.copy2(ruff_toml, os.path.join(d, "ruff.toml"))
     open(os.path.join(d, "knobs.json"), "w", encoding="utf-8").write(
         '{"REFLECT_PARALLEL": false, "REFLECT_READMES": "README.md,README.zh.md,README.de.md"}\n')
     for fn in ("README.md", "README.zh.md", "README.de.md"):
@@ -463,7 +485,6 @@ def _main(argv):
     if rc:
         return rc
     if "--selftest" in argv:
-        from gate import selftest  # noqa: PLC0415
         return selftest(M("gate.title.hookgate"), _cases())
     return _run_cli(argv)
 

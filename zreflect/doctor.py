@@ -33,10 +33,10 @@ time -- that is the probe's own failure mode and must be decoupled from
 the thing being probed (the same lesson as "probes stay off the boot path").
 
 **Runs at commit via `start-of-work` phase**: `reflect-local/hook.py` invokes
-`registry.py --run start-of-work` at commit (`doctor.py` stays `OFF` unless
+`harness.py --run start-of-work` at commit (`doctor.py` stays `OFF` unless
 enabled via `REFLECT_OFF_GATES`). It declares `GATE = {"runs_at": "start-of-work", ...}`
 -- discovered by `meta.discover_all()` and executed via
-`registry.py --run start-of-work` (never excluded via filename globbing), or
+`harness.py --run start-of-work` (never excluded via filename globbing), or
 run by hand before work starts:
 
     python3 zreflect/doctor.py
@@ -69,11 +69,9 @@ import sys
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-from gate import fatal, main_selftest_or  # noqa: E402
-from i18n import M  # noqa: E402
+from i18n import M, fatal, load_gate_spec, main_selftest_or  # noqa: E402
 
 # Derived from the knob registry (single source of truth) -- a handwritten
 # literal would drift from it (the most expensive kind of debt in this repo).
@@ -301,7 +299,7 @@ def _timeout_problem():
 
 
 def _load_checks(argv):
-    spec, _name, rc = gate.load_gate_spec(
+    spec, _name, rc = load_gate_spec(
         argv, "REFLECT_DOCTOR",
         off_msg=lambda n: M("doctor.off", name=n or DEFAULT_SPEC),
         missing_msg=lambda _n: M("doctor.spec_missing"),

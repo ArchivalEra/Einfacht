@@ -19,14 +19,13 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
-import gate  # noqa: E402
 import knobs  # noqa: E402
 import meta  # noqa: E402
+import steps  # noqa: E402
 import trust_core  # noqa: E402
-from gate import fatal, main_selftest_or  # noqa: E402
-from i18n import M  # noqa: E402
+from i18n import M, fatal, main_selftest_or  # noqa: E402
 
-MODULE = {"selftest": True}
+MODULE = {"selftest": True, "lang_invariant": True, "layer": 4}
 
 SEAL_NAME = "SEAL.json"
 ATTEST_BUNDLE_NAME = trust_core.ATTEST_BUNDLE_NAME
@@ -42,7 +41,7 @@ _RUFF_TOML = "ruff.toml"
 _RECEIPT_FILE = "einfacht-receipt.json"
 _HEAD_PREFIX = "HEAD:"
 _DOC_REL = "zreflect/doc.py"
-_STEPS_JSON = "steps.json"
+_STEPS_JSON = steps.STEPS_FILE
 _FACTS_REL = "zreflect/facts.py"
 _DOC_NAME = "doc.py"
 _PEM_HDR = "BEGIN PUBLIC KEY"
@@ -198,7 +197,7 @@ def _write_json_atomic(path, data, *, indent=2, ensure_ascii=False, sort_keys=Tr
 
 def seal_path(zdir=None):
     """Path to `zreflect/SEAL.json`."""
-    return os.path.join(zdir or gate.zdir(), SEAL_NAME)
+    return os.path.join(zdir or knobs.zdir(), SEAL_NAME)
 
 
 def seal_exists(zdir=None):
@@ -254,7 +253,7 @@ def verify_gh_attestation(seal_file, *, repo, workflow, source_ref, bundle_path=
 
 def load_suite_attestation(zdir=None, *, bundle_path=None):
     """Load `--upgrade` offline `zreflect/SUITE.sig.jsonl` bundle text (or explicit `bundle_path`), else `None`."""
-    p = bundle_path or os.path.join(zdir or gate.zdir(), ATTEST_BUNDLE_NAME)
+    p = bundle_path or os.path.join(zdir or knobs.zdir(), ATTEST_BUNDLE_NAME)
     if not os.path.isfile(p):
         return None
     try:
@@ -278,26 +277,46 @@ def _collect_suite_relpaths(root, zdir):
     return sorted(set(out))
 
 
+def _anchor_key(path, base):
+    abs_p, abs_b = os.path.abspath(path), os.path.abspath(base)
+    try:
+        rel = os.path.relpath(abs_p, abs_b)
+    except ValueError:
+        return path
+    if rel == ".." or rel.startswith(".." + os.sep):
+        return path
+    return rel.replace(os.sep, "/")
+
+
+def _active_steps_rel(base):
+    sp = knobs.repo_path("REFLECT_STEPS", base)
+    return _anchor_key(sp, base) if sp else _STEPS_JSON
+
+
 def local_scripts_map(root=None):
-    """Collect `{relpath: sha256}` for all `.py` files and optional `principles.json` under `reflect-local/`."""
-    base = root or gate.GATE_REPO
+    """Collect `{relpath: sha256}` for all `.py` files under `reflect-local/` and optional `REFLECT_PRINCIPLES`."""
+    base = root or knobs.repo_root()
     ldir = os.path.join(base, knobs.dir_name("REFLECT_LOCAL_DIR", base))
-    if not os.path.isdir(ldir):
-        return {}
     out: dict[str, str | None] = {}
-    for dirpath, dirnames, filenames in os.walk(ldir):
-        dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".mypy_cache", ".ruff_cache"))
-        for fname in sorted(filenames):
-            if not (fname.endswith(".py") or (dirpath == ldir and fname == "principles.json")):
-                continue
-            full = os.path.join(dirpath, fname)
-            out[os.path.relpath(full, base).replace(os.sep, "/")] = _sha256_norm_file(full)
+    if os.path.isdir(ldir):
+        for dirpath, dirnames, filenames in os.walk(ldir):
+            dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".mypy_cache", ".ruff_cache"))
+            for fname in sorted(filenames):
+                if not fname.endswith(".py"):
+                    continue
+                full = os.path.join(dirpath, fname)
+                out[os.path.relpath(full, base).replace(os.sep, "/")] = _sha256_norm_file(full)
+    p_path = knobs.repo_path("REFLECT_PRINCIPLES", base)
+    if p_path and os.path.isfile(p_path) and not os.path.islink(p_path):
+        p_key = _anchor_key(p_path, base)
+        if p_key not in out:
+            out[p_key] = _sha256_norm_file(p_path)
     return out
 
 
 def load_anchors(root=None):
     """Load `<repo>/ANCHORS.json`; `None` if absent, `{}` if corrupt."""
-    p = os.path.join(root or gate.GATE_REPO, ANCHORS_FILE)
+    p = os.path.join(root or knobs.repo_root(), ANCHORS_FILE)
     if not os.path.isfile(p):
         return None
     return _load_json_dict(p) or {}
@@ -333,7 +352,7 @@ def _git_run(base, *args, text=True):
 
 def repo_id(root=None):
     """Canonical repo identifier: `owner/repo` from git remote `origin` when available, else dir basename."""
-    base = os.path.abspath(root or gate.GATE_REPO)
+    base = os.path.abspath(root or knobs.repo_root())
     r = _git_run(base, "remote", "get-url", "origin")
     if r is not None and r.returncode == 0 and r.stdout.strip():
         url = r.stdout.strip().rstrip("/").removesuffix(".git")
@@ -353,7 +372,7 @@ def _has_git(base):
 
 
 def _default_receipt_path(root=None):
-    base = os.path.abspath(root or gate.GATE_REPO)
+    base = os.path.abspath(root or knobs.repo_root())
     for flag in ("--git-common-dir", "--git-dir"):
         r = _git_run(base, "rev-parse", flag)
         if r is not None and r.returncode == 0 and r.stdout.strip():
@@ -367,7 +386,7 @@ def _default_receipt_path(root=None):
 def load_receipt(path=None, root=None):
     """Load receipt or bundle from explicit `path` / `EINFACHT_APPROVAL_RECEIPT`, else `.git/einfacht-receipt.json`."""
     explicit = path or os.environ.get(RECEIPT_ENV)
-    p = explicit if explicit else _default_receipt_path(root or gate.GATE_REPO)
+    p = explicit if explicit else _default_receipt_path(root or knobs.repo_root())
     if not p or not os.path.isfile(p):
         return None
     try:
@@ -524,17 +543,18 @@ def _file_request(base, rel, rname, agent, prev_override=None, target_override=N
 
 def approver_config(root=None):
     """Return `(approver_url, receipt_bundle_path)` resolved from env or defaults."""
-    base = root or gate.GATE_REPO
+    base = root or knobs.repo_root()
     url = (os.environ.get(APPROVER_URL_ENV) or DEFAULT_APPROVER_URL).rstrip("/")
     return url, (os.environ.get(RECEIPT_ENV) or _default_receipt_path(base))
 
 
 def build_requests(changed_paths, root=None, repo_name=None, anchors=None):
     """Build Approver Protocol v2 `POST /requests` payloads for controlled paths."""
-    base = root or gate.GATE_REPO
+    base = root or knobs.repo_root()
     rname = repo_name or repo_id(base)
     ldir_prefix = knobs.dir_name("REFLECT_LOCAL_DIR", base) + "/"
     qdir_prefix = knobs.dir_name("REFLECT_QUESTIONS", base) + "/"
+    steps_rel = _active_steps_rel(base)
     agent = os.environ.get("USER", "agent")
     anc = anchors if anchors is not None else (load_anchors(base) or {})
     overrides = _anchored_overrides(base, anc)
@@ -542,9 +562,10 @@ def build_requests(changed_paths, root=None, repo_name=None, anchors=None):
     sw_info = _is_suite_switch_target(anc, sw_target, is_seal=sw_is_seal)
     out = []
     for raw in sorted(set(changed_paths or ())):
-        rel = str(raw).replace("\\", "/").lstrip("./")
+        raw_norm = str(raw).replace("\\", "/")
+        rel = raw_norm if os.path.isabs(raw_norm) else raw_norm.lstrip("./")
         if not (rel.startswith(("zreflect/", ldir_prefix, qdir_prefix))
-                or rel in trust_core.CONTROLLED_FILES or rel in overrides):
+                or rel in trust_core.CONTROLLED_FILES or rel == steps_rel or rel in overrides):
             continue
         prev_ov, target_ov = overrides.get(rel, (None, None))
         if prev_ov is None and rel.startswith(qdir_prefix) and anc:
@@ -626,7 +647,7 @@ def _auto_sync_for_probs(base, anchors, probs):
 
 def current_tree_sha(root=None, zdir=None, verified=False):
     """Return `tree_sha256` from `SEAL.json` (verifying disk files first unless `verified=True`)."""
-    zd = zdir or gate.zdir()
+    zd = zdir or knobs.zdir()
     data, err = load_seal(seal_path(zd))
     if err or not data:
         return None
@@ -717,7 +738,7 @@ def _verify_seal_attestation(zd, seal_d, contract, *, bundle_path=None, verify_a
 def verify_suite_switch(head_anc, seal_d, *, root=None, receipt=None,
                         target_upstream_workflow=None, target_upstream_ref=None):
     """Verify owner-signed `suite.switch` for downgrades or upstream contract switches."""
-    rt = root or gate.GATE_REPO
+    rt = root or knobs.repo_root()
     rec = receipt if receipt is not None else load_receipt(root=rt)
     tr = trust_core.classify_suite_transition(
         head_anc, seal_d, target_workflow=target_upstream_workflow, target_ref=target_upstream_ref,
@@ -771,7 +792,7 @@ def _verify_anchor_lock(rt, zd, data, anchors, receipt, *, ref="HEAD"):
 
 def verify_problems(root=None, zdir=None, receipt=None):
     """Verify `zreflect/SEAL.json`, anti-downgrade switch, and seal receipt if changed."""
-    zd, rt = zdir or gate.zdir(), root or gate.tool_repo()
+    zd, rt = zdir or knobs.zdir(), root or knobs.tool_repo()
     zd, data, probs = load_verified_seal(rt, zd)
     if probs or not data:
         return probs
@@ -783,7 +804,7 @@ def verify_problems(root=None, zdir=None, receipt=None):
 
 def reseal(targets, force_all=False, root=None, zdir=None, bump_seq=False):
     """Update `zreflect/SEAL.json` for `targets` (or all suite files when `force_all=True`)."""
-    zd, rt = zdir or gate.zdir(), root or gate.tool_repo()
+    zd, rt = zdir or knobs.zdir(), root or knobs.tool_repo()
     old_data, _ = load_seal(seal_path(zd))
     old_files = dict((old_data or {}).get("files") or {})
     rels = _collect_suite_relpaths(rt, zd)
@@ -815,7 +836,7 @@ def reseal(targets, force_all=False, root=None, zdir=None, bump_seq=False):
 
 def verify_pr_base(base_ref, root=None, receipt=None, *, verify_attest_fn=None):
     """Verify PR `ANCHORS.json` and `zreflect/SEAL.json` against `base_ref` (fail-closed)."""
-    rt = root or gate.GATE_REPO
+    rt = root or knobs.repo_root()
     zd, data, disk_probs = load_verified_seal(rt, os.path.join(rt, "zreflect"))
     if disk_probs or not data:
         return disk_probs
@@ -865,7 +886,7 @@ def _check_integrity(anchors, root, rec, *, baseline=None):
 
 
 def _run_anchor_gate(root, receipt, eval_fn):
-    base = root or gate.GATE_REPO
+    base = root or knobs.repo_root()
     anchors, anc_err = _require_anchors_or_head(base)
     if anc_err or anchors is None:
         return anc_err
@@ -948,18 +969,18 @@ def _add_preserved_policy_files(base, preserve_from, out):
 
 
 def policy_files_map(root=None, *, preserve_from=None):
-    """Return `{relpath: sha256}` for active policy JSONs plus any retired anchored files still on disk."""
-    base = root or gate.GATE_REPO
+    """Return `{relpath: sha256}` for active policy JSONs (incl. `REFLECT_STEPS`) plus any retired anchored files still on disk."""
+    base = root or knobs.repo_root()
     out = {}
     for k in trust_core.POLICY_KNOBS:
         p = knobs.repo_path(k, base)
         sha = _sha256_norm_file(p) if (p and os.path.isfile(p)) else None
         if p and sha:
             out[os.path.relpath(p, base).replace("\\", "/")] = sha
-    sp = os.path.join(base, _STEPS_JSON)
+    sp = knobs.repo_path("REFLECT_STEPS", base) or os.path.join(base, _STEPS_JSON)
     sha = _sha256_norm_file(sp) if (os.path.isfile(sp) and not os.path.islink(sp)) else None
     if sha:
-        out[_STEPS_JSON] = sha
+        out[_anchor_key(sp, base)] = sha
     _add_preserved_policy_files(base, preserve_from, out)
     return out
 
@@ -1005,7 +1026,7 @@ def _build_anchors(root, pub_b64=None, pq_pub=None, *,
 def init_anchors(root=None, pub_b64=None, pq_pub=None, *,
                  upstream_repo=None, upstream_workflow=None, upstream_ref=None):
     """Initialize `<repo>/ANCHORS.json` schema v2 if absent."""
-    base = root or gate.GATE_REPO
+    base = root or knobs.repo_root()
     if os.path.exists(os.path.join(base, ANCHORS_FILE)):
         return 1
     write_anchors(base, _build_anchors(
@@ -1018,7 +1039,7 @@ def init_anchors(root=None, pub_b64=None, pq_pub=None, *,
 def cmd_migrate(argv=()):
     """Migrate `<repo>/ANCHORS.json` from schema v1/v1-release to v2 OIDC static contract (idempotent, monotonic)."""
     _ = argv
-    base = gate.GATE_REPO
+    base = knobs.repo_root()
     raw = load_anchors(base)
     if not raw:
         return fatal(M("approval.anchors_broken"))
@@ -1089,7 +1110,7 @@ def _src_registry_knobs(src_z):
 def _has_legacy_meta_fn(path):
     """True iff `path` is a historical gate script declaring a top-level `def meta():`."""
     fname = os.path.basename(path)
-    if (not (fname.endswith(".py") and (fname.startswith("check_") or fname == "doctor.py"))
+    if (not meta.is_gate_candidate(fname)
             or not os.path.isfile(path) or os.path.islink(path)):
         return False
     try:
@@ -1113,17 +1134,13 @@ def _dir_gates(zdir):
 
 def _read_dst_knobs_and_off(dst):
     dst_knobs = _load_json_dict(os.path.join(dst, _CONFIG_NAME)) or {}
-    raw_off = dst_knobs.get("REFLECT_OFF_GATES")
-    if isinstance(raw_off, str):
-        off_gates = sorted(x.strip() for x in raw_off.split(",") if x.strip())
-    else:
-        off_gates = sorted(knobs.get_list("REFLECT_OFF_GATES", dst))
+    off_gates = sorted(knobs.get_list("REFLECT_OFF_GATES", dst))
     return dst_knobs, off_gates
 
 
 def compat_report(src, dst=None, *, target_workflow=None, target_ref=None):
     """Statelessly compare current `dst` state against target `src` suite."""
-    dst_rt = dst or gate.GATE_REPO
+    dst_rt = dst or knobs.repo_root()
     src_z, dst_z = os.path.join(src, "zreflect"), os.path.join(dst_rt, "zreflect")
     dst_anc = load_anchors(dst_rt) or {}
     head_anc, _ = _baseline_anchors(dst_rt)
@@ -1421,10 +1438,10 @@ def _upgrade_dst(argv, src):
     if "--repo" in argv:
         explicit = _flag_value(argv, "--repo")
         return os.path.abspath(explicit) if (explicit and os.path.isdir(explicit)) else None
-    cur_repo, cwd = os.path.abspath(gate.GATE_REPO), os.path.abspath(os.getcwd())
-    if (not os.environ.get("GATE_REPO")
-            and os.path.realpath(cur_repo) == os.path.realpath(gate.tool_repo())
-            and os.path.realpath(src) == os.path.realpath(gate.tool_repo())
+    cur_repo, cwd = os.path.abspath(knobs.repo_root()), os.path.abspath(os.getcwd())
+    if (not os.environ.get(knobs.ENV_ROOT)
+            and os.path.realpath(cur_repo) == os.path.realpath(knobs.tool_repo())
+            and os.path.realpath(src) == os.path.realpath(knobs.tool_repo())
             and os.path.realpath(cwd) != os.path.realpath(src)):
         return cwd
     return cur_repo
@@ -1439,16 +1456,12 @@ def cmd_upgrade(argv, *, verify_attest_fn=None):
     dst = _upgrade_dst(argv, src)
     if not dst:
         return fatal(M("trust.unknown_command"))
-    old_repo = gate.GATE_REPO
-    gate.GATE_REPO = dst
-    try:
+    with _with_gate_repo(dst):
         return _run_upgrade(
             src, dst, verify_attest_fn=verify_attest_fn,
             target_workflow=_flag_value(argv, "--upstream-workflow"),
             target_ref=_flag_value(argv, "--upstream-ref"),
         )
-    finally:
-        gate.GATE_REPO = old_repo
 
 
 def _cmd_check_upgrade(argv):
@@ -1468,7 +1481,7 @@ def gc_receipts(root=None, *, now=None):
     """Prune expired, wrong-repo, inactive-action, revoked, and duplicate receipts from the local bundle."""
     if os.environ.get(RECEIPT_ENV):
         return 0
-    base = root or gate.GATE_REPO
+    base = root or knobs.repo_root()
     out_path = _default_receipt_path(base)
     items = _read_bundle_items(out_path) if os.path.isfile(out_path) else []
     if not items:
@@ -1556,12 +1569,15 @@ def _sync_settled(root, *, fetcher=None):
 
 @contextlib.contextmanager
 def _with_gate_repo(dst):
-    old_repo = gate.GATE_REPO
-    gate.GATE_REPO = dst
+    old_repo = os.environ.get(knobs.ENV_ROOT)
+    os.environ[knobs.ENV_ROOT] = dst
     try:
         yield
     finally:
-        gate.GATE_REPO = old_repo
+        if old_repo is None:
+            os.environ.pop(knobs.ENV_ROOT, None)
+        else:
+            os.environ[knobs.ENV_ROOT] = old_repo
 
 
 def _mk_ed25519():
@@ -1680,9 +1696,9 @@ def _mk_suite_copy(root, name, up_repo=trust_core.TRUSTED_UPSTREAM_REPO, seq=2, 
                    extra_gate=None, write_bundle=True, write_anc=False, bump_seq=False):
     src = os.path.join(root, name)
     zd = os.path.join(src, "zreflect")
-    shutil.copytree(os.path.join(gate.tool_repo(), "zreflect"), zd,
+    shutil.copytree(os.path.join(knobs.tool_repo(), "zreflect"), zd,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ATTEST_BUNDLE_NAME))
-    shutil.copy2(os.path.join(gate.tool_repo(), _RUFF_TOML), os.path.join(src, _RUFF_TOML))
+    shutil.copy2(os.path.join(knobs.tool_repo(), _RUFF_TOML), os.path.join(src, _RUFF_TOML))
     if extra_gate:
         with open(os.path.join(zd, extra_gate), "w", encoding="utf-8") as fh:
             fh.write("GATE = {}\n")
@@ -1846,7 +1862,7 @@ def _selftest_runtime_ignores_oidc_bundle():
     with tempfile.TemporaryDirectory() as rt:
         zd = os.path.join(rt, "zreflect")
         os.makedirs(zd)
-        shutil.copy2(os.path.join(gate.zdir(), _DOC_NAME), os.path.join(zd, _DOC_NAME))
+        shutil.copy2(os.path.join(knobs.zdir(), _DOC_NAME), os.path.join(zd, _DOC_NAME))
         genv = _mk_git_repo(rt)
         tree, err = reseal([_DOC_REL], force_all=True, root=rt, zdir=zd, bump_seq=False)
         if err or not tree:
@@ -1879,7 +1895,7 @@ def _selftest_happy_upgrade():
         os.makedirs(os.path.join(dst, "zreflect"))
         os.makedirs(os.path.join(dst, "reflect-local"))
         dst_hook = os.path.join(dst, "reflect-local", "hook.py")
-        shutil.copy2(os.path.join(gate.tool_repo(), "reflect-local", "hook.py"), dst_hook)
+        shutil.copy2(os.path.join(knobs.tool_repo(), "reflect-local", "hook.py"), dst_hook)
         _mk_git_repo(dst)
         subprocess.run([sys.executable, _FACTS_REL, "--init"], cwd=src,
                        env=dict(os.environ, GATE_REPO=src), capture_output=True, check=False)
@@ -2545,7 +2561,7 @@ def _selftest_retired_policy_file_no_deadlock():
         genv = _mk_git_repo(rt, files={"invariants.json": '{"rules": []}\n', _CONFIG_NAME: '{"REFLECT_PARALLEL": false}\n'})
         zd = os.path.join(rt, "zreflect")
         os.makedirs(zd)
-        shutil.copy2(os.path.join(gate.zdir(), _DOC_NAME), os.path.join(zd, _DOC_NAME))
+        shutil.copy2(os.path.join(knobs.zdir(), _DOC_NAME), os.path.join(zd, _DOC_NAME))
         reseal([_DOC_REL], force_all=True, root=rt, zdir=zd, bump_seq=False)
         inv_p = os.path.join(rt, "invariants.json")
         inv_sha = _sha256_norm_file(inv_p)
@@ -2638,9 +2654,60 @@ def _selftest_legacy_gate_and_pr_base():
         return _main_cli(["--delegated"]) == 2
 
 
+def _selftest_custom_principles_and_steps():
+    with tempfile.TemporaryDirectory() as td:
+        rt = os.path.join(td, "repo")
+        nested_p = os.path.join(rt, "reflect-local", "rules", "principles.json")
+        decoy_p = os.path.join(rt, "reflect-local", "principles.json")
+        custom_s = os.path.join(rt, "custom", "steps.json")
+        os.makedirs(os.path.dirname(nested_p))
+        os.makedirs(os.path.dirname(custom_s))
+        open(nested_p, "w", encoding="utf-8").write('{"rules": ["nested"]}\n')
+        open(decoy_p, "w", encoding="utf-8").write('{"rules": ["decoy"]}\n')
+        open(os.path.join(rt, _CONFIG_NAME), "w", encoding="utf-8").write(
+            json.dumps({"REFLECT_PRINCIPLES": "rules/principles.json", "REFLECT_STEPS": "custom/steps.json"}) + "\n",
+        )
+        ls_nested = local_scripts_map(rt)
+        if ("reflect-local/rules/principles.json" not in ls_nested
+                or ls_nested["reflect-local/rules/principles.json"] != _sha256_norm_file(nested_p)
+                or "reflect-local/principles.json" in ls_nested):
+            return False
+        # First-add request for custom REFLECT_STEPS before it is anchored.
+        reqs = build_requests(["custom/steps.json"], root=rt, repo_name=_TEST_ORG, anchors=_mk_anc(_TEST_ORG, "PUB"))
+        if len(reqs) != 1 or reqs[0]["target_path"] != "custom/steps.json":
+            return False
+        open(custom_s, "w", encoding="utf-8").write('{"steps": {}}\n')
+        pf = policy_files_map(rt)
+        if pf.get("custom/steps.json") != _sha256_norm_file(custom_s) or _STEPS_JSON in pf:
+            return False
+        # Absolute REFLECT_PRINCIPLES outside repo must be hashed by its path, ignoring local decoy.
+        ext_p = os.path.join(td, "principles.json")
+        open(ext_p, "w", encoding="utf-8").write('{"rules": ["ext"]}\n')
+        open(os.path.join(rt, _CONFIG_NAME), "w", encoding="utf-8").write(
+            json.dumps({"REFLECT_PRINCIPLES": ext_p, "REFLECT_STEPS": "custom/steps.json"}) + "\n",
+        )
+        ls_ext = local_scripts_map(rt)
+        if ls_ext.get(ext_p) != _sha256_norm_file(ext_p) or "reflect-local/principles.json" in ls_ext:
+            return False
+        # Symlink REFLECT_PRINCIPLES must not be hashed.
+        if hasattr(os, "symlink"):
+            sym_p = os.path.join(rt, "reflect-local", "sym_principles.json")
+            try:
+                os.symlink(ext_p, sym_p)
+                open(os.path.join(rt, _CONFIG_NAME), "w", encoding="utf-8").write(
+                    json.dumps({"REFLECT_PRINCIPLES": "sym_principles.json"}) + "\n",
+                )
+                if "reflect-local/sym_principles.json" in local_scripts_map(rt):
+                    return False
+            except OSError:
+                return True
+        return True
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
+        ("★ trust.custom_principles_and_steps", _selftest_custom_principles_and_steps),
         ("★ trust.reseal_requires_approval", _selftest_reseal_approval),
         ("★ trust.crlf_and_verify_contract", _selftest_crlf_and_verify),
         ("★ trust.check_paths_have_no_http_side_effect", _selftest_no_http_on_verify),
@@ -2714,7 +2781,7 @@ def _fetch_repo_receipts(url, rname):
 
 def pull_receipts(root=None, *, fetcher=None):
     """Read-only GET `/receipts?repo=...` from approver into local bundle (never POSTs)."""
-    base = root or gate.GATE_REPO
+    base = root or knobs.repo_root()
     rname = (load_anchors(base) or {}).get("repo") or repo_id(base)
     url, out_path = approver_config(base)
     recs = (fetcher or _fetch_repo_receipts)(url, rname)
@@ -2762,7 +2829,7 @@ def _cmd_auto(argv):
     wait_sec, arg_err = _parse_auto_wait(argv)
     if arg_err is not None:
         return fatal(arg_err)
-    base, submit_rc = gate.GATE_REPO, _cmd_submit([])
+    base, submit_rc = knobs.repo_root(), _cmd_submit([])
     anchors = load_anchors(base)
     if not _has_git(base) or not ((anchors or {}).get("approver_pub") or "").strip():
         return submit_rc
@@ -2772,7 +2839,7 @@ def _cmd_auto(argv):
 
 
 def _cmd_submit(_argv):
-    base = gate.GATE_REPO
+    base = knobs.repo_root()
     _zd, data, disk_probs = load_verified_seal(base)
     if disk_probs or not data:
         return _fail_probs(disk_probs)
@@ -2924,7 +2991,7 @@ def _main_cli(argv):
         "--verify-pr-base": _cmd_verify_pr_base,
         "--init": _cmd_init,
         "--keygen": _cmd_keygen,
-        "--sync": lambda _a: _sync_settled(gate.GATE_REPO),
+        "--sync": lambda _a: _sync_settled(knobs.repo_root()),
         "--submit": _cmd_submit,
         "--migrate": cmd_migrate,
         "--upgrade": cmd_upgrade,

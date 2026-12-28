@@ -9,13 +9,11 @@ import sys
 from typing import TypeGuard
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-from gate import fatal, finish, main_selftest_or, repo  # noqa: E402
-from i18n import CJK_LO, M, han  # noqa: E402
+from i18n import CJK_LO, M, fatal, finish, han, main_selftest_or  # noqa: E402
 
-DEFAULT_ROOTS = ("zreflect",)
+DEFAULT_ROOTS = (knobs.default("REFLECT_I18N_ROOT"),)
 KNOB = "REFLECT_I18N_ROOT"
 PINNED_MARK = "PINNED:"
 
@@ -221,8 +219,9 @@ def _string_literals(tree, doc_nodes):
 
 
 def _default_source_paths():
-    paths = list(gate.py_sources(gate.zdir()))
-    tmpl = os.path.join(gate.zdir(), "hook.py.tmpl")
+    base = knobs.zdir()
+    paths = list(knobs.py_sources(base))
+    tmpl = os.path.join(base, "hook.py.tmpl")
     if os.path.isfile(tmpl):
         with open(tmpl, encoding="utf-8", errors="replace") as fh:
             paths.append(("hook.py.tmpl", fh.read()))
@@ -312,6 +311,7 @@ def pack_sync_problems(loader=None, discovery=None, *, tables=None):
         return []
     if not any(tables.values()):
         return [M("knobs.pack_sync_empty", pack_dir=i18n.pack_dir())]
+    base_lang = knobs.get("REFLECT_BASE_LANG")
     ref_lang = sorted(tables)[0]
     ref = tables[ref_lang]
     out = []
@@ -324,7 +324,7 @@ def pack_sync_problems(loader=None, discovery=None, *, tables=None):
                 if isinstance(v, str) and _BRACE_RE.search(v)]
         if lang != ref_lang:
             out += _diff_packs(lang, ref_lang, ref, tables[lang])
-        if lang != "en" and "en" in tables and tables[lang] == tables["en"]:
+        if lang != base_lang and base_lang in tables and tables[lang] == tables[base_lang]:
             out.append(M("knobs.pack_untranslated", lang=lang))
     return out
 
@@ -350,12 +350,12 @@ def _diff_packs(lang, ref_lang, ref, other):
 
 def run(argv=None):
     _ = argv
-    configured = (knobs.raw(KNOB) or "").strip()
+    configured = knobs.is_set(KNOB)
     if configured:
-        roots = [configured]
-        paths = gate.py_sources(repo(configured))
+        root_name = knobs.get(KNOB)
+        paths = knobs.py_sources(knobs.repo_path(KNOB))
         if not paths:
-            return fatal(M("i18n_cover.scan_empty_dir", root=configured))
+            return fatal(M("i18n_cover.scan_empty_dir", root=root_name))
     else:
         roots = list(DEFAULT_ROOTS)
         paths = _default_source_paths()
@@ -380,7 +380,7 @@ def _params_for(template):
 
 def _null_output_has_no_cjk():
     try:
-        table = i18n.load_pack("en")
+        table = i18n.load_pack(knobs.get("REFLECT_BASE_LANG"))
     except Exception:                                    # noqa: BLE001
         return False
     if not table:
@@ -411,14 +411,14 @@ def _real_packs_in_sync_ok():
     if not i18n.installed_langs():
         return True
     import tempfile  # noqa: PLC0415
-    old_repo = gate.GATE_REPO
+    from unittest.mock import patch  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as d:
-        open(os.path.join(d, "knobs.json"), "w", encoding="utf-8").write('{"REFLECT_LANGS": ""}\n')
-        gate.GATE_REPO = d
-        try:
-            return pack_sync_problems() == [] and pack_coverage_problems() == [] and pack_orphan_problems() == []
-        finally:
-            gate.GATE_REPO = old_repo
+        with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"REFLECT_LANGS": ""}\n')
+        with patch.dict(os.environ, {knobs.ENV_ROOT: d}):
+            return (pack_sync_problems() == []
+                    and pack_coverage_problems() == []
+                    and pack_orphan_problems() == [])
 
 
 def _missing_served_all_reported_ok():
@@ -427,17 +427,13 @@ def _missing_served_all_reported_ok():
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
             fh.write('{"REFLECT_LANGS": ["en", "fr", "es"]}\n')
-        old_repo = gate.GATE_REPO
-        gate.GATE_REPO = d
-        try:
-            with patch.object(i18n, "installed_langs", return_value=("en",)):
-                tables, errs = _load_served_tables()
-            return (tables is None
-                    and errs is not None
-                    and [(e.code, e.params.get("lang")) for e in errs]
-                    == [("knobs.pack_missing_served", "es"), ("knobs.pack_missing_served", "fr")])
-        finally:
-            gate.GATE_REPO = old_repo
+        with (patch.dict(os.environ, {knobs.ENV_ROOT: d}),
+              patch.object(i18n, "installed_langs", return_value=("en",))):
+            tables, errs = _load_served_tables()
+        return (tables is None
+                and errs is not None
+                and [(e.code, e.params.get("lang")) for e in errs]
+                == [("knobs.pack_missing_served", "es"), ("knobs.pack_missing_served", "fr")])
 
 
 def _cases():
@@ -501,7 +497,7 @@ def _cases():
     ]
 
 
-GATE = {"knobs": ("REFLECT_I18N_ROOT", "REFLECT_I18N", "REFLECT_LANGS")}
+GATE = {"knobs": ("REFLECT_I18N_ROOT", "REFLECT_I18N", "REFLECT_LANGS", "REFLECT_BASE_LANG")}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.i18n_cover"), _cases, run))

@@ -21,7 +21,8 @@ import check_facts_replay  # noqa: E402
 import doc  # noqa: E402
 import doctor  # noqa: E402
 import facts  # noqa: E402
-import gate  # noqa: E402
+import knobs  # noqa: E402
+import steps  # noqa: E402
 
 
 def _load_local(name):
@@ -76,13 +77,14 @@ def _check_replay_failure_rows():
 
 def _check_authors_rc():
     with tempfile.TemporaryDirectory() as td:
-        r = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "reflect-local", "authors.py"), td],
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        rc, out = steps.run_step(
+            {"argv": ["{python}", os.path.join(ROOT, "reflect-local", "authors.py"), td]},
+            timeout=30,
+            root=ROOT,
         )
-    if r.returncode != 2 or "FATAL:" not in (r.stderr or ""):
-        return f"authors.py non-git rc={r.returncode} stderr={r.stderr!r} stdout={r.stdout!r}"
-    if "roster ok" in (r.stdout or ""):
+    if rc != 2 or "FATAL:" not in (out or ""):
+        return f"authors.py non-git rc={rc} out={out!r}"
+    if "roster ok" in (out or ""):
         return "authors.py printed roster ok on git failure"
     return None
 
@@ -97,8 +99,8 @@ def _check_parallel_gate():
         )
         open(os.path.join(td, "FACTS.json"), "w", encoding="utf-8").write("{bad json")
         open(os.path.join(td, "reflect-local", "check_local_orch.py"), "w", encoding="utf-8").write(
-            "import gate\n"
-            "def run(_a): return gate.run_owners([], lambda x: x)\n"
+            "import steps\n"
+            "def run(_a): return steps.run_owners([], lambda x: x)\n"
             "GATE = {}\n"
         )
         probs = cp.problems(td, rules={})
@@ -110,20 +112,19 @@ def _check_parallel_gate():
 
 
 def _check_facts_accept_schema2():
-    old_repo = gate.GATE_REPO
-    with tempfile.TemporaryDirectory() as td:
-        gate.GATE_REPO = td
-        try:
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                if facts.cmd_accept(["--accept", "first", "10", "python3 -c 'print(10)'"]) != 0:
-                    return "cmd_accept failed creating first fact"
-                if facts.cmd_accept(["--accept", "badq", "1", "python3 -c 'unterminated"]) != 2:
-                    return "cmd_accept did not reject bad quote"
-                if facts.cmd_accept(["--accept", "second", "20", "python3 -c 'print(20)'"]) != 0:
-                    return "cmd_accept failed adding second fact"
-            led = facts.load_or_fatal(os.path.join(td, "FACTS.json"))
-        finally:
-            gate.GATE_REPO = old_repo
+    with (
+        tempfile.TemporaryDirectory() as td,
+        patch.dict(os.environ, {knobs.ENV_ROOT: td}),
+        patch.object(knobs, "GATE_REPO", td),
+    ):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            if facts.cmd_accept(["--accept", "first", "10", "python3 -c 'print(10)'"]) != 0:
+                return "cmd_accept failed creating first fact"
+            if facts.cmd_accept(["--accept", "badq", "1", "python3 -c 'unterminated"]) != 2:
+                return "cmd_accept did not reject bad quote"
+            if facts.cmd_accept(["--accept", "second", "20", "python3 -c 'print(20)'"]) != 0:
+                return "cmd_accept failed adding second fact"
+        led = facts.load_or_fatal(os.path.join(td, "FACTS.json"))
     if "schema" in led:
         return f"cmd_accept unexpectedly wrote schema={led.get('schema')!r}"
     for key in ("first", "second"):
@@ -175,7 +176,8 @@ def _check_questions_aligned():
 def _check_workflows():
     gates = pathlib.Path(ROOT, ".github/workflows/gates.yml").read_text(encoding="utf-8")
     required = (
-        ("reflect-local/settlers/*.py", "gates.yml mypy list missing reflect-local/settlers/*.py"),
+        ("knobs.dir_name('REFLECT_LOCAL_DIR')", "gates.yml mypy list missing knobs.dir_name('REFLECT_LOCAL_DIR')"),
+        ("settlers/*.py", "gates.yml mypy list missing settlers/*.py"),
         ("trust.py --verify-seal", "gates.yml dropped required verify-seal"),
         ("ruff check .", "gates.yml dropped required ruff check"),
     )

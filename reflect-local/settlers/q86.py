@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import threading
+import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "zreflect"))
@@ -14,18 +15,17 @@ sys.path.insert(0, os.path.join(ROOT, "zreflect"))
 import check_facts_replay  # noqa: E402
 import check_questions  # noqa: E402
 import doc  # noqa: E402
-import gate  # noqa: E402
+import harness  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
 import meta  # noqa: E402
-import registry  # noqa: E402
 import steps  # noqa: E402
 
 
 def _check_retirements():
     for gone in ("prewarm_cmds", "prewarm_steps", "jobs_with_status", "resolve_workers"):
-        if hasattr(gate, gone):
-            return f"gate.{gone} still exists"
+        if hasattr(steps, gone):
+            return f"steps.{gone} still exists"
     if "REFLECT_JOBS" in knobs.REGISTRY or "REFLECT_PARALLEL" not in knobs.REGISTRY:
         return "knobs registry mismatch"
     for gone_q in ("_prewarm_for_one", "_collect_prewarm_items", "is_parallel"):
@@ -58,8 +58,7 @@ def _check_knob_values(d):
 
 
 def _check_strict_parallel_knob():
-    saved = os.environ.pop(knobs.PARALLEL_KNOB, None)
-    try:
+    with unittest.mock.patch.dict(os.environ, clear=True):
         with tempfile.TemporaryDirectory() as d:
             err = _check_knob_values(d)
             if err:
@@ -69,11 +68,6 @@ def _check_strict_parallel_knob():
                 if not knobs.config_problems(d):
                     return f"env override accepted: {env_v!r}"
         return None
-    finally:
-        if saved is None:
-            os.environ.pop(knobs.PARALLEL_KNOB, None)
-        else:
-            os.environ[knobs.PARALLEL_KNOB] = saved
 
 
 def _check_question_parallel_strict():
@@ -155,7 +149,7 @@ def _check_local_over_global_and_steps_serial():
         (True, None, True), (True, True, True), (True, False, False),
         (False, None, False), (False, False, False), (False, True, True),
     ]
-    if any(gate.resolve_parallel(loc, glob) is not want for glob, loc, want in rows):
+    if any(steps.resolve_parallel(loc, glob) is not want for glob, loc, want in rows):
         return "Local > Global truth table mismatch"
     lock = threading.Lock()
     active = 0
@@ -180,15 +174,15 @@ def _check_local_over_global_and_steps_serial():
                 active -= 1
                 log.append(f"end:{it['id']}")
 
-    out = gate.run_owners(owners, _run, parallel_of=lambda x: x["p"], default_parallel=False)
+    out = steps.run_owners(owners, _run, parallel_of=lambda x: bool(x["p"]), default_parallel=False)
     if overlap or out != ["p1", "s1", "p2"] or log.index("end:s1") > log.index("start:p1"):
         return f"barrier/order failed: overlap={overlap} out={out} log={log}"
     return _check_multi_step_serial()
 
 
 def _check_local_gates_follow_local_over_global():
-    if hasattr(gate, "_is_suite_gate_path"):
-        return "gate._is_suite_gate_path should be retired (single Local > Global rule)"
+    if hasattr(steps, "_is_suite_gate_path"):
+        return "steps._is_suite_gate_path should not exist (single Local > Global rule)"
     p_log: list[str] = []
     p_lock = threading.Lock()
     p_bar = threading.Barrier(2, timeout=5)
@@ -207,7 +201,7 @@ def _check_local_gates_follow_local_over_global():
             p_log.append(f"e:{gf}")
         return 0, ""
 
-    ph = registry.run_phase("commit", p_gates, runner=_p_run, default_parallel=True)
+    ph = harness.run_phase("commit", p_gates, runner=_p_run, default_parallel=True)
     if (ph["ran"] != 3
             or p_log.index("e:reflect-local/check_s.py") > p_log.index("s:reflect-local/check_a.py")
             or p_log.index("e:reflect-local/check_s.py") > p_log.index("s:zreflect/check_p.py")):
@@ -246,8 +240,8 @@ def _check_thread_isolation_and_timeout_cache():
     t2.join(timeout=5)
     if sorted(seen) != ["A", "B"]:
         return f"i18n bind leaked across threads: {seen}"
-    if hasattr(gate, "with_run_cache") or hasattr(gate, "run_cmd_cached"):
-        return "hidden run cache still exists in gate"
+    if hasattr(steps, "with_run_cache") or hasattr(steps, "run_cmd_cached"):
+        return "hidden run cache still exists in steps"
     return None
 
 

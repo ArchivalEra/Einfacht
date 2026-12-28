@@ -7,10 +7,10 @@ import json
 import sys
 from datetime import datetime, timezone
 
-from gate import fatal, main_selftest_or
-from i18n import M
+import steps
+from i18n import M, fatal, main_selftest_or
 
-MODULE = {"selftest": True}
+MODULE = {"selftest": True, "layer": 2}
 
 ANCHOR_SCHEMA = 2
 ANCHORS_FILE = "ANCHORS.json"
@@ -26,7 +26,7 @@ ACTIVE_RECEIPT_ACTIONS = frozenset({
     SUITE_SWITCH_ACTION,
 })
 _NON_DELEGABLE_ACTIONS = (KEY_ROTATE_ACTION, SUITE_SWITCH_ACTION)
-CONTROLLED_FILES = frozenset({_KNOBS_JSON, "steps.json", "ruff.toml"})
+CONTROLLED_FILES = frozenset({_KNOBS_JSON, steps.STEPS_FILE, "ruff.toml"})
 POLICY_KNOBS = ("REFLECT_SECRETS", "REFLECT_DOCTOR")
 TRUSTED_UPSTREAM_REPO = "ArchivalEra/Einfacht"
 DEFAULT_UPSTREAM_WORKFLOW = f"{TRUSTED_UPSTREAM_REPO}/.github/workflows/attest-suite.yml"

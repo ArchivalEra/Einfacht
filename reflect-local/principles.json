@@ -4,7 +4,7 @@
     "text": "HEAD carries no author, committer, or `Co-authored-by` identity outside the children roster.",
     "steps": [
       {
-        "argv": ["python3", "reflect-local/authors.py", "."]
+        "argv": ["{python}", "-c", "import os,runpy,sys;sys.path.insert(0,'zreflect');import knobs;d=knobs.dir_name('REFLECT_LOCAL_DIR');sys.argv=[os.path.join(d,'authors.py'),'.'];runpy.run_path(sys.argv[0],run_name='__main__')"]
       }
     ]
   }

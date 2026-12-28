@@ -24,9 +24,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate  # noqa: E402
-from gate import main_selftest_or, repo  # noqa: E402
-from i18n import M, Message  # noqa: E402
+import knobs  # noqa: E402
+from i18n import M, Message, main_selftest_or, run_spec_gate  # noqa: E402
 
 SKIP_DIRS = {".git", ".mypy_cache", ".ruff_cache", "__pycache__"}
 RULES = (
@@ -166,7 +165,14 @@ def _safe_path(root, relative):
     return path if inside else None
 
 
-def _walk_path(root, relative, files, problems, stats):
+def _str_set_override(spec, key, default, *, lower=False):
+    val = spec.get(key)
+    if isinstance(val, list) and all(isinstance(x, str) and x.strip() for x in val):
+        return frozenset(x.strip().lower() if lower else x.strip() for x in val)
+    return default
+
+
+def _walk_path(root, relative, files, problems, stats, skip_dirs=SKIP_DIRS):
     path = _safe_path(root, relative)
     if path is None:
         problems.append(M("secrets.path_outside", path=relative))
@@ -181,7 +187,7 @@ def _walk_path(root, relative, files, problems, stats):
         files.add(path)
         return
     for dirpath, dirnames, filenames in os.walk(path):
-        dirnames[:] = sorted(name for name in dirnames if name not in SKIP_DIRS)
+        dirnames[:] = sorted(name for name in dirnames if name not in skip_dirs)
         for name in sorted(filenames):
             filename = os.path.join(dirpath, name)
             if os.path.islink(filename):
@@ -190,13 +196,13 @@ def _walk_path(root, relative, files, problems, stats):
                 files.add(filename)
 
 
-def collect_files(root, paths):
+def collect_files(root, paths, skip_dirs=SKIP_DIRS):
     """Return ``(files, problems, stats)`` with deterministic, non-escaping traversal."""
     files: set[str] = set()
     problems: list[Message] = []
     stats = {"symlinks": 0, "binary": 0, "scanned": 0}
     for relative in paths:
-        _walk_path(root, relative.strip(), files, problems, stats)
+        _walk_path(root, relative.strip(), files, problems, stats, skip_dirs=skip_dirs)
     return sorted(files), problems, stats
 
 
@@ -220,14 +226,14 @@ def _relative(root, path):
 _TEXT_EXTS = frozenset({".py", ".md", ".txt", ".json", ".yml", ".yaml", ".sh", ".toml", ".env"})
 
 
-def _scan_file(root, path, stats):
+def _scan_file(root, path, stats, text_exts=_TEXT_EXTS):
     relative = _relative(root, path)
     findings: list[dict[str, object]] = []
     try:
         with open(path, "rb") as fh:
             head = fh.read(8192)
             ext = os.path.splitext(path)[1].lower()
-            if b"\0" in head and ext not in _TEXT_EXTS:
+            if b"\0" in head and ext not in text_exts:
                 stats["binary"] += 1
                 return findings, None
         stats["scanned"] += 1
@@ -252,14 +258,16 @@ def _unused_allow_problems(findings, allow):
 
 
 def scan(root, spec, tracked=None):
-    """Scan a spec and return ``(problems, stats)`` suitable for ``gate.finish``."""
+    """Scan a spec and return ``(problems, stats)`` suitable for ``i18n.finish``."""
     paths = spec.get("paths") or []
     allow = spec.get("allow") or []
-    files, problems, stats = collect_files(root, paths)
+    skip_dirs = _str_set_override(spec, "skip_dirs", SKIP_DIRS)
+    text_exts = _str_set_override(spec, "text_exts", _TEXT_EXTS, lower=True)
+    files, problems, stats = collect_files(root, paths, skip_dirs=skip_dirs)
     problems += _uncovered_tracked_problems(root, spec, tracked=tracked)
     findings = []
     for path in files:
-        current, error = _scan_file(root, path, stats)
+        current, error = _scan_file(root, path, stats, text_exts=text_exts)
         findings += current
         if error:
             problems.append(error)
@@ -285,11 +293,11 @@ def run(argv=None):
     stats: dict[str, int] = {}
 
     def _judge(spec):
-        problems, st = scan(repo(), spec)
+        problems, st = scan(knobs.repo(), spec)
         stats.update(st)
         return problems, []
 
-    return gate.run_spec_gate(
+    return run_spec_gate(
         argv, "REFLECT_SECRETS",
         off_msg=lambda n: M("secrets.off", name=n),
         missing_msg=lambda n: M("secrets.spec_missing", name=n),

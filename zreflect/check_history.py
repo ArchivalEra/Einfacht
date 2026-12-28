@@ -15,10 +15,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate  # noqa: E402
 import knobs  # noqa: E402
-from gate import main_selftest_or, off  # noqa: E402
-from i18n import M  # noqa: E402
+from i18n import M, finish, main_selftest_or, off  # noqa: E402
 
 
 def location(root=None):
@@ -26,7 +24,7 @@ def location(root=None):
     rel = knobs.get_optional("REFLECT_HISTORY", root)
     if not rel:
         return ""
-    return gate.repo_path(rel) if root is None else os.path.join(root, rel)
+    return knobs.resolve_path(rel, root)
 
 
 def surfaces():
@@ -52,7 +50,7 @@ def _entry_overlaps(target, base_root, entry):
 
 def is_exempt(path, known=None, root=None):
     """Whether `path` lies outside every scan surface (no equality or containment overlap)."""
-    base_root = root or gate.GATE_REPO
+    base_root = root or knobs.repo_root()
     target = _norm(path)
     src = known if known is not None else surfaces()
     return not any(_entry_overlaps(target, base_root, entry)
@@ -73,8 +71,7 @@ def problems(known=None, path=None):
 
 def is_disabled():
     """Explicitly blanked (`REFLECT_HISTORY=`) => this repo keeps no history."""
-    raw = knobs.raw("REFLECT_HISTORY")
-    return raw is not None and not raw.strip()
+    return knobs.raw("REFLECT_HISTORY") is not None and not knobs.is_set("REFLECT_HISTORY")
 
 
 def run(argv=None):
@@ -84,20 +81,18 @@ def run(argv=None):
         return off(M("history.off"))
     probs = problems()
     label = os.path.basename(location().rstrip("/\\")) or location()
-    return gate.finish(M("history.title"), probs, M("history.ok", path=label))
+    return finish(M("history.title"), probs, M("history.ok", path=label))
 
 
 def _empty_history_ok():
     import tempfile  # noqa: PLC0415
-    old_repo = gate.GATE_REPO
+    from unittest.mock import patch  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as td:
-        open(os.path.join(td, "knobs.json"), "w", encoding="utf-8").write('{"REFLECT_HISTORY": ""}\n')
-        gate.GATE_REPO = td
-        try:
+        with open(os.path.join(td, "knobs.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"REFLECT_HISTORY": ""}\n')
+        with patch.dict(os.environ, {knobs.ENV_ROOT: td}):
             return (location() == "" and location(td) == ""
                     and is_disabled() and problems() == [])
-        finally:
-            gate.GATE_REPO = old_repo
 
 
 def _cases():

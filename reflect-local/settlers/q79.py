@@ -10,5 +10,6 @@ no_dup='_SETTLING_HDR_RE' not in tc and 'strip_status_settling' not in tc
 no_ret=all('check_retractions' not in open(os.path.join('zreflect',f),encoding='utf-8').read() for f in os.listdir('zreflect') if f.endswith('.py'))
 cs=open('zreflect/check_stale.py',encoding='utf-8').read()
 cfr=open('zreflect/check_facts_replay.py',encoding='utf-8').read()
-ok=no_cq and no_dup and no_ret and 'HIST_SECS =' not in cs and 'trusted_replay_depth' in cfr
+st=open('zreflect/steps.py',encoding='utf-8').read()
+ok=no_cq and no_dup and no_ret and 'HIST_SECS =' not in cs and 'check_replay_depth' in cfr and 'trusted_replay_depth' in st
 sys.exit(0 if ok else 1)

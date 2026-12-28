@@ -12,7 +12,6 @@ import doc  # noqa: E402
 import harness  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-import registry  # noqa: E402
 
 
 def _rules_ok():
@@ -61,7 +60,7 @@ def _slim_and_config_ok():
     )
     i18n_ok = check_i18n.DEFAULT_ROOTS == ("zreflect",) and not hasattr(check_i18n, "PROSE_EXEMPT")
     sharp_ok = all(bool(r.grammar) for r in i18n.ROWS)
-    reg_ok = not hasattr(registry, "enforced_by")
+    reg_ok = not hasattr(harness, "enforced_by")
     knobs_ok = not hasattr(knobs, "_Semantic")
     harness_ok = not hasattr(harness, "run_configurable") and not hasattr(harness, "run_zero_language")
     ex_mods_ok = not pathlib.Path("zreflect/examples.py").exists() and not pathlib.Path("examples").exists()

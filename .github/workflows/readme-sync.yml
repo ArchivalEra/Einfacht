@@ -1,6 +1,6 @@
 # 三语 README「每次推送必须同批更新」是**承诺**，不是本地建议：
 # 本地 pre-commit 钩子（reflect-local/hook.py --chain）可被 `git commit --no-verify` 跳过。
-# 所以 CI 正面执行同一条判据，与 reflect-local/hook.py、zreflect/check_readme_sync.py --changed 同源。
+# 所以 CI 正面执行同一条判据，与 reflect-local/hook.py、zreflect/harness.py --run-changed 同源。
 name: readme-sync
 
 on:
@@ -28,7 +28,7 @@ jobs:
           if [ "${BEFORE:-$zero}" != "$zero" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             git diff --name-only "$BEFORE" "$AFTER"
           else
-            echo "无可用基线（新分支 / 强推 / tag）⇒ 按全部可见历史判定，不静默放行"
+            echo "无可用基线（新分支 / 强推 / tag）⇒ 按全部可见历史判定，不静默放行" >&2
             git log --name-only --pretty=format: "$AFTER"
           fi | sed '/^[[:space:]]*$/d' | sort -u \
-            | python3 zreflect/check_readme_sync.py --changed -
+            | python3 zreflect/harness.py --run-changed -

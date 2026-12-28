@@ -18,6 +18,7 @@ ALLOW = frozenset({
 })
 
 _EMAIL = re.compile(r"<([^>]+)>")
+_GIT_TIMEOUT = 15
 
 
 def identities(fmt_repo="."):
@@ -25,7 +26,7 @@ def identities(fmt_repo="."):
     fmt = "%ae%n%ce%n%(trailers:key=Co-authored-by,valueonly)"
     try:
         r = subprocess.run(["git", "-C", fmt_repo, "log", "HEAD", "--format=" + fmt],
-                           capture_output=True, text=True, timeout=15,
+                           capture_output=True, text=True, timeout=_GIT_TIMEOUT,
                            encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired as e:
         raise RuntimeError(f"git log timed out after {e.timeout}s") from e

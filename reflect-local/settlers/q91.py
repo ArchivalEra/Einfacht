@@ -1,8 +1,10 @@
 """Q91 settler: verify Q01..Q45 archiving, Q18/Q20/Q42 rewrite, and settler de-overlap/fixes."""
 import ast
-import json
 import pathlib
-import re
+import sys
+
+sys.path.insert(0, "zreflect")
+import doc  # noqa: E402
 
 ARCHIVED = (
     "01-example.md",
@@ -31,14 +33,8 @@ ARCHIVED = (
 
 
 def _header_ok(txt: str, num: str) -> bool:
-    m = re.match(r"^```json\s*\n(.*?)\n```", txt, flags=re.DOTALL)
-    if not m:
-        return False
-    try:
-        meta = json.loads(m.group(1))
-    except json.JSONDecodeError:
-        return False
-    if not isinstance(meta, dict) or meta.get("status") != "resolved":
+    meta, _body, err = doc.parse_question_record(txt)
+    if err or not isinstance(meta, dict) or meta.get("status") != "resolved":
         return False
     settling = meta.get("settling")
     if not isinstance(settling, dict) or settling.get("kind") != "command":

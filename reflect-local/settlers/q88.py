@@ -1,14 +1,14 @@
 """Q88 settler: verify 12 retired gates/knobs/i18n orphans removed and core kept clean."""
 import json
 import pathlib
-import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "zreflect"))
 import doc  # noqa: E402
 import knobs  # noqa: E402
-import registry  # noqa: E402
+import meta  # noqa: E402
+import steps  # noqa: E402
 import trust_core  # noqa: E402
 
 RETIRED_PATHS = (
@@ -58,36 +58,30 @@ RETIRED_KNOBS = (
 
 
 def _run_ok(*args):
-    return subprocess.run(
-        [sys.executable, *args],
+    rc, _ = steps.run_step(
+        {"argv": ["{python}", *args]},
+        timeout=60,
         cwd=ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    ).returncode == 0
+        root=str(ROOT),
+    )
+    return rc == 0
 
 
 def main():
     paths_gone = all(not (ROOT / p).exists() for p in RETIRED_PATHS)
     knobs_cfg = json.loads((ROOT / "knobs.json").read_text(encoding="utf-8"))
-    raw_off = knobs_cfg.get("REFLECT_OFF_GATES", "")
-    off_set = (
-        {pathlib.Path(x.strip()).name for x in raw_off if isinstance(x, str) and x.strip()}
-        if isinstance(raw_off, list)
-        else {pathlib.Path(x.strip()).name for x in str(raw_off).split(",") if x.strip()}
-    )
-    local_dir = str(ROOT / knobs.dir_name("REFLECT_LOCAL_DIR", str(ROOT)))
+    off_set = {pathlib.Path(x).name for x in knobs.get_list("REFLECT_OFF_GATES", str(ROOT))}
+    local_name = knobs.dir_name("REFLECT_LOCAL_DIR", str(ROOT))
+    local_dir = ROOT / local_name
+    gs = meta.discover_all(
+        str(ROOT / "zreflect"),
+        str(local_dir) if local_dir.is_dir() else None,
+        local_prefix=local_name,
+    )["gs"]
     core_required = {
         pathlib.Path(g["file"]).name
-        for g in registry.gates(str(ROOT / "zreflect"), local_dir=local_dir)[0]
+        for g in gs
         if not g.get("optional")
-    } | {
-        "check_facts.py",
-        "check_facts_replay.py",
-        "check_questions.py",
-        "check_secrets.py",
     }
     off_ok = not (core_required & off_set)
     no_retired_knobs = (

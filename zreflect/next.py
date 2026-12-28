@@ -62,10 +62,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
 import knobs  # noqa: E402
-from gate import main_selftest_or  # noqa: E402
-from i18n import M, Message  # noqa: E402
+from i18n import M, Message, main_selftest_or  # noqa: E402
 
-MODULE = {"selftest": True}
+MODULE = {"selftest": True, "layer": 4}
 
 # How many entries each category may list at most. **The budget is the
 # interface**: enlarging it makes `SECTION_MAX` and `next.section_budget_holds`
@@ -85,9 +84,10 @@ def _git(repo, *args):
     `(rc, out)` -- so a caller cannot mistake "the command died" for "the answer
     is zero".
     """
+    timeout = knobs.positive_number("REFLECT_REPLAY_TIMEOUT")[0]
     try:
         p = subprocess.run(["git", "-C", repo, *args],
-                           capture_output=True, text=True, timeout=10,
+                           capture_output=True, text=True, timeout=timeout,
                            encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError):
         return None
@@ -230,18 +230,13 @@ def _format(last, pending):
 def main(argv=None):
     """`python3 zreflect/next.py [repo]` -> prints the whole section (for human inspection, not for hook assembly).
 
-    `__main__` enters via `gate.main_selftest_or` so `activate_or_fatal` runs before `main()` (issue #31)."""
+    `__main__` enters via `i18n.main_selftest_or` so `activate_or_fatal` runs before `main()` (issue #31)."""
     repo = (argv or sys.argv[1:] or ["."])[0]
     sys.stdout.write("\n".join(section(os.path.abspath(repo))) + "\n")
     return 0
 
 
 # -- Self-proof ----------------------------------------------------------------
-#
-# This module **has** a self-proof entry (`selftest=True`): its criterion is
-# "when the collector cannot read something, does it pretend it did?" -- the
-# class of incident this repo hurts most over, so it must be falsifiable on
-# the spot.
 
 def _cases():
     """Fixture-repo cases pinning error explicitness and budget."""
@@ -265,7 +260,6 @@ def _cases():
 
 def _unborn_branch_case():
     import shutil
-    import subprocess
     import tempfile  # noqa: PLC0415
     d = tempfile.mkdtemp()
     try:
@@ -276,12 +270,8 @@ def _unborn_branch_case():
 
 
 def _resolved_question_dropped():
-    """Resolved questions must not appear under "what is next".
-
-    The fixture has one resolved and one unresolved question; only the latter
-    may be listed. A temp directory is mandatory: real questions eventually get
-    resolved, which would make this case verify nothing.
-    """
+    """Resolved questions must not appear under "what is next"."""
+    import shutil  # noqa: PLC0415
     import tempfile  # noqa: PLC0415
     d = tempfile.mkdtemp()
     try:
@@ -294,13 +284,11 @@ def _resolved_question_dropped():
         names = _open_question_names(d)
         return names == ["02-open.md"]
     finally:
-        import shutil  # noqa: PLC0415
         shutil.rmtree(d, True)
 
 
 def _real_git_case():
     import shutil
-    import subprocess
     import tempfile  # noqa: PLC0415
     d = tempfile.mkdtemp()
     try:
@@ -314,12 +302,6 @@ def _real_git_case():
         subprocess.run(["git", "-C", d, "commit", "-qm", "c"], check=True,
                        capture_output=True)
         last, _pending = collect(d)
-        # Chinese in fixtures is codepoint-built (this repo's discipline; a
-        # literal would turn check_i18n red)
-        # ⚠️ Assert on the **code**, not the rendered text -- under the null
-        # pack it renders as `next.tree_state(...)`; asserting "some word is
-        # in the text" is asserting "a language pack is installed", which is a
-        # different thing.
         if not any(getattr(ln, "code", "") == "next.tree_state"
                    and getattr(ln, "params", {}).get("changed") == 0
                    and getattr(ln, "params", {}).get("untracked") == 0
@@ -357,11 +339,7 @@ def _section_deterministic():
 
 
 def _empty_pending_explicit():
-    """No pending items => it must be **stated explicitly** (`next.pending_none`); a bare empty line is not allowed.
-
-    Assert on the code (under the null pack it renders as `next.pending_none`,
-    not a sentence).
-    """
+    """No pending items => it must be **stated explicitly** (`next.pending_none`)."""
     import i18n  # noqa: PLC0415
     with i18n.bind(i18n.NULL):
         block = "\n".join(_format(["only last"], []))
@@ -376,18 +354,11 @@ def _nonexistent_root_loud():
 
 
 def _log_command_shape_ok():
-    """The git command used by `unpublished_commits` **must carry a start point**.
-
-    Read that command's arguments from the source (without executing git) --
-    the criterion is about shape, so it is fixture-independent and independent
-    of real repo state.
-    """
+    """The git command used by `unpublished_commits` **must carry a start point**."""
     import inspect  # noqa: PLC0415
     src = inspect.getsource(unpublished_commits)
-    # Find the `_git(repo, "log", ...)` line
     for line in src.splitlines():
         if '"log"' in line:
-            # The start point must appear before --not
             if '"HEAD"' not in line:
                 return False
             return line.index('"HEAD"') < line.index("--not")
@@ -397,7 +368,6 @@ def _log_command_shape_ok():
 def _section_budget_holds():
     """Many commits + many open questions + dirty worktree => pending items present and the section <= `SECTION_MAX`."""
     import shutil
-    import subprocess
     import tempfile  # noqa: PLC0415
     d = tempfile.mkdtemp()
     try:
@@ -418,7 +388,7 @@ def _section_budget_holds():
         for i in range(MAX_LISTED + 2):
             open(os.path.join(q, "%02d-q.md" % i), "w", encoding="utf-8").write(
                 '```json\n{"status": "ready-for-agent", "settling": {"kind": "none", "first_deliverable": "do it"}}\n```\n\n# q\n')
-        open(os.path.join(d, "dirty"), "w", encoding="utf-8").write("d")     # untracked -> pending
+        open(os.path.join(d, "dirty"), "w", encoding="utf-8").write("d")
         import i18n  # noqa: PLC0415
         with i18n.bind(i18n.NULL):
             lines = section(d)

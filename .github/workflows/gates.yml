@@ -6,7 +6,7 @@
 #
 # 四档静态检查的**分界**（别混）：
 #
-#   事实   机器块 ↔ 台账 + 发现式名录里的全部闸门（`registry --run commit` 与 `start-of-work`）
+#   事实   机器块 ↔ 台账 + 发现式名录里的全部闸门（`harness.py --run-all`）
 #   ruff   判据在 `ruff.toml`（唯一产地，含复杂度阈值 8）。
 #   mypy   **只检查已注解签名与 `--check-untyped-defs` 覆盖的函数体**，
 #          不假装全仓类型安全；边界见 `ruff.toml` 旁边与下面的 mypy 步骤注释。
@@ -25,9 +25,6 @@ on:
   push: {}
   pull_request: {}
   workflow_dispatch: {}
-
-env:
-  EINFACHT_REPLAY_DEPTH: ""
 
 jobs:
   gates:
@@ -71,11 +68,10 @@ jobs:
             python -c "import io,os,subprocess,sys,tarfile,tempfile; base='origin/${{ github.base_ref }}'; td=tempfile.mkdtemp(prefix='base-suite-'); raw=subprocess.check_output(['git','archive',base,'zreflect','ruff.toml']); tarfile.open(fileobj=io.BytesIO(raw)).extractall(td); env=dict(os.environ,GATE_REPO=os.getcwd()); sys.exit(subprocess.run([sys.executable,os.path.join(td,'zreflect','trust.py'),'--verify-pr-base',base],env=env).returncode)"
           fi
           python zreflect/trust.py --verify-seal
-          python zreflect/registry.py --gates
-          python zreflect/registry.py --selftest-modules
-          # 执行面唯一产地（C1）：runs_at="commit" 与 "start-of-work" 的闸门，聚合 ran/off/failed
-          python zreflect/registry.py --run commit
-          python zreflect/registry.py --run start-of-work
+          python zreflect/harness.py --gates
+          python zreflect/harness.py --selftest-modules
+          # 执行面唯一产地（C1）：按 REFLECT_PHASES 执行全部闸门，聚合 ran/off/failed
+          python zreflect/harness.py --run-all
 
       # ── 第二档：ruff（判据在 ruff.toml，唯一产地）──
       - name: 静态机器检查（ruff，判据在 ruff.toml）
@@ -92,7 +88,7 @@ jobs:
         # 设环境变量再调，这是唯一不依赖 shell 方言的写法。
         shell: bash
         run: |
-          python -c "import glob,os,subprocess,sys; os.environ['MYPYPATH']='zreflect'; files=sorted(glob.glob('zreflect/*.py'))+sorted(glob.glob('reflect-local/*.py'))+sorted(glob.glob('reflect-local/settlers/*.py')); sys.exit(subprocess.run([sys.executable,'-m','mypy']+files+['--check-untyped-defs','--ignore-missing-imports','--no-error-summary']).returncode)"
+          python -c "import glob,os,subprocess,sys; sys.path.insert(0,'zreflect'); import knobs; ldir=knobs.dir_name('REFLECT_LOCAL_DIR'); os.environ['MYPYPATH']='zreflect'; files=sorted(glob.glob('zreflect/*.py'))+sorted(glob.glob(f'{ldir}/*.py'))+sorted(glob.glob(f'{ldir}/settlers/*.py')); sys.exit(subprocess.run([sys.executable,'-m','mypy']+files+['--check-untyped-defs','--ignore-missing-imports','--no-error-summary']).returncode)"
 
       # ── 第四档：全量自证 + 三语包端到端自证（并发）──
       - name: 全量自证（闸门 + 插件 + 平台模块）
@@ -102,4 +98,4 @@ jobs:
       - name: 语言包端到端自证（en / zh / de 并发）
         shell: bash
         run: |
-          python -c "import concurrent.futures,os,subprocess,sys; sys.stdout.reconfigure(encoding='utf-8',errors='replace'); langs=('en','zh','de'); run=lambda l:(l,subprocess.run([sys.executable,'zreflect/harness.py','--lang-smoke'],env={**os.environ,'REFLECT_LANG':l,'PYTHONUTF8':'1'},capture_output=True,text=True,encoding='utf-8',errors='replace')); res=list(concurrent.futures.ThreadPoolExecutor(max_workers=3).map(run,langs)); [print(f'--- REFLECT_LANG={l}\n{p.stdout}{p.stderr}',end='') for l,p in res]; sys.exit(1 if any(p.returncode!=0 for _,p in res) else 0)"
+          python zreflect/harness.py --lang-smoke-all

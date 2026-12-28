@@ -4,31 +4,29 @@ import pathlib
 import sys
 
 sys.path.insert(0, "zreflect")
-import gate  # noqa: E402
+import harness  # noqa: E402
+import i18n  # noqa: E402
 import knobs  # noqa: E402
-import registry  # noqa: E402
+import meta  # noqa: E402
 
 
 def main() -> int:
     cfg = json.loads(pathlib.Path("knobs.json").read_text(encoding="utf-8"))
-    raw_off = cfg.get("REFLECT_OFF_GATES", "")
-    off_set = (
-        {pathlib.Path(x.strip()).name for x in raw_off if isinstance(x, str) and x.strip()}
-        if isinstance(raw_off, list)
-        else {pathlib.Path(x.strip()).name for x in str(raw_off).split(",") if x.strip()}
-    )
+    off_set = {pathlib.Path(x).name for x in knobs.get_list("REFLECT_OFF_GATES")}
+    local_name = knobs.dir_name("REFLECT_LOCAL_DIR")
+    local_dir = pathlib.Path(local_name)
+    gs = meta.discover_all(
+        "zreflect",
+        str(local_dir) if local_dir.is_dir() else None,
+        local_prefix=local_name,
+    )["gs"]
     core_required = {
         pathlib.Path(g["file"]).name
-        for g in registry.gates()[0]
+        for g in gs
         if not g.get("optional")
-    } | {
-        "check_facts.py",
-        "check_facts_replay.py",
-        "check_questions.py",
-        "check_secrets.py",
     }
     off_ok = not (core_required & off_set)
-    ph = registry.run_phase(
+    ph = harness.run_phase(
         "commit",
         ["s.py"],
         runner=lambda _f: (0, "ok line\nSKIP: hidden on stderr\n"),
@@ -36,9 +34,9 @@ def main() -> int:
     )
     no_skip_downgrade = ph["skipped"] == 1 and ph["ran"] == 0 and ph["skip_list"] == ["s.py"]
     parallel_ok = isinstance(cfg.get("REFLECT_PARALLEL"), bool)
-    registry_ok = callable(getattr(registry, "run_phase", None)) and callable(getattr(registry, "gates", None)) and callable(getattr(gate, "off", None))
+    harness_ok = callable(getattr(harness, "run_phase", None)) and callable(getattr(i18n, "off", None))
     knobs_ok = knobs.REGISTRY.get("REFLECT_PARALLEL") is not None
-    return 0 if (off_ok and no_skip_downgrade and parallel_ok and registry_ok and knobs_ok) else 1
+    return 0 if (off_ok and no_skip_downgrade and parallel_ok and harness_ok and knobs_ok) else 1
 
 
 if __name__ == "__main__":
