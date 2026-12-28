@@ -10,9 +10,7 @@
           "reflect-local/settlers/q74.py"
         ]
       }
-    ],
-    "on_zero": "split uncommitted ANCHORS.json baseline between --submit and --sync converges cleanly without fallback and passes selftest",
-    "on_nonzero": "uncommitted ANCHORS.json split baseline remains unhandled or fails selftest"
+    ]
   }
 }
 ```

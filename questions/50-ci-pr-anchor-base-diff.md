@@ -10,9 +10,7 @@
           "reflect-local/settlers/q50.py"
         ]
       }
-    ],
-    "on_zero": "gates.yml verifies pull_request anchors and seal diff against github.base_ref",
-    "on_nonzero": "CI lacks base_ref baseline verification"
+    ]
   }
 }
 ```

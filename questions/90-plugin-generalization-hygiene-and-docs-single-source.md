@@ -5,11 +5,12 @@
     "kind": "command",
     "steps": [
       {
-        "argv": ["python3", "reflect-local/settlers/q90.py"]
+        "argv": [
+          "python3",
+          "reflect-local/settlers/q90.py"
+        ]
       }
-    ],
-    "on_zero": "Q90 slimmed gates, clean --init secrets, retired leftovers removal, and single-source docs verified",
-    "on_nonzero": "Q90 regression detected"
+    ]
   }
 }
 ```

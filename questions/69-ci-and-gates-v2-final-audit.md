@@ -10,9 +10,7 @@
           "reflect-local/settlers/q69.py"
         ]
       }
-    ],
-    "on_zero": "v2 workflow exists, legacy SUITE.sig retired, and Q51 closed cleanly",
-    "on_nonzero": "v2 finalization incomplete"
+    ]
   }
 }
 ```

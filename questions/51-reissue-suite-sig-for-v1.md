@@ -10,9 +10,7 @@
           "reflect-local/settlers/q51.py"
         ]
       }
-    ],
-    "on_zero": "v1 SUITE.sig reissue superseded by v2 OIDC attest-suite.yml and verify_suite_attestation",
-    "on_nonzero": "legacy SUITE.sig or v1 verify_suite_sig still present or attest-suite.yml missing"
+    ]
   }
 }
 ```

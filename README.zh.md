@@ -16,7 +16,7 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 
 | 载体 | 存什么 | 怎么拦人 |
 |---|---|---|
-| `FACTS.json` | 实测值与 `core_seal`（`[[key]]`） | JSON 唯一真源（`value` + `steps`）；`check_facts_replay.py` 每次提交重跑 |
+| `FACTS.json`（可选） | 实测值（`[[key]]`） | JSON 唯一真源（`value` + `steps`）；`check_facts_replay.py` 每次提交重跑 |
 | `reflect-local/principles.json` | 本地规则 + `zreflect/doc.py` `RULES` | JSON 唯一真源；`check_facts_replay.py` 每次提交重跑结构化 `steps` |
 | `questions/` | 待结算任务（第 0 字节 JSON 头 + `steps`/`argv`） | 只有 `check_questions.py` 在 `shell=False` 下跑出 `rc=0` 才算结案——光点 Close 不算数 |
 | `HISTORY.md` | 设计记叙与翻车实录 | 全仓唯一允许讲故事的文件，关在全部扫描面之外 |
@@ -29,7 +29,7 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 
 ## 🧱 极简 `steps`：让 `raw -> result` 显式化
 
-这不是要和 YAML 竞争的工作流 DSL，只是一个给 `FACTS.json`、`principles.json`、`questions/` 用的轻量土特产：把一条原始命令调用显式映射为“预期退出码结果”。每个 step 只认**两个键**：
+这不是要和 YAML 竞争的工作流 DSL，只是 `FACTS.json`、`principles.json`、`questions/` 共用的极简 JSON 步骤格式：把一条原始命令调用显式映射为“预期退出码结果”。每个 step 只认**两个键**：
 
 ```json
 [

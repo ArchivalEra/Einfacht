@@ -10,9 +10,7 @@
           "reflect-local/settlers/q60.py"
         ]
       }
-    ],
-    "on_zero": "v2 static contract model and default constants exist in trust_core",
-    "on_nonzero": "v2 static contract model not yet defined"
+    ]
   }
 }
 ```

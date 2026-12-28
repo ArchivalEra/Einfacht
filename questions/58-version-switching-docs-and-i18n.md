@@ -10,9 +10,7 @@
           "reflect-local/settlers/q58.py"
         ]
       }
-    ],
-    "on_zero": "all three READMEs and SKILL.md document approved version switching and compat hints",
-    "on_nonzero": "version-switching docs missing"
+    ]
   }
 }
 ```

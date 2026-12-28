@@ -10,9 +10,7 @@
           "reflect-local/settlers/q88.py"
         ]
       }
-    ],
-    "on_zero": "all 12 retired gates, 14 knobs, and i18n orphans removed; next.py/impact.py and check_i18n pass",
-    "on_nonzero": "Q88 regression: retired artifact or orphan key present, or core check failed"
+    ]
   }
 }
 ```

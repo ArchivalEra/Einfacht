@@ -10,9 +10,7 @@
           "reflect-local/settlers/q48.py"
         ]
       }
-    ],
-    "on_zero": "bootstrap docs no longer tell consumers to cp -r <suite>/reflect-local and document cryptography dependency",
-    "on_nonzero": "consumer reflect-local leak or dependency note missing"
+    ]
   }
 }
 ```

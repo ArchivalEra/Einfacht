@@ -16,9 +16,7 @@
           "zreflect/check_readme_sync.py"
         ]
       }
-    ],
-    "on_zero": "external PRs adding contributor email to authors.py ALLOW pass while unapproved external commits remain blocked, and trilingual READMEs document the workflow",
-    "on_nonzero": "authors policy, Settling, or trilingual README docs fail"
+    ]
   }
 }
 ```

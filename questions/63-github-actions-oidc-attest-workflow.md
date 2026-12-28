@@ -10,9 +10,7 @@
           "reflect-local/settlers/q63.py"
         ]
       }
-    ],
-    "on_zero": "attest-suite.yml exists with OIDC provenance permissions and no pull_request trigger",
-    "on_nonzero": "OIDC attestation workflow missing or unsafe"
+    ]
   }
 }
 ```

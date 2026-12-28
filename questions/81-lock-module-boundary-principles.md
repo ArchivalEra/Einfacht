@@ -30,9 +30,7 @@
           "zreflect/harness.py"
         ]
       }
-    ],
-    "on_zero": "all 6 boundary principles registered in doc.RULES, rendered, and enforced cleanly via check_facts_replay",
-    "on_nonzero": "missing principle rule or architectural regression detected"
+    ]
   }
 }
 ```

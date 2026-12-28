@@ -10,9 +10,7 @@
           "reflect-local/settlers/q71.py"
         ]
       }
-    ],
-    "on_zero": "redundant pass-throughs and single-use wrapper layers collapsed while keeping C901 within budget",
-    "on_nonzero": "redundant middle-layer wrappers still present"
+    ]
   }
 }
 ```

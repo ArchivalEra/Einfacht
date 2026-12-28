@@ -10,9 +10,7 @@
           "reflect-local/settlers/q87.py"
         ]
       }
-    ],
-    "on_zero": "Q87 Parts B & C verified (false-green fixes, companion settler guards, question alignment, CI fixes)",
-    "on_nonzero": "Q87 regression or incomplete item"
+    ]
   }
 }
 ```

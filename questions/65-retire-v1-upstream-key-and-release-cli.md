@@ -10,9 +10,7 @@
           "reflect-local/settlers/q65.py"
         ]
       }
-    ],
-    "on_zero": "all v1 upstream_release_pub, verify_suite_sig, --release, and SUITE.sig artifacts are retired",
-    "on_nonzero": "v1 upstream release code still exists"
+    ]
   }
 }
 ```

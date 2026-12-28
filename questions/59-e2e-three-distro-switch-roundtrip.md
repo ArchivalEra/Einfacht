@@ -10,9 +10,7 @@
           "reflect-local/settlers/q59.py"
         ]
       }
-    ],
-    "on_zero": "E2E three-distro (19 -> 2 -> 3 -> 19) switch selftest is registered and passes",
-    "on_nonzero": "three-distro switch selftest missing"
+    ]
   }
 }
 ```

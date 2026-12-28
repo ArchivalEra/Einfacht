@@ -10,9 +10,7 @@
           "reflect-local/settlers/q72.py"
         ]
       }
-    ],
-    "on_zero": "select_receipt skips mismatched prev_sha256 or invalid candidates so valid receipt later in bundle succeeds",
-    "on_nonzero": "earlier stale or bad receipt shadows valid receipt"
+    ]
   }
 }
 ```

@@ -66,7 +66,7 @@ def _check_doctor_docker_probe():
 
 
 def _check_replay_failure_rows():
-    led = {"facts": {"principle.only_measured": {"value": "ok", "cmd": "c", "kind": "principle"}}}
+    led = {"facts": {"principle.only_measured": {"value": "ok", "steps": [{"argv": ["python3", "-V"]}], "kind": "principle"}}}
     for bad in ("FATAL: boom\n", "fail | broken\n", "DOWN: svc\n"):
         res = check_facts_replay.replay_all(led, runner=lambda _c, out=bad: (0, out))
         if res["ok"] != 0 or [p.code for p in res["problems"]] != ["replay.command_failed"]:

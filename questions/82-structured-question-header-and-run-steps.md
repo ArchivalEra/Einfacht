@@ -10,9 +10,7 @@
           "reflect-local/settlers/q82.py"
         ]
       }
-    ],
-    "on_zero": "Phase 1 complete with byte-0 JSON headers, shared gate.run_steps, and structured Rule commands",
-    "on_nonzero": "Phase 1 migration incomplete"
+    ]
   }
 }
 ```

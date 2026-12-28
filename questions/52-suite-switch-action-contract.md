@@ -10,9 +10,7 @@
           "reflect-local/settlers/q52.py"
         ]
       }
-    ],
-    "on_zero": "suite.switch action contract is defined",
-    "on_nonzero": "suite.switch contract not yet implemented"
+    ]
   }
 }
 ```

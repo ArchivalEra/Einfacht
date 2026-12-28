@@ -10,9 +10,7 @@
           "reflect-local/settlers/q86.py"
         ]
       }
-    ],
-    "on_zero": "Unified owner-level parallel pool, strict REFLECT_PARALLEL boolean contract, and retirements verified",
-    "on_nonzero": "Q86 parallel pool or retirement contract violated"
+    ]
   }
 }
 ```

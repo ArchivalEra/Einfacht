@@ -1,88 +1,34 @@
 {
  "files": {
-  "ruff.toml": {
-   "file_sha256": "0e46978ad19faa7fe2636115a40088600de340954d62f33f37df530c50775500"
-  },
-  "zreflect/check_facts.py": {
-   "file_sha256": "d7dce33460b8cf3528810a4a86042ec87cca86b0fb51ca96fbcf0e0b4bb05687"
-  },
-  "zreflect/check_facts_replay.py": {
-   "file_sha256": "3949ea2027c946ec91ac907d6b96e1f1a14e34713e69347f23caccf9667f4df6"
-  },
-  "zreflect/check_history.py": {
-   "file_sha256": "aa5b2fa78be4b80ec7d42ae01cb9c962a840f2616ef4b7d829b14d8d850cb30a"
-  },
-  "zreflect/check_i18n.py": {
-   "file_sha256": "c12b4cb7b788ce6054d5fab763bfca084a16a0a3dfa59c294cee12c111d9d68e"
-  },
-  "zreflect/check_questions.py": {
-   "file_sha256": "b202f7a210c83e3c421d10bd06c04be19dc6469f88a0b8c7d378254aaa819948"
-  },
-  "zreflect/check_readme_sync.py": {
-   "file_sha256": "e01ea9edbbf97306b361d63c8a8857aff12f8b68337d3504eeca215e607b3e87"
-  },
-  "zreflect/check_secrets.py": {
-   "file_sha256": "eed83940af76f4c74c178794ee767e846396959e13b79e62f4e666d14a3de285"
-  },
-  "zreflect/check_snapshots.py": {
-   "file_sha256": "6b8bdd21dfae11a4641a621e537ce4be2b14c482644eb310c0d90fc5d95e80fb"
-  },
-  "zreflect/check_stale.py": {
-   "file_sha256": "66f44f907a0d4f1c801a41556190efe3d88f319f0bc53d8c765e6bdfa81506a9"
-  },
-  "zreflect/doc.py": {
-   "file_sha256": "2eaab83d0524592b6076f2935d05c18e91c90614d0f1071c582b5022ca6cddbf"
-  },
-  "zreflect/doctor.py": {
-   "file_sha256": "a4f9e8f5ce4f3751201ae02033280763d21fdfe5a41ec9d12f90c8e30d2e0ec8"
-  },
-  "zreflect/facts.py": {
-   "file_sha256": "7045ed680bbdbdd2720d3c80fa65fc0cfe616a620bde027c21d15e6b0bede099"
-  },
-  "zreflect/gate.py": {
-   "file_sha256": "c3c5ba74a3bd08647145201888e9fbbf93d25429d654e07f2742dfb261e9b974"
-  },
-  "zreflect/harness.py": {
-   "file_sha256": "39f058bdd3805063e0da0b87cffccd179c6d101c50de10c40a95464c45ff7647"
-  },
-  "zreflect/hook.py.tmpl": {
-   "file_sha256": "2f8253f3d3aab217a858ce2b8d475aeb7efbba501b915f2c27d7b331e85fa2f7"
-  },
-  "zreflect/i18n.py": {
-   "file_sha256": "ccd1e0b930a6586a3f020f854215b19e140fdcae407c1436040d546f7379252b"
-  },
-  "zreflect/impact.py": {
-   "file_sha256": "310b4c5302bcd7218c4b01a527160e5d912a99e28bd56e6e2342304f2dfa865b"
-  },
-  "zreflect/knobs.py": {
-   "file_sha256": "3b53bd5c5fca676d7b384d7c3aef5fb51df6aa4d08b3ce2832eca198918defd2"
-  },
-  "zreflect/lang/de.json": {
-   "file_sha256": "848079a9db7cb044d227ea624c8eb46ed3af07723e47b614225eea4fa4d029eb"
-  },
-  "zreflect/lang/en.json": {
-   "file_sha256": "5e3f0063f67f5d022861164263df64e7cb2a266d16457f3b781aecb83a378bc0"
-  },
-  "zreflect/lang/zh.json": {
-   "file_sha256": "6904b1ab99e9cffca6d36dc45fcd70396951a78a8bb9b2df7291ca3e7a05a892"
-  },
-  "zreflect/next.py": {
-   "file_sha256": "dd5382116827424920e1181e3c6ab78430cf72f385fe270f7ffa0caffdfc3be2"
-  },
-  "zreflect/registry.py": {
-   "file_sha256": "e59b85ef2917b90fbce5eeaa0bee68ffcd1eb77769a3f8888dbd38459a814225"
-  },
-  "zreflect/steps.py": {
-   "file_sha256": "96981fc7b3510c8cdfdabc192d6f87b84b93b747204e5819d643f37fce4ea88d"
-  },
-  "zreflect/trust.py": {
-   "file_sha256": "2433b8066a25365853af151f125c691707de6e0525819286d2e4992fc45c9d3b"
-  },
-  "zreflect/trust_core.py": {
-   "file_sha256": "a71251ff0be84851b99b5cceaa37b326bacd5d99b61051c6f87bb75ba8c6707e"
-  }
+  "ruff.toml": "0e46978ad19faa7fe2636115a40088600de340954d62f33f37df530c50775500",
+  "zreflect/check_facts.py": "79d1cb878162a176f84b94e98a397b36c49e6f8bf9c57aff67b3f9b6da19d8fb",
+  "zreflect/check_facts_replay.py": "a4a9e7b8679c1739f55784bddc1d295261e1e11d13c0be5900b2c78555a3a310",
+  "zreflect/check_history.py": "aa5b2fa78be4b80ec7d42ae01cb9c962a840f2616ef4b7d829b14d8d850cb30a",
+  "zreflect/check_i18n.py": "c12b4cb7b788ce6054d5fab763bfca084a16a0a3dfa59c294cee12c111d9d68e",
+  "zreflect/check_questions.py": "833bbe20f0475340bc460171c919edbf2830ac29bbc3ac5699a6e6749dbcd4a5",
+  "zreflect/check_readme_sync.py": "e01ea9edbbf97306b361d63c8a8857aff12f8b68337d3504eeca215e607b3e87",
+  "zreflect/check_secrets.py": "eed83940af76f4c74c178794ee767e846396959e13b79e62f4e666d14a3de285",
+  "zreflect/check_snapshots.py": "6b8bdd21dfae11a4641a621e537ce4be2b14c482644eb310c0d90fc5d95e80fb",
+  "zreflect/check_stale.py": "6c70503bbef1311def042199e2152bbc21da07d8d47e2a8ba394fb3f68144456",
+  "zreflect/doc.py": "4a73429f7f0ffd511c5ac58d445f796cf2c0f3ca2de2ae51259d903774503f9f",
+  "zreflect/doctor.py": "a4f9e8f5ce4f3751201ae02033280763d21fdfe5a41ec9d12f90c8e30d2e0ec8",
+  "zreflect/facts.py": "d688c189317937f2ac3b329e8999e2eb6b5c0a8216c56d4f92163c12421e3a2b",
+  "zreflect/gate.py": "c3c5ba74a3bd08647145201888e9fbbf93d25429d654e07f2742dfb261e9b974",
+  "zreflect/harness.py": "39f058bdd3805063e0da0b87cffccd179c6d101c50de10c40a95464c45ff7647",
+  "zreflect/hook.py.tmpl": "2f8253f3d3aab217a858ce2b8d475aeb7efbba501b915f2c27d7b331e85fa2f7",
+  "zreflect/i18n.py": "ccd1e0b930a6586a3f020f854215b19e140fdcae407c1436040d546f7379252b",
+  "zreflect/impact.py": "310b4c5302bcd7218c4b01a527160e5d912a99e28bd56e6e2342304f2dfa865b",
+  "zreflect/knobs.py": "3b53bd5c5fca676d7b384d7c3aef5fb51df6aa4d08b3ce2832eca198918defd2",
+  "zreflect/lang/de.json": "c6b8af49c6191ba95cde7fcdd19163cd51e1fb483dcce6e6560a763da1eafa85",
+  "zreflect/lang/en.json": "4d246f25fc05a6e656cf69d6d7d6cc556ff2b0d31e45583972155abdc6d3d513",
+  "zreflect/lang/zh.json": "f3e4cd0fc362521f9c842e0d71a94e39052489c8e3f30f129d4ca721ad32b857",
+  "zreflect/next.py": "cada58586fe2bdd01217ac5feee7ea6608d945255cb0264c8800f829cbd94b69",
+  "zreflect/registry.py": "e59b85ef2917b90fbce5eeaa0bee68ffcd1eb77769a3f8888dbd38459a814225",
+  "zreflect/steps.py": "96981fc7b3510c8cdfdabc192d6f87b84b93b747204e5819d643f37fce4ea88d",
+  "zreflect/trust.py": "f785485aea67a5e02353e8d9aaf6a1b4886b5c5356da231b8f64e43ff647580e",
+  "zreflect/trust_core.py": "75efff7f5a75ceb4e60142c7d868d783f544a6286565c42bf2fc73b31a6dda38"
  },
- "suite_seq": 47,
- "tree_sha256": "d86c81ad5d15db0166865164efed2278bde0411c788b0df9d1d2b041b0397d1b",
+ "suite_seq": 48,
+ "tree_sha256": "c1ca92f6001c5980851205ef3c6ce43bb9412a45356bb580c9da4e4397f97c28",
  "upstream_repo": "ArchivalEra/Einfacht"
 }

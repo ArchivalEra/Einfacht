@@ -10,9 +10,7 @@
           "reflect-local/settlers/q64.py"
         ]
       }
-    ],
-    "on_zero": "upgrade, suite switch, and verification flows in trust.py use v2 SUITE.sig.jsonl attestation",
-    "on_nonzero": "trust.py not yet switched to v2 attestation"
+    ]
   }
 }
 ```

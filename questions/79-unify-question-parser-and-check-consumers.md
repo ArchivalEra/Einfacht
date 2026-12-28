@@ -24,9 +24,7 @@
           "zreflect/harness.py"
         ]
       }
-    ],
-    "on_zero": "unified question parser, one-way DAG without check_questions back-imports, single run cache, and cleaned check_* consumers pass commit gates and harness",
-    "on_nonzero": "circular imports, duplicated parser/caches, or gate regressions remain"
+    ]
   }
 }
 ```

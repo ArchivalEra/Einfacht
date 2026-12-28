@@ -10,9 +10,7 @@
           "reflect-local/settlers/q61.py"
         ]
       }
-    ],
-    "on_zero": "suite_switch_digest and anchor locks cover upstream_workflow and upstream_ref",
-    "on_nonzero": "static contract fields not yet bound in switch digest"
+    ]
   }
 }
 ```

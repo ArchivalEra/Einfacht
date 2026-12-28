@@ -10,9 +10,7 @@
           "reflect-local/settlers/q68.py"
         ]
       }
-    ],
-    "on_zero": "trilingual READMEs and SKILL.md document v2 OIDC contract cleanly",
-    "on_nonzero": "docs still mention retired v1 release flow or lack v2 OIDC docs"
+    ]
   }
 }
 ```

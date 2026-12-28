@@ -10,9 +10,7 @@
           "reflect-local/settlers/q67.py"
         ]
       }
-    ],
-    "on_zero": "v2 OIDC attestation selftests pass cleanly",
-    "on_nonzero": "v2 OIDC selftest missing or failing"
+    ]
   }
 }
 ```

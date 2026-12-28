@@ -10,9 +10,7 @@
           "reflect-local/settlers/q73.py"
         ]
       }
-    ],
-    "on_zero": "gc_receipts prunes retired suite.release, wrong-repo, and revoked receipts automatically",
-    "on_nonzero": "dead or revoked receipts remain stuck in local bundle"
+    ]
   }
 }
 ```

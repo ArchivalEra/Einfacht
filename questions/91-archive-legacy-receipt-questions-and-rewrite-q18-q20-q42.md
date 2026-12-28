@@ -10,9 +10,7 @@
           "reflect-local/settlers/q91.py"
         ]
       }
-    ],
-    "on_zero": "Q01..Q45 archived to HISTORY.md, Q18/Q20/Q42 rewritten, and settler overlaps/fragile locks fixed",
-    "on_nonzero": "Q91 archival or settler cleanup regression"
+    ]
   }
 }
 ```

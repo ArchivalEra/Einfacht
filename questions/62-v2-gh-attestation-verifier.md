@@ -10,9 +10,7 @@
           "reflect-local/settlers/q62.py"
         ]
       }
-    ],
-    "on_zero": "verify_suite_attestation and verify_gh_attestation adapter exist with full contract parameters",
-    "on_nonzero": "v2 gh attestation verifier missing"
+    ]
   }
 }
 ```

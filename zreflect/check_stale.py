@@ -160,10 +160,17 @@ def run(argv):
     if rc:
         return rc
     facts_name = knobs.get("REFLECT_FACTS")
-    if not os.path.exists(repo(facts_name)):
-        return fatal(M("stale.ledger_missing", name=facts_name))
-    probs = problems(load_or_fatal(repo(facts_name)), docs)
-    retired = _retired()
+    facts_path = repo(facts_name)
+    has_collector = bool((knobs.raw("REFLECT_MEASURE_MODULE") or "").strip())
+    if not os.path.exists(facts_path):
+        if has_collector:
+            return fatal(M("stale.ledger_missing", name=facts_name))
+        retired_names = _retired()
+        probs = _retired_name_problems(docs, knobs.history_secs(), retired_names)
+        retired = retired_names
+    else:
+        probs = problems(load_or_fatal(facts_path), docs)
+        retired = _retired()
     if not probs and not retired:
         print(M("stale.retired_rule_off"), file=sys.stderr)
     return finish(M("stale.title"), probs,

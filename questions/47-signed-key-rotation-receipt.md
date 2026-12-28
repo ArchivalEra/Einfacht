@@ -10,9 +10,7 @@
           "reflect-local/settlers/q47.py"
         ]
       }
-    ],
-    "on_zero": "signed key.rotate receipt contract is implemented and enforced",
-    "on_nonzero": "key rotation receipt not implemented"
+    ]
   }
 }
 ```

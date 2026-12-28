@@ -10,9 +10,7 @@
           "reflect-local/settlers/q46.py"
         ]
       }
-    ],
-    "on_zero": "upstream static contract (upstream_repo/workflow/ref) is modeled and tamper-locked independently of local approver_pub",
-    "on_nonzero": "upstream anchor lock missing"
+    ]
   }
 }
 ```

@@ -80,12 +80,12 @@ def _check_question_parallel_strict():
                + "\n```\n# q\n")
     if check_questions.parallel_pref(q_false) is not False:
         return "question JSON parallel failed"
-    legacy_ok = "**Status:** ready-for-agent\n**Parallel:** false\n"
-    legacy_bad = "**Status:** ready-for-agent\n**Parallel:** False\n"
-    if check_questions.parallel_pref(legacy_ok) is not False:
-        return "question legacy lowercase Parallel failed"
-    if check_questions.parallel_pref(legacy_bad) is not None or not check_questions._parallel_problems("q.md", legacy_bad):
-        return "question legacy mixed-case Parallel not rejected"
+    q_bad = (doc.JSON_HDR_OPEN
+             + json.dumps({"status": "ready-for-agent", "parallel": "false",
+                           "settling": {"kind": "none", "first_deliverable": "x"}})
+             + "\n```\n# q\n")
+    if check_questions.parallel_pref(q_bad) is not None:
+        return "question JSON string parallel not rejected"
     return None
 
 

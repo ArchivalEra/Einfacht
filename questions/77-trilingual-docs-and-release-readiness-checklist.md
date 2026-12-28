@@ -16,9 +16,7 @@
           "zreflect/check_readme_sync.py"
         ]
       }
-    ],
-    "on_zero": "trilingual READMEs document verified Windows NTFS/ProgramData Approver deployment in sync",
-    "on_nonzero": "trilingual Windows deployment docs not yet added"
+    ]
   }
 }
 ```

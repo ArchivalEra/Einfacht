@@ -10,9 +10,7 @@
           "reflect-local/settlers/q55.py"
         ]
       }
-    ],
-    "on_zero": "stateless compat_report and --check-upgrade hint inspector are available",
-    "on_nonzero": "upgrade compatibility hints not yet implemented"
+    ]
   }
 }
 ```

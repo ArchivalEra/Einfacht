@@ -10,9 +10,7 @@
           "reflect-local/settlers/q75.py"
         ]
       }
-    ],
-    "on_zero": "trust.py resolves Windows ProgramData system pubkey directory cleanly",
-    "on_nonzero": "POSIX-only /etc default remains unadapted for Windows in trust.py"
+    ]
   }
 }
 ```

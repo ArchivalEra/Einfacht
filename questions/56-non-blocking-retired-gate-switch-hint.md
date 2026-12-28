@@ -10,9 +10,7 @@
           "reflect-local/settlers/q56.py"
         ]
       }
-    ],
-    "on_zero": "compat hints are surfaced on upgrade/downgrade instead of hard-blocking clean cross-version switches",
-    "on_nonzero": "cross-version switches remain blocked on retired gate lists"
+    ]
   }
 }
 ```

@@ -16,7 +16,7 @@ Coding agents love saying "all checks passed" and "numbers updated." Einfacht is
 
 | File | Holds | Enforced by |
 |---|---|---|
-| `FACTS.json` | Measured values & `core_seal` (`[[key]]`) | JSON single source (`value` + `steps`); replayed by `check_facts_replay.py` |
+| `FACTS.json` (optional) | Measured values (`[[key]]`) | JSON single source (`value` + `steps`); replayed by `check_facts_replay.py` |
 | `reflect-local/principles.json` | Local rules + `zreflect/doc.py` `RULES` | JSON single source; `check_facts_replay.py` re-runs structured `steps` on every commit |
 | `questions/` | Open work (byte-0 JSON header + `steps`/`argv`) | Closes only when `check_questions.py` gets `rc=0` under `shell=False` — clicking Close proves nothing |
 | `HISTORY.md` | Design notes & post-mortems | The one file allowed to tell stories; kept outside every scanned surface |
@@ -29,7 +29,7 @@ Approval signing is also pluggable, not welded to one backend. You can build you
 
 ## 🧱 Minimal `steps`: explicit `raw -> result`
 
-Not a YAML rival and not a workflow DSL — just a small repo-local dialect for turning a raw command invocation into an explicit exit-code verdict (`FACTS.json`, `principles.json`, `questions/`). Each step takes only **two keys**:
+Not a YAML rival and not a workflow DSL — just a small JSON step format used by `FACTS.json`, `principles.json`, and `questions/` to turn a raw command invocation into an explicit exit-code verdict. Each step takes only **two keys**:
 
 ```json
 [

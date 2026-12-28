@@ -10,9 +10,7 @@
           "reflect-local/settlers/q18.py"
         ]
       }
-    ],
-    "on_zero": "retained spec gate and probe invariants hold (check_secrets + doctor)",
-    "on_nonzero": "check_secrets or doctor invariant regression"
+    ]
   }
 }
 ```

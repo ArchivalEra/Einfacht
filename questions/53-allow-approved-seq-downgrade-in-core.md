@@ -10,9 +10,7 @@
           "reflect-local/settlers/q53.py"
         ]
       }
-    ],
-    "on_zero": "migrate_anchors permits authorized non-monotonic suite_seq switches (19 -> 2)",
-    "on_nonzero": "monotonic suite_seq constraint still blocks switching"
+    ]
   }
 }
 ```

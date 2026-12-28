@@ -10,9 +10,7 @@
           "reflect-local/settlers/q42.py"
         ]
       }
-    ],
-    "on_zero": "retained R-01/R-08/R-10/R-11 contracts hold without redundant selftest/ruff reruns",
-    "on_nonzero": "Q42 retained contract regression"
+    ]
   }
 }
 ```

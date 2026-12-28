@@ -1,5 +1,4 @@
 """Q89 settler: verify RULES decoupling, core_sealed removal, slimmed examples/harness, and active TID251/TID253."""
-import json
 import os
 import pathlib
 import sys
@@ -26,8 +25,7 @@ def _rules_ok():
         "dag_no_upward_imports", "layer_dag_acyclic",
     }
     needed = {"module_boundaries", "hook_not_a_gate", "gate_and_module_disjoint"}
-    facts = json.loads(pathlib.Path("FACTS.json").read_text(encoding="utf-8")).get("facts", {})
-    return not (ids & removed) and needed <= ids and "core_seal" in facts
+    return not (ids & removed) and needed <= ids and not pathlib.Path("FACTS.json").exists()
 
 
 def _boundaries_catch_violations():

@@ -5,11 +5,12 @@
     "kind": "command",
     "steps": [
       {
-        "argv": ["python3", "reflect-local/settlers/q89.py"]
+        "argv": [
+          "python3",
+          "reflect-local/settlers/q89.py"
+        ]
       }
-    ],
-    "on_zero": "Q89 rules decoupling, core_sealed removal, examples/harness slimming, and ruff TID251/TID253 verified",
-    "on_nonzero": "Q89 regression detected"
+    ]
   }
 }
 ```

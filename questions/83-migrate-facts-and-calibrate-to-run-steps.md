@@ -10,9 +10,7 @@
           "reflect-local/settlers/q83.py"
         ]
       }
-    ],
-    "on_zero": "FACTS.json and calibrate migrated to steps/argv and _PIPE_* regexes removed while run_cmd remains for shell callers",
-    "on_nonzero": "Phase 2 migration incomplete or shell helpers removed prematurely"
+    ]
   }
 }
 ```

@@ -10,9 +10,7 @@
           "reflect-local/settlers/q70.py"
         ]
       }
-    ],
-    "on_zero": "v2 OIDC naming, parameters, principles text, and selftest labels match SUITE.sig.jsonl contract cleanly",
-    "on_nonzero": "stale v1 SUITE.sig names or misleading parameter names remain"
+    ]
   }
 }
 ```

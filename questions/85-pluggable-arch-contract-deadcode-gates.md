@@ -10,9 +10,7 @@
           "reflect-local/settlers/q85.py"
         ]
       }
-    ],
-    "on_zero": "ruff TID251/TID253 rules verified (check_arch, check_contracts, check_deadcode retired under Q88)",
-    "on_nonzero": "ruff TID251/TID253 regression"
+    ]
   }
 }
 ```

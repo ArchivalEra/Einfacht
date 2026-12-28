@@ -10,9 +10,7 @@
           "reflect-local/settlers/q54.py"
         ]
       }
-    ],
-    "on_zero": "trust.py supports approved arbitrary-direction downgrade and cross-distro suite switching",
-    "on_nonzero": "trust.py still hard-blocks seq decreases"
+    ]
   }
 }
 ```

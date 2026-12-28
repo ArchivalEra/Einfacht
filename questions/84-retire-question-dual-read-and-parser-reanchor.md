@@ -10,9 +10,7 @@
           "reflect-local/settlers/q84.py"
         ]
       }
-    ],
-    "on_zero": "legacy question dual-read regexes retired from doc.py after consumer migration window closed",
-    "on_nonzero": "legacy markdown question parser regexes still present"
+    ]
   }
 }
 ```

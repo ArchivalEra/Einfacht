@@ -10,9 +10,7 @@
           "reflect-local/settlers/q66.py"
         ]
       }
-    ],
-    "on_zero": "core drops retired suite.release while retaining suite.switch constant",
-    "on_nonzero": "v1 suite.release still present in core"
+    ]
   }
 }
 ```

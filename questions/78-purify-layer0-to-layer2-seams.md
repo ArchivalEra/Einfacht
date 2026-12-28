@@ -24,9 +24,7 @@
           "zreflect/harness.py"
         ]
       }
-    ],
-    "on_zero": "Layer 0-2 modules (knobs, i18n, gate) hold clean single boundaries with all commit gates and selftest harness green",
-    "on_nonzero": "AST/audit/doc leakage or gate/harness regression remains"
+    ]
   }
 }
 ```

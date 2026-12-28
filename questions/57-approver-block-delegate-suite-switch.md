@@ -10,9 +10,7 @@
           "reflect-local/settlers/q57.py"
         ]
       }
-    ],
-    "on_zero": "trust_core defines suite.switch action constant",
-    "on_nonzero": "trust_core does not define suite.switch"
+    ]
   }
 }
 ```

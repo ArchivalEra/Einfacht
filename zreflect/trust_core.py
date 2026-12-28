@@ -14,7 +14,6 @@ from i18n import M
 MODULE = module_meta("trust_core", "Pure trust algebra: receipt verification, seal checks, and 4-law anchor migration")
 
 ANCHOR_SCHEMA = 2
-SEAL_SCHEMA = 2
 ANCHORS_FILE = "ANCHORS.json"
 _KNOBS_JSON = "knobs.json"
 _SEAL_TARGET = "zreflect/SEAL.json"
@@ -22,29 +21,14 @@ _SUITE_ATTEST = "suite.attest"
 FILE_EDIT_ACTION = "file.edit"
 KEY_ROTATE_ACTION = "key.rotate"
 SUITE_SWITCH_ACTION = "suite.switch"
-LEGACY_FILE_EDIT_ACTIONS = frozenset({
-    "seal.core",
-    "gate.off",
-    "principles.edit",
-    "question.create",
-    "question.modify",
-    "question.delete",
-})
 ACTIVE_RECEIPT_ACTIONS = frozenset({
     FILE_EDIT_ACTION,
     KEY_ROTATE_ACTION,
     SUITE_SWITCH_ACTION,
-}) | LEGACY_FILE_EDIT_ACTIONS
+})
 _NON_DELEGABLE_ACTIONS = (KEY_ROTATE_ACTION, SUITE_SWITCH_ACTION)
 CONTROLLED_FILES = frozenset({"PRINCIPLES.md", _KNOBS_JSON, "steps.json", "ruff.toml"})
 POLICY_KNOBS = ("REFLECT_SECRETS", "REFLECT_DOCTOR")
-
-
-def action_matches(got_action, expected_action):
-    """Match exact action, or accept legacy file-edit action names for `file.edit`."""
-    if got_action == expected_action:
-        return True
-    return expected_action == FILE_EDIT_ACTION and got_action in LEGACY_FILE_EDIT_ACTIONS
 
 
 def sha256_bytes(data):
@@ -80,7 +64,7 @@ def canonical_payload(receipt):
 
 
 def compute_tree_sha(files_map):
-    """Compute canonical `tree_sha256` from `{relpath: {'file_sha256': ...}}`."""
+    """Compute canonical `tree_sha256` from `{relpath: sha256}`."""
     return sha256_bytes(canonical_json(files_map or {}))
 
 
@@ -113,15 +97,6 @@ NONE_LIKE = (_NOT_EXISTS, "none", "None", "n/a", "N/A")
 _NONE_RE = re.compile(r"(?i)^(?:%s)(?:\s|$|--|—)" % "|".join(re.escape(w) for w in NONE_LIKE))
 
 
-def canonical_settling(val):
-    """Return canonical string form for structured settling values, preserving legacy strings untouched."""
-    if isinstance(val, str):
-        return val
-    if val is None:
-        return ""
-    return canonical_json(val).decode("utf-8")
-
-
 def is_none_like(val):
     """True when `Settling:` value is empty, matches `NONE_LIKE`, or is JSON `kind: 'none'`."""
     if isinstance(val, dict):
@@ -138,49 +113,9 @@ def is_none_like(val):
     return not s or bool(_NONE_RE.match(s))
 
 
-def question_snapshot(text, status, settling, body):
-    """Build deterministic snapshot dict for a question file."""
-    return {
-        "sha256": sha256_text(text),
-        "status": (status or "").lower(),
-        "settling": canonical_settling(settling),
-        "body_sha256": sha256_text(body),
-    }
-
-
-_TRIAGE_STATUSES = ("ready-for-human", "ready-for-agent")
-
-
-def _question_transition_exempt(old_status, old_settling, old_body_sha,
-                                new_status, new_settling, new_body_sha):
-    if not old_body_sha or new_body_sha != old_body_sha:
-        return False
-    old_s = old_settling.strip() if isinstance(old_settling, str) else canonical_settling(old_settling)
-    new_s = new_settling.strip() if isinstance(new_settling, str) else canonical_settling(new_settling)
-    if new_s != old_s:
-        return False
-    old_st, new_st = (old_status or "").lower(), (new_status or "").lower()
-    if new_st == "resolved":
-        return not is_none_like(old_settling) and not is_none_like(new_settling)
-    return old_st in _TRIAGE_STATUSES and new_st in _TRIAGE_STATUSES and old_st != new_st
-
-
-def is_legal_settlement(new_status, new_settling, new_body, prev_entry):
-    """True iff question transitioned to `resolved` without altering body or settling."""
-    if not isinstance(prev_entry, dict) or (new_status or "").lower() != "resolved":
-        return False
-    return _question_transition_exempt(
-        prev_entry.get("status"), prev_entry.get("settling"), prev_entry.get("body_sha256"),
-        new_status, new_settling, sha256_text(new_body))
-
-
-def is_legal_status_triage(new_status, new_settling, new_body, prev_entry):
-    """True iff an open question swaps `ready-for-human` <-> `ready-for-agent` with identical body and settling."""
-    if not isinstance(prev_entry, dict) or (new_status or "").lower() not in _TRIAGE_STATUSES:
-        return False
-    return _question_transition_exempt(
-        prev_entry.get("status"), prev_entry.get("settling"), prev_entry.get("body_sha256"),
-        new_status, new_settling, sha256_text(new_body))
+def question_snapshot(text):
+    """Return the canonical whole-file SHA-256 string for a question file."""
+    return sha256_text(text)
 
 
 def _receipt_items(receipt):
@@ -195,7 +130,7 @@ def _candidate_tier(item, *, repo_name, action, target, prev_sha256, target_sha2
     if not isinstance(item, dict):
         return None
     body = receipt_body(item)
-    if (not action_matches(body.get("action"), action)
+    if (body.get("action") != action
             or (body.get("target") or body.get("target_path")) != target
             or body.get("target_sha256") != target_sha256):
         return None
@@ -251,7 +186,7 @@ def _verify_envelope_meta(rec, *, repo_name, action, target, pub_b64, revoked_id
     if exp is None or exp <= (now or datetime.now(timezone.utc)):
         return None, [M("approval.expired", id=rid)]
     if (body.get("repo") != repo_name
-            or not action_matches(body.get("action"), action)
+            or body.get("action") != action
             or (body.get("target") or body.get("target_path")) != target):
         return None, [M("approval.scope_mismatch", action=action, target=target)]
     if action in _NON_DELEGABLE_ACTIONS and body.get("delegation_id"):
@@ -469,17 +404,11 @@ def _validate_migrate_header(raw, suite_seq, *, allow_switch=False):
 
 def _merged_local_scripts(raw, local_scripts):
     merged: dict[str, str] = {}
-    for key in ("custom_scripts", "local_scripts"):
-        if isinstance(raw.get(key), dict):
-            merged.update(raw[key])
+    if isinstance(raw.get("local_scripts"), dict):
+        merged.update(raw["local_scripts"])
     if isinstance(local_scripts, dict):
         merged.update(local_scripts)
     return {k: merged[k] for k in sorted(merged)}
-
-
-def clean_principles(raw_pr):
-    """Return `principles` dict without legacy `doc_py_sha256`."""
-    return {k: v for k, v in (raw_pr or {}).items() if k != "doc_py_sha256"}
 
 
 def _migrated_upstream_fields(raw, upstream_repo, upstream_workflow, upstream_ref, allow_switch):
@@ -516,6 +445,12 @@ def _copy_optional_anchor_fields(raw, out, pf, up_tuple):
             out[key] = val
 
 
+def _clean_question_entry(val):
+    if isinstance(val, dict):
+        return val.get("sha256", "")
+    return val
+
+
 def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=None,
                     upstream_repo=None, upstream_workflow=None, upstream_ref=None,
                     allow_switch=False):
@@ -535,22 +470,24 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
         "suite_tree_sha256": suite_tree_sha if suite_tree_sha is not None else raw.get("suite_tree_sha256", ""),
         "knobs_sha256": raw.get("knobs_sha256", "NONE"),
         "local_scripts": _merged_local_scripts(raw, local_scripts),
-        "principles": clean_principles(raw.get("principles")),
-        "questions": {k: dict(v) for k, v in sorted((raw.get("questions") or {}).items())},
+        "questions": {k: _clean_question_entry(v) for k, v in sorted((raw.get("questions") or {}).items())},
     }
+    pr = raw.get("principles") if isinstance(raw.get("principles"), dict) else {}
+    if pr.get("principles_md_sha256"):
+        out["principles"] = {"principles_md_sha256": pr["principles_md_sha256"]}
     up_tuple = _migrated_upstream_fields(raw, upstream_repo, upstream_workflow, upstream_ref, allow_switch)
     _copy_optional_anchor_fields(raw, out, pf, up_tuple)
     return out, []
 
 
 def eval_seal_files(expected_files, actual_hashes, expected_tree_sha=None):
-    """Purely compare `SEAL.json` `files` map against disk hashes; return list of `Message`."""
+    """Purely compare `SEAL.json` `files` map (`{rel: sha256}`) against disk hashes; return list of `Message`."""
     if not isinstance(expected_files, dict) or not expected_files:
         return [M("seal.broken", path=_SEAL_TARGET)]
     probs = []
     for rel in sorted(expected_files):
         entry = expected_files[rel]
-        exp_sha = entry.get("file_sha256") if isinstance(entry, dict) else None
+        exp_sha = entry if isinstance(entry, str) and entry else None
         if not exp_sha:
             return [M("seal.broken", path=_SEAL_TARGET)]
         got = actual_hashes.get(rel)
@@ -613,50 +550,29 @@ def is_suite_upgraded(head_anchors, cur_anchors):
     return new_seq != old_seq or upstream_static_contract(head_anchors) != upstream_static_contract(cur_anchors)
 
 
-def _is_parser_reanchor_exempt(prev, cur, disk_snap, head_q, suite_upgraded):
-    if not suite_upgraded or cur.get("sha256") != prev.get("sha256"):
-        return False
-    if disk_snap is not None:
-        return isinstance(disk_snap, dict) and cur == disk_snap
-    return isinstance(head_q, dict) and prev == head_q
-
-
-def _eval_existing_question_entry(rel, prev, cur, *, receipt, repo_name, pub, revoked,
-                                  verify_sig_fn, pq_pub=None, disk_snap=None, head_q=None, suite_upgraded=False):
-    if cur.get("sha256") == prev.get("sha256"):
-        if cur == prev or _is_parser_reanchor_exempt(prev, cur, disk_snap, head_q, suite_upgraded):
-            return []
-        return [M("approval.anchors_broken")]
-    if _question_transition_exempt(prev.get("status"), prev.get("settling"), prev.get("body_sha256"),
-                                   cur.get("status"), cur.get("settling"), cur.get("body_sha256")):
-        return []
-    return verify_receipt(
-        receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=rel,
-        prev_sha256=prev.get("sha256", ""), target_sha256=cur.get("sha256", ""),
-        pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+def _q_sha(entry):
+    if entry is None:
+        return None
+    if isinstance(entry, str) and entry:
+        return entry
+    if isinstance(entry, dict) and isinstance(entry.get("sha256"), str) and entry["sha256"]:
+        return entry["sha256"]
+    return None
 
 
 def eval_question_entry(rel, prev, cur, *, receipt, repo_name, pub, revoked, verify_sig_fn,
                         pq_pub=None, disk_snap=None, head_q=None, suite_upgraded=False):
-    """Authorize a change between two question snapshots."""
-    if (prev is not None and not isinstance(prev, dict)) or (cur is not None and not isinstance(cur, dict)):
+    """Authorize a change between two question sha256 anchors (accepts legacy `{sha256, ...}` dicts)."""
+    _ = (disk_snap, head_q, suite_upgraded)
+    if (prev is not None and _q_sha(prev) is None) or (cur is not None and _q_sha(cur) is None):
         return [M("approval.anchors_broken")]
-    if prev is not None and cur is None:
-        return verify_receipt(
-            receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=rel,
-            prev_sha256=prev.get("sha256", ""), target_sha256="DELETED",
-            pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
-    if prev is None and cur is not None:
-        return verify_receipt(
-            receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=rel,
-            prev_sha256="NONE", target_sha256=cur.get("sha256", ""),
-            pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
-    if prev is not None and cur is not None:
-        return _eval_existing_question_entry(
-            rel, prev, cur, receipt=receipt, repo_name=repo_name,
-            pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
-            disk_snap=disk_snap, head_q=head_q, suite_upgraded=suite_upgraded)
-    return []
+    p_sha, c_sha = _q_sha(prev), _q_sha(cur)
+    if p_sha == c_sha:
+        return []
+    return verify_receipt(
+        receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=rel,
+        prev_sha256=p_sha or "NONE", target_sha256=c_sha or "DELETED",
+        pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
 
 
 def eval_policy_files(expected_map, actual_map, *, receipt, repo_name, pub_b64,
@@ -753,16 +669,6 @@ def eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_
 
 
 def _eval_local_anchor(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked, verify_sig_fn):
-    if "custom_scripts" in cur_anchors and "local_scripts" not in cur_anchors:
-        return [M("approval.anchors_broken")]
-    if "custom_scripts" in head_anchors and "local_scripts" not in head_anchors:
-        if not (head_anchors.get("schema") == 1 and cur_anchors.get("schema") == 2):
-            return [M("approval.anchors_broken")]
-        return eval_local_scripts(
-            head_anchors["custom_scripts"], cur_anchors.get("local_scripts") or {},
-            receipt=receipt, repo_name=repo_name, pub_b64=pub, pq_pub=pq_pub,
-            revoked_ids=revoked, verify_sig_fn=verify_sig_fn,
-        )
     hl, cl = _local_map(head_anchors), _local_map(cur_anchors)
     if hl is None:
         return []
@@ -811,7 +717,6 @@ def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, ver
 
 
 _T_Q = "questions/01.md"
-_T_CMD = "python3 x"
 _T_ORG = "org/r"
 _T_FILE = "zreflect/a.py"
 _T_BROKEN = "approval.anchors_broken"
@@ -824,15 +729,15 @@ def _selftest_migration():
         "approver_pub": "PUB",
         "revoked_ids": ["r1"],
         "knobs_sha256": "aaa",
-        "custom_scripts": {"reflect-local/measure_app.py": "bbb"},
+        "local_scripts": {"reflect-local/measure_app.py": "bbb"},
         "policy_files": {"secrets.json": "sss"},
-        "principles": {"doc_py_sha256": "ccc", "principles_md_sha256": "ddd"},
-        "questions": {_T_Q: {"sha256": "eee", "status": "resolved", "settling": _T_CMD, "body_sha256": "fff"}},
+        "principles": {"principles_md_sha256": "ddd"},
+        "questions": {_T_Q: "eee"},
     }
     m1, p1 = migrate_anchors(v1, local_scripts={"reflect-local/hook.py": "hhh"}, suite_seq=2, suite_tree_sha="ttt")
     if (p1 or not m1 or m1["schema"] != 2 or m1["suite_seq"] != 2
-            or "doc_py_sha256" in m1["principles"]
             or m1.get("policy_files") != {"secrets.json": "sss"}
+            or m1.get("principles") != {"principles_md_sha256": "ddd"}
             or set(m1["local_scripts"]) != {"reflect-local/measure_app.py", "reflect-local/hook.py"}):
         return False
     m2, p2 = migrate_anchors(m1)
@@ -904,7 +809,7 @@ def _fake_gh_entry(*, repo=TRUSTED_UPSTREAM_REPO, wf=DEFAULT_UPSTREAM_WORKFLOW, 
 
 
 def _selftest_suite_attestation_checks(tree):
-    seal_d = {"upstream_repo": TRUSTED_UPSTREAM_REPO, "suite_seq": 3, "tree_sha256": tree, "files": {_T_FILE: {"file_sha256": sha256_text("a")}}}
+    seal_d = {"upstream_repo": TRUSTED_UPSTREAM_REPO, "suite_seq": 3, "tree_sha256": tree, "files": {_T_FILE: sha256_text("a")}}
     contract = upstream_static_contract({})
     good = lambda _s, _c, _b: (True, [_fake_gh_entry(digest="sealsha")])  # noqa: E731
     if verify_suite_attestation(seal_d, contract, verify_attest_fn=good, seal_sha256="sealsha") != []:
@@ -928,7 +833,7 @@ def _selftest_suite_attestation_checks(tree):
 
 
 def _selftest_seal_and_receipt():
-    files = {_T_FILE: {"file_sha256": sha256_text("a")}}
+    files = {_T_FILE: sha256_text("a")}
     tree = compute_tree_sha(files)
     if eval_seal_files(files, {_T_FILE: sha256_text("a")}, tree) != []:
         return False
@@ -940,28 +845,13 @@ def _selftest_seal_and_receipt():
     return _selftest_suite_attestation_checks(tree) and _selftest_receipt_checks(ok_sig)
 
 
-def _selftest_v1_v2_local_anchor(base, rec, req_code):
-    v1_head = {k: v for k, v in base.items() if k != "local_scripts"}
-    v1_head.update(schema=1, custom_scripts={"reflect-local/a.py": "h1"})
-    v2_same = dict(base, schema=2, local_scripts={"reflect-local/a.py": "h1"})
-    v2_chg = dict(base, schema=2, local_scripts={"reflect-local/a.py": "h2"})
-    v2_unmig = {k: v for k, v in base.items() if k != "local_scripts"}
-    v2_unmig.update(schema=2, custom_scripts={"reflect-local/a.py": "h1"})
-    return (
-        eval_anchors_integrity(v1_head, v2_same, receipt=rec, repo_name=_T_ORG) == []
-        and [p.code for p in eval_anchors_integrity(v1_head, v2_chg, receipt=rec, repo_name=_T_ORG)] == [req_code]
-        and [p.code for p in eval_anchors_integrity(v1_head, v2_unmig, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
-        and [p.code for p in eval_anchors_integrity(v2_unmig, v2_same, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
-    )
-
-
 def _selftest_anchors_integrity():
     base = {
         "schema": 2, "repo": _T_ORG, "approver_pub": "PUB",
         "revoked_ids": ["r1"], "suite_seq": 1, "knobs_sha256": "k1",
         "local_scripts": {},
         "principles": {"principles_md_sha256": "p1"},
-        "questions": {_T_Q: {"sha256": "q1", "status": "ready-for-agent", "settling": _T_CMD, "body_sha256": "b1"}},
+        "questions": {_T_Q: "q1"},
     }
     rec: dict[str, list[dict[str, object]]] = {"receipts": []}
     req_code = "approval.receipt_required"
@@ -970,25 +860,20 @@ def _selftest_anchors_integrity():
     co_pr = dict(base, principles={"principles_md_sha256": "tampered"})
     if [p.code for p in eval_anchors_integrity(base, co_pr, receipt=rec, repo_name=_T_ORG)] != [req_code]:
         return False
-    co_q = dict(base, questions={_T_Q: {"sha256": "tampered", "status": "resolved", "settling": _T_CMD, "body_sha256": "b2"}})
+    co_q = dict(base, questions={_T_Q: "tampered"})
     if [p.code for p in eval_anchors_integrity(base, co_q, receipt=rec, repo_name=_T_ORG)] != [req_code]:
         return False
-    legal_q = dict(base, questions={_T_Q: {"sha256": "q2", "status": "resolved", "settling": _T_CMD, "body_sha256": "b1"}})
-    if eval_anchors_integrity(base, legal_q, receipt=rec, repo_name=_T_ORG) != []:
+    # Legacy dict entry with identical sha256 migrates cleanly to flat string
+    leg_q = dict(base, questions={_T_Q: {"sha256": "q1", "status": "ready-for-agent"}})
+    if eval_anchors_integrity(leg_q, base, receipt=rec, repo_name=_T_ORG) != []:
+        return False
+    # Malformed question entry fails closed
+    bad_q = dict(base, questions={_T_Q: 123})
+    if [p.code for p in eval_anchors_integrity(base, bad_q, receipt=rec, repo_name=_T_ORG)] != [_T_BROKEN]:
         return False
     if parse_iso(1e30) is not None or safe_int("bad", 0) is not None or safe_int(True, 0) is not None or safe_int(1.5, 0) is not None:
         return False
     if [p.code for p in eval_anchors_integrity(base, dict(base, repo="other/repo"), receipt=rec, repo_name="other/repo")] != [_T_BROKEN]:
-        return False
-    q_prev = {"sha256": "q1", "status": "ready-for-agent", "settling": _T_CMD, "body_sha256": "b1"}
-    q_bad = {"sha256": "q1", "status": "resolved", "settling": "true", "body_sha256": "other"}
-    q_good = {"sha256": "q1", "status": "ready-for-agent", "settling": _T_CMD, "body_sha256": "new_b1"}
-    same_sha_tamper = dict(base, questions={_T_Q: q_bad})
-    reanchored = dict(base, suite_seq=2, questions={_T_Q: q_good})
-    if ([p.code for p in eval_anchors_integrity(base, same_sha_tamper, receipt=rec, repo_name=_T_ORG)] != [_T_BROKEN]
-            or eval_anchors_integrity(base, reanchored, receipt=rec, repo_name=_T_ORG, disk_questions=reanchored["questions"]) != []
-            or [p.code for p in eval_anchors_integrity(base, dict(same_sha_tamper, suite_seq=2), receipt=rec, repo_name=_T_ORG, disk_questions=reanchored["questions"])] != [_T_BROKEN]
-            or _is_parser_reanchor_exempt(q_prev, q_bad, q_good, q_prev, True)):
         return False
     shrunk_rev = dict(base, revoked_ids=[])
     pq_base = dict(base, pq_pub="PQ_PUB")
@@ -1024,10 +909,10 @@ def _selftest_anchors_integrity():
                      "expires_at": "2099-01-01T00:00:00+00:00"}, "sig": "s1"},
     ]
     sw_ok = eval_anchors_integrity(sw_head, sw_cur, receipt={"receipts": sw_rec}, repo_name=_T_ORG, verify_sig_fn=dual_rot) == []
-    return (_selftest_v1_v2_local_anchor(base, rec, req_code)
-            and rot_ok
-            and rot_deleg
-            and sw_ok
+    return (
+        rot_ok
+        and rot_deleg
+        and sw_ok
             and [p.code for p in eval_anchors_integrity(base, shrunk_rev, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
             and [p.code for p in eval_anchors_integrity(pq_base, pq_tamper, receipt=rec, repo_name=_T_ORG)] == [req_code]
             and [p.code for p in eval_anchors_integrity(pq_base, pq_drop, receipt=rec, repo_name=_T_ORG)] == [req_code]
@@ -1105,19 +990,9 @@ def _selftest_bundle_candidate_selection():
           "prev_sha256": "p_cur", "target_sha256": "t1", "pub_b64": "PUB",
           "revoked_ids": ("revoked",), "verify_sig_fn": fn}
     other = {**base, "id": "other-target", "target_path": _KNOBS_JSON, "action": FILE_EDIT_ACTION}
-    legacy_ok = all(verify_receipt({**base, "id": f"leg-{a}", "action": a}, **kw) == []
-                    for a in LEGACY_FILE_EDIT_ACTIONS)
-    strict_isolated = (
-        not action_matches(KEY_ROTATE_ACTION, FILE_EDIT_ACTION)
-        and not action_matches(SUITE_SWITCH_ACTION, FILE_EDIT_ACTION)
-        and not action_matches(FILE_EDIT_ACTION, KEY_ROTATE_ACTION)
-        and not action_matches(FILE_EDIT_ACTION, SUITE_SWITCH_ACTION)
-        and all(not action_matches(a, KEY_ROTATE_ACTION) and not action_matches(a, SUITE_SWITCH_ACTION)
-                for a in LEGACY_FILE_EDIT_ACTIONS)
-    )
+    wrong_act = {**base, "id": "wrong-act", "action": "seal.core"}
     return (
-        legacy_ok
-        and strict_isolated
+        [p.code for p in verify_receipt(wrong_act, **kw)] == ["approval.scope_mismatch"]
         and verify_receipt({"receipts": [*bad_items, good]}, **kw) == []
         and [p.code for p in verify_receipt({"receipts": bad_items}, **kw)] == ["approval.revoked"]
         and [p.code for p in verify_receipt({"receipts": [bad_items[1]]}, **kw)] == ["approval.hash_mismatch"]
@@ -1126,8 +1001,6 @@ def _selftest_bundle_candidate_selection():
 
 
 def _cases():
-    b_sha = sha256_text("Body")
-    r_human, r_agent = "ready-for-human", "ready-for-agent"
     return [
         ("★ trust_core.migrate_4_laws", _selftest_migration),
         ("★ trust_core.static_contract_defaults", _selftest_static_contract),
@@ -1135,23 +1008,12 @@ def _cases():
         ("★ trust_core.bundle_candidate_selection", _selftest_bundle_candidate_selection),
         ("★ trust_core.anchors_head_integrity", _selftest_anchors_integrity),
         ("★ trust_core.hybrid_pq_dual_sig", _selftest_hybrid_pq),
-        ("★ trust_core.legal_settlement",
-         lambda: is_legal_settlement("resolved", _T_CMD, "Body",
-                                     {"body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_settlement("resolved", "python3 y", "Body",
-                                     {"body_sha256": b_sha, "settling": _T_CMD})
-         and is_none_like("n/a -- wait")
+        ("★ trust_core.none_like_settling",
+         lambda: is_none_like("n/a -- wait")
          and is_none_like(_NOT_EXISTS + " -- wait")
          and is_none_like({"kind": "none", "first_deliverable": "x"})
-         and is_none_like(canonical_settling({"kind": "none", "first_deliverable": "x"}))
          and not is_none_like({"kind": "command", "steps": [{"argv": ["python3", "-V"]}]})
          and not is_none_like("nonexistent.py")),
-        ("★ trust_core.status_triage_guard",
-         lambda: is_legal_status_triage(r_human, _T_CMD, "Body", {"status": r_agent, "body_sha256": b_sha, "settling": _T_CMD})
-         and is_legal_status_triage(r_agent, _T_CMD, "Body", {"status": r_human, "body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_status_triage(r_human, _T_CMD, "Body", {"status": r_human, "body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_status_triage(r_agent, _T_CMD, "Body", {"status": "resolved", "body_sha256": b_sha, "settling": _T_CMD})
-         and not is_legal_status_triage(r_human, _T_CMD, "Changed", {"status": r_agent, "body_sha256": b_sha, "settling": _T_CMD})),
     ]
 
 

@@ -58,7 +58,7 @@ def _init_and_leftovers_ok():
     row_kinds = {r.kind for r in i18n.ROWS}
     migrated, mig_probs = trust_core.migrate_anchors(
         {"schema": 1, "repo": "org/r", "approver_pub": "pub", "suite_seq": 1,
-         "custom_scripts": {"a.py": "deadbeef"}, "principles": {"doc_py_sha256": "abc"}},
+         "local_scripts": {"a.py": "deadbeef"}},
         suite_seq=1,
         suite_tree_sha="0" * 64,
     )
@@ -68,14 +68,14 @@ def _init_and_leftovers_ok():
         and "local_scripts" in migrated
         and "a.py" in migrated["local_scripts"]
         and "custom_scripts" not in migrated
-        and "doc_py_sha256" not in (migrated.get("principles") or {})
+        and "principles" not in migrated
     )
     return (
         init_clean
         and self_findings == []
         and "right.json" not in tc_txt
         and "check_right.py" not in tr_txt
-        and trust_core._local_map({"custom_scripts": {"a.py": "x"}}) is None
+        and "custom_scripts" not in tc_txt
         and mig_ok
         and "note" not in row_kinds
     )

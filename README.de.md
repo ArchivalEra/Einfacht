@@ -16,7 +16,7 @@ Coding-Agents behaupten gern „alle Prüfungen bestanden“ und „Zahlen aktua
 
 | Datei | Inhalt | Durchsetzung |
 |---|---|---|
-| `FACTS.json` | Messwerte & `core_seal` (`[[key]]`) | JSON-Einzelquelle (`value` + `steps`); von `check_facts_replay.py` wiederholt |
+| `FACTS.json` (optional) | Messwerte (`[[key]]`) | JSON-Einzelquelle (`value` + `steps`); von `check_facts_replay.py` wiederholt |
 | `reflect-local/principles.json` | Lokale Regeln + `zreflect/doc.py` `RULES` | JSON-Einzelquelle; `check_facts_replay.py` führt strukturierte `steps` bei jedem Commit aus |
 | `questions/` | Offene Arbeit (JSON-Kopf ab Byte 0 + `steps`/`argv`) | Schließt erst, wenn `check_questions.py` unter `shell=False` `rc=0` sieht — „Close“ klicken beweist nichts |
 | `HISTORY.md` | Hintergrund & Post-Mortems | Die einzige Datei, in der Prosa erlaubt ist; von allen Scanflächen ausgeschlossen |
@@ -29,7 +29,7 @@ Auch die Freigabe-Signatur ist kein Zwangspaket. Du kannst eigene Signier-Queues
 
 ## 🧱 Minimale `steps`: explizites `raw -> result`
 
-Kein YAML-Konkurrent und keine Workflow-DSL — nur ein kleiner Repo-Dialekt für `FACTS.json`, `principles.json` und `questions/`, der einen rohen Befehlsaufruf explizit in ein Exit-Code-Urteil übersetzt. Jeder Step kennt nur **zwei Schlüssel**:
+Kein YAML-Konkurrent und keine Workflow-DSL — nur ein einfaches JSON-Step-Format für `FACTS.json`, `principles.json` und `questions/`, das einen rohen Befehlsaufruf explizit in ein Exit-Code-Urteil übersetzt. Jeder Step kennt nur **zwei Schlüssel**:
 
 ```json
 [

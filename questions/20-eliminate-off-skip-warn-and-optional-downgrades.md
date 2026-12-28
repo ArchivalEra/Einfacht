@@ -10,9 +10,7 @@
           "reflect-local/settlers/q20.py"
         ]
       }
-    ],
-    "on_zero": "core OFF/SKIP/WARN boundaries hold without retired gate references",
-    "on_nonzero": "OFF/SKIP/WARN boundary regression"
+    ]
   }
 }
 ```

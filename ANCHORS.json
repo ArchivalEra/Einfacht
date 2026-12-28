@@ -1,6 +1,6 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "f123dec63232ac924acd2a1106b7cdced4a22471aa641b5475162f33a871ce62",
+  "knobs_sha256": "25b1736b8ad5e8eca5cfbe6fed411194a244604b123208ce71fd406ab1192f59",
   "local_scripts": {
     "reflect-local/authors.py": "f4b22191a45ea4a291bead20f180fba99150684ab0fe613b6f9c50cc451e6818",
     "reflect-local/check_parallel.py": "c97bf0a5b52c7405840c34bdfef245f02aac7970c6842c070860f335d4440f34",
@@ -35,7 +35,7 @@
     "reflect-local/settlers/q69.py": "53d67a162ac260591c50eb1b9038d75b16315c588963156acf77604294c56a91",
     "reflect-local/settlers/q70.py": "72abca753f04f40aaae2a36784874bae0ea64272eb984c06c2e88cc59ee0496c",
     "reflect-local/settlers/q71.py": "b6e8c53c74ba4e674afdfb1abbd964095990f571f68ebc20472a91bfa86a0fb8",
-    "reflect-local/settlers/q72.py": "6c3e12b80f103ec038625d976350ab65f06176000234cbd5c0b02c62ab7ca139",
+    "reflect-local/settlers/q72.py": "48dc078129848b75d9b04d1c1e63c5269065c528f450301e07b6d87f3c985d56",
     "reflect-local/settlers/q73.py": "1356ddfab10431a66a7416efb78cc77aca106a123707bf341b771090715d6fd4",
     "reflect-local/settlers/q74.py": "47f05fc9fc5323ddde7a59601afca389622149426fc728b1006f9ba78757bdc7",
     "reflect-local/settlers/q75.py": "e7df08b3a402d29674ba626e7813bbfca79481924fb7d75b217bdf8e1c28803a",
@@ -45,317 +45,74 @@
     "reflect-local/settlers/q80.py": "5cab7063a256ec5266bd3ae1636f42fe251b8368c2eef9c0e473517ab3dae82e",
     "reflect-local/settlers/q81.py": "4d244eca3364029c0ceb7ad4c7af032aba7f550f04c6adae6ca9b4a568dbf43e",
     "reflect-local/settlers/q82.py": "d40ad37dae750187546ed5d998e3b4cad32b0922b2637ed1710d6beb40afd17a",
-    "reflect-local/settlers/q83.py": "1273b3345614b09d7378a462324636cd23540a0c95c4504bf76b8ef780b035b8",
+    "reflect-local/settlers/q83.py": "f89744f88831caafa09ca26034fc24e590640b25864065c240021884c50d2a6f",
     "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
     "reflect-local/settlers/q85.py": "49ae729a47233302daa6f90df00fe48780a568659995bea5e87329a135de248a",
-    "reflect-local/settlers/q86.py": "1fbc0af8f3c7b2e28a821522779800a9ae23ac2f42e124b704788a267e81eb4a",
-    "reflect-local/settlers/q87.py": "767cc6fe780b4b477688b0e60420c0b20fc86d0fd52d53214c74cc45aeafefaf",
+    "reflect-local/settlers/q86.py": "b0b38d17f1184334d798f515c3e1461e88479759395a4557a5b85dc883f6b9c7",
+    "reflect-local/settlers/q87.py": "5ad0ddff6e63300b3cab821349a38bbf0bee355e02fd6d60b52b942ad3ada5c6",
     "reflect-local/settlers/q88.py": "3c1771bee1c373fdd240030e980a0757cc3bf47c717a8acb71b716b222ec383a",
-    "reflect-local/settlers/q89.py": "d2462c62578aef9eea9ef480002a14ebbb84a0124b2c3027b62d0010a2edf7fe",
-    "reflect-local/settlers/q90.py": "71ce0fe7fa6d68fc609bd8273a160d53281fb957a4219edf67b7fb5ecdf79595",
+    "reflect-local/settlers/q89.py": "8777d46c49cd871744090d88d39828070e2b20a4196fe71db41abdccef23ee05",
+    "reflect-local/settlers/q90.py": "edaaeba73daf7c12a32546446f63a83d5917a6f618923f7daa0fe5b1c59b0033",
     "reflect-local/settlers/q91.py": "35211cf9f967bdd7cf77a6e3c7a60823dc86ff73c414d26b25132e6a69069aa1"
   },
   "policy_files": {
-    "secrets.json": "771298994a49cb426ad2b5fa99f0ae2c24f08730d025daabac6ec1749aa492b3"
-  },
-  "principles": {
-    "principles_md_sha256": ""
+    "secrets.json": "7ac56dd8e37b057c6f0d8f2aebc4c29f45938fe29f043ed5f54efc52227cda8b"
   },
   "questions": {
-    "questions/18-harden-spec-gates-and-probes.md": {
-      "body_sha256": "52e7065d391fd31069dee9b2b66d7961340621c920161b3191c8ef5566a7c5a5",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q18.py\"]}]}",
-      "sha256": "f919e4de279f7714f206d6e8d597bf82698574033bfcc620eee739bf9db932f2",
-      "status": "resolved"
-    },
-    "questions/20-eliminate-off-skip-warn-and-optional-downgrades.md": {
-      "body_sha256": "e5b302d74c64f81aaadc0f12ac9de4b4252a0745b19ce1f665ad8752714fbd0c",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q20.py\"]}]}",
-      "sha256": "b6a3abe25e10123bd861817e9f1bf09720220b04d59c76dd7d1300f1eaae76e5",
-      "status": "resolved"
-    },
-    "questions/42-audit-remediation-code-items.md": {
-      "body_sha256": "afe932abb0da8d6688247ffd08cb4a86c17c0ed2e2fa754390e97cec65eb91e6",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q42.py\"]}]}",
-      "sha256": "848ccd7dc5b74e284e5a2dea48da9d80197eed214b4925c178765601aca011f0",
-      "status": "resolved"
-    },
-    "questions/46-split-local-and-upstream-release-anchors.md": {
-      "body_sha256": "b3a7f6f75ea7d32f4762701db3aae3ba341521022f53334fe0365f74d40e2dab",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q46.py\"]}]}",
-      "sha256": "a967bee547e0ca7ae5b8c0facca7ee73b1bbe6e37f7dd312c21929677ac413e0",
-      "status": "resolved"
-    },
-    "questions/47-signed-key-rotation-receipt.md": {
-      "body_sha256": "4c9b7b138c4bb745c3bea374a80e10661a8ebe4bfa51a2e69aa3640033a586e2",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q47.py\"]}]}",
-      "sha256": "831e8f0fe4f4df2fc441d8c38be5bc587deecdb431a8bd99b19391e2777e56b5",
-      "status": "resolved"
-    },
-    "questions/48-clean-consumer-bootstrap-and-deps.md": {
-      "body_sha256": "144892ce8d82531424cbfdf554b656376fd943f07204c208936b75c1563769d7",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q48.py\"]}]}",
-      "sha256": "30543d69cf1f0cb5489de02430487ebff478b74b2e9dec6adcbe3bea6ad4a828",
-      "status": "resolved"
-    },
-    "questions/49-external-pr-authors-policy.md": {
-      "body_sha256": "ec5d515e65e013860d8fd40c235b1e29b215002fa3fcb990ad665f4161df1c65",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q49.py\"]},{\"argv\":[\"python3\",\"zreflect/check_readme_sync.py\"]}]}",
-      "sha256": "4fb5017760eaaeb4f02c8c3b499b19a893eca48972b0488b3b6fbb23439e65df",
-      "status": "resolved"
-    },
-    "questions/50-ci-pr-anchor-base-diff.md": {
-      "body_sha256": "5ec868aabe3dc61acb92f6ceb697790adda7d62117d5cd1f778b0ef9c9c04d0a",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q50.py\"]}]}",
-      "sha256": "4adc72c38ef7703e3bea6cdb4f69e4d1499f014a8a59d8c1161c06b40c088eb6",
-      "status": "resolved"
-    },
-    "questions/51-reissue-suite-sig-for-v1.md": {
-      "body_sha256": "dcd954146cf515047733ab60361ad58f0a11fd5e2373be01552e14905e047574",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q51.py\"]}]}",
-      "sha256": "9fdcb080305bf7f16e4d5b8c1fadcd5771daadb896c0658b91e3db1eb87b0dbf",
-      "status": "resolved"
-    },
-    "questions/52-suite-switch-action-contract.md": {
-      "body_sha256": "85348b1efd25d80d0feab0db5003c33157b138e05f884c2b2e50ce0c66978486",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q52.py\"]}]}",
-      "sha256": "529c34b753cc01015604176b261df6e8914f311e23dc7a7c1773e27856ac8e03",
-      "status": "resolved"
-    },
-    "questions/53-allow-approved-seq-downgrade-in-core.md": {
-      "body_sha256": "21fd322194d1108f6fc3757b52b18419eda6b8fe4949147ecbf23fcbf2b16c1f",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q53.py\"]}]}",
-      "sha256": "230f28919e18d57df913461a7c13e3d01179b6db5f24943d5b2608a2e0b8d260",
-      "status": "resolved"
-    },
-    "questions/54-cross-distro-and-approved-downgrade-upgrade.md": {
-      "body_sha256": "8aef34f001dc14ce55c5c1876381d71dc2bff02625572587a257edcbd2768214",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q54.py\"]}]}",
-      "sha256": "16d1cb70c0840d8d5acd758e81064a96cdad609e3075c04294e71454d96af646",
-      "status": "resolved"
-    },
-    "questions/55-stateless-compat-check-and-hint.md": {
-      "body_sha256": "941e49c821dda501fee39fcdac1070dea750d24fdff722b972775181d4c9eae3",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q55.py\"]}]}",
-      "sha256": "05f01497f39f768cb54049b98e7dab79522cb04281f70b2c876f18d8428720fe",
-      "status": "resolved"
-    },
-    "questions/56-non-blocking-retired-gate-switch-hint.md": {
-      "body_sha256": "05b2ef82e5cf69e05e785d89635b5200463893c7f66a9474724c6f4798b11513",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q56.py\"]}]}",
-      "sha256": "070f7cf4c9d5ab67ff949310246b2d6ee192374296e9e2841fe6be87f50341a8",
-      "status": "resolved"
-    },
-    "questions/57-approver-block-delegate-suite-switch.md": {
-      "body_sha256": "728bab4cd15dc5ef71e3e9c54d25b83f2df9bed806366ff90a686fd6059c1ece",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q57.py\"]}]}",
-      "sha256": "ec677e097c8a2ec29179f9cadc6c6262e9e0d0c8d8c9674ace11ea54c0551de8",
-      "status": "resolved"
-    },
-    "questions/58-version-switching-docs-and-i18n.md": {
-      "body_sha256": "b757c9ebe50347d42f39f85b745b18a385020f00de1cc633e0e7ebd6a7b8dbd5",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q58.py\"]}]}",
-      "sha256": "8c3e591f8b95c493cbec9587e93570feae536bd5a8286885ab28fd65229d30a7",
-      "status": "resolved"
-    },
-    "questions/59-e2e-three-distro-switch-roundtrip.md": {
-      "body_sha256": "198d3dace230846dd4374ef03d45fb646e650e4aeea746d86174664421d20996",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q59.py\"]}]}",
-      "sha256": "484003b48548dfb96dd2c3ec80258911c862d290511446c4e5687bce802c5447",
-      "status": "resolved"
-    },
-    "questions/60-v2-upstream-static-contract.md": {
-      "body_sha256": "5b033b3b89247df9c64bddf43d735400458f015fe1561654dbdafe1fa44267cf",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q60.py\"]}]}",
-      "sha256": "d0f5ac6ef55cbc334abf5265b7d3e2794963b87c579ee8e15d379da7d6162688",
-      "status": "resolved"
-    },
-    "questions/61-v2-lock-workflow-and-ref-anchors.md": {
-      "body_sha256": "2e329d7551a74f252ffaac30fdcd3a2609268cf5af8c632158161ff772ad5404",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q61.py\"]}]}",
-      "sha256": "8c8ae6b9eefaadbb1dfac9a14ba8ab354c73c17d0ca1b0adbc42e0f95ecfe3f1",
-      "status": "resolved"
-    },
-    "questions/62-v2-gh-attestation-verifier.md": {
-      "body_sha256": "70354a7d80fb61d48f86e86bbaba4d1cca6c9cf62b6e24c3a9530f7cd162d6a3",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q62.py\"]}]}",
-      "sha256": "c0257a0dc223c11aab1c7f03db7a93a4ab264fbd1cefbc64bfa6d8d508ff3915",
-      "status": "resolved"
-    },
-    "questions/63-github-actions-oidc-attest-workflow.md": {
-      "body_sha256": "df0bf2cdfbf9faf9b12534208e747e3302898f60960ed9408a913e0df2eb1b74",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q63.py\"]}]}",
-      "sha256": "bf5dba87da8feb404ba06da9054b110d9ec4ad6ae510baebec21fff7304135a5",
-      "status": "resolved"
-    },
-    "questions/64-upgrade-and-switch-use-v2-attestation.md": {
-      "body_sha256": "ad0b4f8a08455834ea4154e326a3866266d8b88c87aefba7a3b9671fbc06a45f",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q64.py\"]}]}",
-      "sha256": "ab903da3b6a13f7a9c3925b337f998206ad3b03dc1dae9564a34f727a55ee991",
-      "status": "resolved"
-    },
-    "questions/65-retire-v1-upstream-key-and-release-cli.md": {
-      "body_sha256": "ff00151f98a77d1a24b5f92277677af29778ee6dd50df16bcf3eae5ef622ec6d",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q65.py\"]}]}",
-      "sha256": "686a7b201cd8fd24ff07166761a0a49ae120e47295a380f96983193c76522a43",
-      "status": "resolved"
-    },
-    "questions/66-approver-drop-suite-release-v1.md": {
-      "body_sha256": "c9c5f5557a778dea01121ce1492e703eddcc2a1ee55063fbdfd52d245aa5d212",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q66.py\"]}]}",
-      "sha256": "0b79981ed816e9c75b371da574e9139f1590da5b44139238f9c1dd68cd69048f",
-      "status": "resolved"
-    },
-    "questions/67-v2-e2e-oidc-upgrade-and-switch-selftest.md": {
-      "body_sha256": "4a127a13d5ca5f6c10787fb80e93a620f3734c7a43ecec9cd76d846709c77acf",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q67.py\"]}]}",
-      "sha256": "e73995cd64f3deb2a27a1efa56b4d98643c3eefa654c46f7f50230faaf059027",
-      "status": "resolved"
-    },
-    "questions/68-v2-i18n-trilingual-docs-and-skill-sync.md": {
-      "body_sha256": "978b12fe9ca39e132cc8768a18314b7f72b1ed033ef35bdf5bc70cd5eb6c9bca",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q68.py\"]}]}",
-      "sha256": "942a5e0d5c0ee71c51c432285531d5356cc18c4457cea8abf114e4e3f27494ab",
-      "status": "resolved"
-    },
-    "questions/69-ci-and-gates-v2-final-audit.md": {
-      "body_sha256": "bf41859d7022af860f803f084fe36d686c4d32b06e377dbc6195a05899ae6945",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q69.py\"]}]}",
-      "sha256": "db10d370c7add74577c6b9ee0509defd9f29c28e956b1454dfb064ab2656f06e",
-      "status": "resolved"
-    },
-    "questions/70-v2-naming-and-stale-suite-sig-cleanup.md": {
-      "body_sha256": "5a7a95cfac8723ef71309894a6e8b63745219a66cbbaf12339b174e322c928ae",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q70.py\"]}]}",
-      "sha256": "c714019bfbd7b1e1e57a769c2455e4be0ee1343525febd9e5cd62b46ebcfea36",
-      "status": "resolved"
-    },
-    "questions/71-collapse-v2-middle-layers-under-c901.md": {
-      "body_sha256": "d4d4887948f48afb72279f3560b818d355fc9a55584261daeb259b1c5e5d54db",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q71.py\"]}]}",
-      "sha256": "d3d50a73a063b4a948d2dde9427332719376be61190adacc1c2ece353e28858a",
-      "status": "resolved"
-    },
-    "questions/72-fix-select-receipt-shadowing-bug.md": {
-      "body_sha256": "dcdc893327f71682370dbb9151f5a6bfe240fc28ad6dcc6568f8ed676141adc4",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q72.py\"]}]}",
-      "sha256": "ff60d333dc4b7de106fa3b1ccb3d1f15730e6d66c8fa8918ee4966650bbcbf5c",
-      "status": "resolved"
-    },
-    "questions/73-safe-auto-gc-for-stale-and-invalid-receipts.md": {
-      "body_sha256": "87a94612d9922d1532dfbf2a20d33e6b20e697edc69627aa5792bdb09a2f698c",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q73.py\"]}]}",
-      "sha256": "fb903bca52deb7239fca368bb7de9deb0ca2a053fd7aa83873ca606ee19696ec",
-      "status": "resolved"
-    },
-    "questions/74-sync-uncommitted-anchors-split-baseline.md": {
-      "body_sha256": "6825d1a5ff2b55d6665f172953cdb7fc3c8441e9b5dfceb8adc7d0542b60b743",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q74.py\"]}]}",
-      "sha256": "92abaeb9334ceaf6b64a17b2b12a317b01c685c7c86c6f3d2da6bfe177cc7e8a",
-      "status": "resolved"
-    },
-    "questions/75-windows-approver-paths-and-acl-isolation.md": {
-      "body_sha256": "5bf4a6da1827c5cb2a6819d879eeeb72cb95e04d13f7f4600a20cbbd77ff5133",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q75.py\"]}]}",
-      "sha256": "a2b4ff7fa1365fa8408c1ac91be7334fd927aea81ad14c572035ea67a772ccda",
-      "status": "resolved"
-    },
-    "questions/77-trilingual-docs-and-release-readiness-checklist.md": {
-      "body_sha256": "63815efe2f729ee300d0863085e9448afc10f3b33ea1a5671635e44aa5f83b13",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q77.py\"]},{\"argv\":[\"python3\",\"zreflect/check_readme_sync.py\"]}]}",
-      "sha256": "27d7dfb70c9eaca55f1a3f3ad2505ab5423c4adcc622ba926cafb3202fff290f",
-      "status": "resolved"
-    },
-    "questions/78-purify-layer0-to-layer2-seams.md": {
-      "body_sha256": "5c4e376ad47f1eba08f8572ae3f900ea0cf2b77a0285bc5c48f5b74941a1b7c9",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q78.py\"]},{\"argv\":[\"python3\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"python3\",\"zreflect/harness.py\"]}]}",
-      "sha256": "f3fd926ef97bee03dc8fe8383e4da6d5bbe85b467e83abb2579c41cdd71b007e",
-      "status": "resolved"
-    },
-    "questions/79-unify-question-parser-and-check-consumers.md": {
-      "body_sha256": "051cd153ecc1153fec11b85c047c97b570f14afdd5118041338dc8cdc2604369",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q79.py\"]},{\"argv\":[\"python3\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"python3\",\"zreflect/harness.py\"]}]}",
-      "sha256": "53a3c11ccd1fd80fac176cbee5e74566688ea83e5e0add7cb81a4077fd52db4b",
-      "status": "resolved"
-    },
-    "questions/80-decompose-registry-facts-and-trust-boundaries.md": {
-      "body_sha256": "21b101d296d01b9e8f857f6c7aeb0e7df0859b73733d02ac67833617d49f25ac",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q80.py\"]},{\"argv\":[\"python3\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"python3\",\"zreflect/harness.py\"]}]}",
-      "sha256": "cdc625bfda66fb5fb7ac3c6ec7f22d0b346c1c8eac3e41f2efe7d50b7c2df0bc",
-      "status": "resolved"
-    },
-    "questions/81-lock-module-boundary-principles.md": {
-      "body_sha256": "7196aa94e6ff9f6627ed0f097c48f40e840b737272e766e0260ce7c7b53fa67b",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q81.py\"]},{\"argv\":[\"python3\",\"zreflect/check_facts_replay.py\"]},{\"argv\":[\"python3\",\"zreflect/registry.py\",\"--run\",\"commit\"]},{\"argv\":[\"python3\",\"zreflect/harness.py\"]}]}",
-      "sha256": "6b346ee0b94a719157811d829a984a27de52af9b86bcf31087ceba19b9bcd5b6",
-      "status": "resolved"
-    },
-    "questions/82-structured-question-header-and-run-steps.md": {
-      "body_sha256": "696c4aa4ce1e04f6a1aa5aaca6fdafec146bdebcb85925165e1646700b3ae396",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q82.py\"]}]}",
-      "sha256": "7f19b49d37e5157c0a2ed08e3e6085f3888c0f7a1f38879838f03671f74d5f26",
-      "status": "resolved"
-    },
-    "questions/83-migrate-facts-and-calibrate-to-run-steps.md": {
-      "body_sha256": "9c1c0640b3277549b54ca7ccde59560004daac2edbf3af4bcd11adfe65e926ee",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q83.py\"]}]}",
-      "sha256": "17b475d91f58e3a714a44591affa0fc5ce0b202107d7b67f5ff339c2f3f627df",
-      "status": "resolved"
-    },
-    "questions/84-retire-question-dual-read-and-parser-reanchor.md": {
-      "body_sha256": "bc5d71e64eeb638800358564cca104545a4450ff2a0bc0bc677880184d8e701f",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q84.py\"]}]}",
-      "sha256": "ec747540726b9e47243e453e3ec0f54a894af3785d4d02c411151140a386f46e",
-      "status": "ready-for-human"
-    },
-    "questions/85-pluggable-arch-contract-deadcode-gates.md": {
-      "body_sha256": "1328938389abf8dce3458043881b4cbd81196b1ddc73f249f23d9c740b34e282",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q85.py\"]}]}",
-      "sha256": "610bc5e591352b6d0d6f50faec7ed70aa84ad31344c5c811102af59373b697d7",
-      "status": "resolved"
-    },
-    "questions/86-unified-owner-parallel-pool-and-retirement.md": {
-      "body_sha256": "226886fa90dbb62ea4891c0183e1ea16b79f544ed31d4bb4b475ea13b842cd0d",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q86.py\"]}]}",
-      "sha256": "68f0d068a95e22fa72bf51597ef30b0c065eaa4ecb3d14d9a60cce7696007a8c",
-      "status": "resolved"
-    },
-    "questions/87-fix-p0-false-greens-and-ci-gaps.md": {
-      "body_sha256": "26b7197c87d9c22d896dda18cd57ac5a0b471b5505d7f9771477c1925a627d1b",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q87.py\"]}]}",
-      "sha256": "34fcccfc13be9c0ec141424778a79bf49a4253acc8a34c6de0d2145bebb3ee69",
-      "status": "resolved"
-    },
-    "questions/88-retire-12-wrapper-and-theater-gates.md": {
-      "body_sha256": "2cdc133b263ac99b1eb7ed0e0c76e45f9ea6669a4b2afa569a5132927be0fd02",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q88.py\"]}]}",
-      "sha256": "d725e5a3b1061e281d9d233aeaeab6224774707c11c6f65372e9097cdad670cd",
-      "status": "resolved"
-    },
-    "questions/89-retire-skill-sync-decouple-rules-and-slim-examples.md": {
-      "body_sha256": "51c04fb04106a949795d276596e56f123670b8af2caef61bce50308f3c6d02b7",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q89.py\"]}]}",
-      "sha256": "c0fbce0f355cb440102a6ef13734a110cb3898347bcdb396dcae192200574d42",
-      "status": "resolved"
-    },
-    "questions/90-plugin-generalization-hygiene-and-docs-single-source.md": {
-      "body_sha256": "d16d166e5c1022139ff93a7ace63757c963f93f9884f9570a447feb3f5889936",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q90.py\"]}]}",
-      "sha256": "a15cf7ac209b8cb3fa4fe84de3b18fcc186d5ee48b8f0d66263aa83ce01f15b2",
-      "status": "resolved"
-    },
-    "questions/91-archive-legacy-receipt-questions-and-rewrite-q18-q20-q42.md": {
-      "body_sha256": "498b23749ae87e1bb5a71b0e6cfa111acb939623b47b16c23b3c9aa21312a2cd",
-      "settling": "{\"kind\":\"command\",\"steps\":[{\"argv\":[\"python3\",\"reflect-local/settlers/q91.py\"]}]}",
-      "sha256": "43b22d17ffdca0b728a1cc289b2a594e86a98659e0f5fe5efb2dd4724556e0e5",
-      "status": "resolved"
-    }
+    "questions/18-harden-spec-gates-and-probes.md": "205d98e4d74d84604f4d801cb10a950076274a9abfa8111af9b538a9bb9022d4",
+    "questions/20-eliminate-off-skip-warn-and-optional-downgrades.md": "0e0c27f2d1f81409be7f58b63f75b9fdf09d2a1789f065a137e14d93179f06f4",
+    "questions/42-audit-remediation-code-items.md": "ef8401b9a3526068ab33f9e2ba11cc9afe77a74ec6609fb073247ae3da55a1cb",
+    "questions/46-split-local-and-upstream-release-anchors.md": "a92b13c103ca15a0f02312f512aecb33df47b21d43d42614004d40444a4eddcf",
+    "questions/47-signed-key-rotation-receipt.md": "d4d648e7a3f8b0ee3484d06dfe7a8ec4af736a1d4dcc7584c31fdcefc9078d6b",
+    "questions/48-clean-consumer-bootstrap-and-deps.md": "a0b5133968c9e079600ff9575fe445593aef470e25f4b5b992ca70fa1ed4f6b4",
+    "questions/49-external-pr-authors-policy.md": "b221e741b8030e0a350429ca0340f44ada9266c702c91237547ba04c03e766af",
+    "questions/50-ci-pr-anchor-base-diff.md": "0cad17abc26df88fbdee8d65f413119ea4262af3e52cb9815daee5ad5a3babf9",
+    "questions/51-reissue-suite-sig-for-v1.md": "87e53b5904153e72f21f15a811f26964a262f5e8f14134a68b183232a257d913",
+    "questions/52-suite-switch-action-contract.md": "8cd9aac424b6427f5802101f6057b58a8f001e7cc7506027e64bb9611c50ca0d",
+    "questions/53-allow-approved-seq-downgrade-in-core.md": "d2ddc8b7b5bf6aba0fdd9074b8e7f01d49198980fad772c0b4bc2bba802e4010",
+    "questions/54-cross-distro-and-approved-downgrade-upgrade.md": "2dae4734ba0919a5d2bd81053891909357cb4d18bcfcc737c8cd7fa549a8070c",
+    "questions/55-stateless-compat-check-and-hint.md": "8c5b1a3fec3519f7a62749a9c1ec9856d4558951cd1b6cc3573eea33b9f8999f",
+    "questions/56-non-blocking-retired-gate-switch-hint.md": "310484a9679342a766ea82bfbc49079ccd010c607e331737d4c7bc575ce2b351",
+    "questions/57-approver-block-delegate-suite-switch.md": "9992e2a2a9014f3fe91c798b5650f9918ad72c1d11af6e39c98f1777e499d6b6",
+    "questions/58-version-switching-docs-and-i18n.md": "01384e0eb23dba381387210227176f9a2c9c88430e9df799433228992dfc043b",
+    "questions/59-e2e-three-distro-switch-roundtrip.md": "1bccfa6435035d4ebb495587b94f4aba1df0ca68561363c536fc60357ca1b15d",
+    "questions/60-v2-upstream-static-contract.md": "bbe6e5ce8f7c7901c1ce9dff70478f5b06742a2b0d7c501afe447a17c14715b7",
+    "questions/61-v2-lock-workflow-and-ref-anchors.md": "dd2dffa7f206ff80f4e43df4c0fc538231aa1795c77d645006717f80f8052ac6",
+    "questions/62-v2-gh-attestation-verifier.md": "7133865d6964692212bb1dd9b74240450fb40a6bfbbe327ef54884daf7aeca18",
+    "questions/63-github-actions-oidc-attest-workflow.md": "301ac0dfdc70e0674d6de6b3a475de5daba2aa91e510277c6420d57438bed790",
+    "questions/64-upgrade-and-switch-use-v2-attestation.md": "6a0ce6fe48d72293a8c9b4388757b367f58268a3a38cb847d96f1a9dddcf0c3c",
+    "questions/65-retire-v1-upstream-key-and-release-cli.md": "ccebb56e9f62bbe09dd6a429ec3d28e2475fed939805d3e21c3e3fab8ef6aafb",
+    "questions/66-approver-drop-suite-release-v1.md": "bbc4921815a03e9efde95539f36b254c7e593f11ed58bbdf1278e38b01b27d03",
+    "questions/67-v2-e2e-oidc-upgrade-and-switch-selftest.md": "037cd662719c038282bd9af1476e9b95bd126330697849347f260dc4c99401f7",
+    "questions/68-v2-i18n-trilingual-docs-and-skill-sync.md": "ab6abc437075f152d6070bbe8af600e298cd63ac797420571feae3c3ae124ac2",
+    "questions/69-ci-and-gates-v2-final-audit.md": "18d94cdf3541095cbfa12623287237bcdfec180b975c3f7d30777c7dd7d54734",
+    "questions/70-v2-naming-and-stale-suite-sig-cleanup.md": "cef1686cc524cc4221a3b95b15d387099e3a6ca65578e3f1c2b20e79a91cc9ac",
+    "questions/71-collapse-v2-middle-layers-under-c901.md": "9962a84435118ad0fc6710164f6676271aa20ca1e5f085314e04081d13ece0af",
+    "questions/72-fix-select-receipt-shadowing-bug.md": "02e7a93c20cf85a91626ab0aa81183886e4977f8ca26fdb34f40b4a73d31eab6",
+    "questions/73-safe-auto-gc-for-stale-and-invalid-receipts.md": "fc75d9e00867f49ad2002acb05ce2d26a9d70901485f0fed41f68d37f03b41c7",
+    "questions/74-sync-uncommitted-anchors-split-baseline.md": "4449073f0f32dcd499b6929d157e7863e3e0db559ef848433a0088efea86a441",
+    "questions/75-windows-approver-paths-and-acl-isolation.md": "432a87b5d7102a70ab7676d1b31e9741872e9ffb777e4fd714e7e8327ffb3ee3",
+    "questions/77-trilingual-docs-and-release-readiness-checklist.md": "df12da13a96f81192fed9d388d70ec40fc04a0911824dc851b90a95004ba7f24",
+    "questions/78-purify-layer0-to-layer2-seams.md": "8710a74e967d79aa4c35dde2b9b11b51644bc39f01177fe30c6add38ad36a68c",
+    "questions/79-unify-question-parser-and-check-consumers.md": "b5d9c2df771c531a8b74d7ddb03d0a91db73cf83ab7852016a1ed4bb70892046",
+    "questions/80-decompose-registry-facts-and-trust-boundaries.md": "bde5918d07cbd55f2a62ec981ec4d5251fdf280ef587de05393fbe78017b51ae",
+    "questions/81-lock-module-boundary-principles.md": "8f23d904fe04ceaf1d9706ebe06d16b0adfd214bd28339ec4bf657e751165764",
+    "questions/82-structured-question-header-and-run-steps.md": "28557bb7edc8573c3fe1039e8418d1fe28f907f214b1f4464406cadb12b4206a",
+    "questions/83-migrate-facts-and-calibrate-to-run-steps.md": "d0c059089e8aa2ded58a2f2aa7e821dedf453025a160aa9aa8962ced9b55da72",
+    "questions/84-retire-question-dual-read-and-parser-reanchor.md": "dabe83c228eb7fe1526efdaee8b6b6c7391fd226610a349fd0628490fcfe9732",
+    "questions/85-pluggable-arch-contract-deadcode-gates.md": "2cf13c41dc2de161c63f7342892d0b97c3d237c7323b32fba129adf7a9abcb93",
+    "questions/86-unified-owner-parallel-pool-and-retirement.md": "79eaea87edfb2c15f74d225c22812784358c769963457cf3234cde604731c4b1",
+    "questions/87-fix-p0-false-greens-and-ci-gaps.md": "828e80ec897c8ff88188c10829491469092f5ac51f977f8a1b3b9ff589ecebc1",
+    "questions/88-retire-12-wrapper-and-theater-gates.md": "746f59552e3d003640b4ffd5ecf2f2088380364697087b671375ff1abc631130",
+    "questions/89-retire-skill-sync-decouple-rules-and-slim-examples.md": "7bb769cfda4465d47acce8b8e6276a51448ff13082c142575db617a65c0719a8",
+    "questions/90-plugin-generalization-hygiene-and-docs-single-source.md": "a1804bffc9b8aaf7998f4232d76c7b74f86e04d47cfbf88053f1dc859e362050",
+    "questions/91-archive-legacy-receipt-questions-and-rewrite-q18-q20-q42.md": "317d5500145562640fc4b7462ed4bd05c254f66e226e938385f4cd7a20fbdb8e"
   },
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 47,
-  "suite_tree_sha256": "d86c81ad5d15db0166865164efed2278bde0411c788b0df9d1d2b041b0397d1b",
+  "suite_seq": 48,
+  "suite_tree_sha256": "c1ca92f6001c5980851205ef3c6ce43bb9412a45356bb580c9da4e4397f97c28",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"
