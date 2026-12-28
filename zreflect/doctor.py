@@ -33,11 +33,10 @@ time -- that is the probe's own failure mode and must be decoupled from
 the thing being probed (the same lesson as "probes stay off the boot path").
 
 **Runs at commit via `start-of-work` phase**: `reflect-local/hook.py` invokes
-`harness.py --run start-of-work` at commit (`doctor.py` stays `OFF` unless
-enabled via `REFLECT_OFF_GATES`). It declares `GATE = {"runs_at": "start-of-work", ...}`
--- discovered by `meta.discover_all()` and executed via
-`harness.py --run start-of-work` (never excluded via filename globbing), or
-run by hand before work starts:
+`harness.py --run-all` at commit (`doctor.py` stays `OFF` unless enabled by
+removing it from `REFLECT_OFF_GATES` and configuring `doctor.json`). It is
+scheduled in `knobs.json` under `REFLECT_GATES["start-of-work"]`, or run by
+hand before work starts:
 
     python3 zreflect/doctor.py
 
@@ -503,12 +502,6 @@ def _cases():
     + _cases_misc(fx)
     )
 
-
-GATE = {
-    "runs_at": "start-of-work",
-    "knobs": ("REFLECT_DOCTOR", "REFLECT_DOCTOR_TIMEOUT"),
-    "optional": True,
-}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:],

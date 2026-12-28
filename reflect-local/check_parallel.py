@@ -12,7 +12,6 @@ sys.path.insert(0, os.path.join(ROOT, "zreflect"))
 import doc  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-import meta  # noqa: E402
 import steps as steps_mod  # noqa: E402
 
 _ORCH_CALL_NAMES = frozenset({"run_owners", "pool_map"})
@@ -40,17 +39,22 @@ def _is_orchestrator_ast(path):
 
 
 def _discover_orchestrators(root):
-    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", root)
-    ldir = os.path.join(root, ldir_name)
-    res = meta.discover_all(
-        os.path.join(root, "zreflect"),
-        ldir if os.path.isdir(ldir) else None,
-        local_prefix=ldir_name,
-    )
-    gs = list(res["gs"])
-    errs = list(res.get("errors") or ())
-    orchs = [g for g in gs if _is_orchestrator_ast(os.path.join(root, g["file"]))]
-    return orchs, {os.path.basename(g["file"]) for g in orchs}, errs
+    errs = [str(p) for p in knobs.config_problems(root)]
+    orchs: list[dict[str, object]] = []
+    seen_files: set[str] = set()
+    for entries in knobs.gates_map(root).values():
+        for st in entries:
+            rel = knobs.step_script_path(st)
+            if not rel:
+                continue
+            full = os.path.join(root, rel)
+            if _is_orchestrator_ast(full):
+                orchs.append({
+                    "file": rel,
+                    "parallel": st.get("parallel") if isinstance(st.get("parallel"), bool) else None,
+                })
+                seen_files.add(os.path.basename(rel))
+    return orchs, seen_files, errs
 
 
 def _is_harness_orch(rest):
@@ -233,20 +237,23 @@ def _selftest_local_orch_corrupt_facts_and_steps():
         os.makedirs(os.path.join(td, "zreflect"))
         os.makedirs(os.path.join(td, "reflect-local"))
         with open(os.path.join(td, "knobs.json"), "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_PARALLEL": false}\n')
+            fh.write(
+                '{"REFLECT_PARALLEL": false, "REFLECT_GATES": {"commit": ['
+                '{"argv": ["{python}", "reflect-local/check_local_orch.py"]},'
+                '{"argv": ["{python}", "reflect-local/check_pool_orch.py"]}'
+                ']}}\n'
+            )
         with open(os.path.join(td, "FACTS.json"), "w", encoding="utf-8") as fh:
             fh.write("{bad json")
         with open(os.path.join(td, "reflect-local", "check_local_orch.py"), "w", encoding="utf-8") as fh:
             fh.write(
                 "import steps\n"
                 "def run(_a): return steps.run_owners([], lambda x: x)\n"
-                "GATE = {}\n"
             )
         with open(os.path.join(td, "reflect-local", "check_pool_orch.py"), "w", encoding="utf-8") as fh:
             fh.write(
                 "import steps\n"
                 "def run(_a): return steps.pool_map([], lambda x: x)\n"
-                "GATE = {}\n"
             )
         probs = problems(td, rules={})
         if not any("check_local_orch.py" in p and "parallel.orchestrator_not_serial" in p for p in probs):
@@ -280,10 +287,6 @@ def _cases():
         ("parallel.real_repo_clean_and_ast_accurate", _selftest_real_repo_ast),
     ]
 
-
-GATE = {
-    "knobs": ("REFLECT_FACTS", "REFLECT_LOCAL_DIR"),
-}
 
 if __name__ == "__main__":
     raise SystemExit(i18n.main_selftest_or(sys.argv[1:], "Parallel safety gate", _cases, run))

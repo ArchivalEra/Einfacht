@@ -7,7 +7,6 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "zreflect"))
 import doc  # noqa: E402
 import knobs  # noqa: E402
-import meta  # noqa: E402
 import steps  # noqa: E402
 import trust_core  # noqa: E402
 
@@ -71,17 +70,11 @@ def main():
     paths_gone = all(not (ROOT / p).exists() for p in RETIRED_PATHS)
     knobs_cfg = json.loads((ROOT / "knobs.json").read_text(encoding="utf-8"))
     off_set = {pathlib.Path(x).name for x in knobs.get_list("REFLECT_OFF_GATES", str(ROOT))}
-    local_name = knobs.dir_name("REFLECT_LOCAL_DIR", str(ROOT))
-    local_dir = ROOT / local_name
-    gs = meta.discover_all(
-        str(ROOT / "zreflect"),
-        str(local_dir) if local_dir.is_dir() else None,
-        local_prefix=local_name,
-    )["gs"]
     core_required = {
-        pathlib.Path(g["file"]).name
-        for g in gs
-        if not g.get("optional")
+        "check_facts.py",
+        "check_facts_replay.py",
+        "check_questions.py",
+        "check_secrets.py",
     }
     off_ok = not (core_required & off_set)
     no_retired_knobs = (

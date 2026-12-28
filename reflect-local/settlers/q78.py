@@ -24,7 +24,6 @@ k_src = pathlib.Path("zreflect/knobs.py").read_text(encoding="utf-8")
 i_src = pathlib.Path("zreflect/i18n.py").read_text(encoding="utf-8")
 k_imps = _imports("zreflect/knobs.py")
 i_imps = _imports("zreflect/i18n.py")
-m_imps = _imports("zreflect/meta.py")
 s_imps = _imports("zreflect/steps.py")
 
 ok = (
@@ -34,7 +33,7 @@ ok = (
     and "doc" not in i_imps
     and "PROSE_EXEMPT" not in i_src
     and "_repo_root" not in i_src
-    and _no_suite_imports(m_imps)
+    and not pathlib.Path("zreflect/meta.py").exists()
     and _no_suite_imports(s_imps)
 )
 sys.exit(0 if ok else 1)

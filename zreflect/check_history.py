@@ -126,13 +126,5 @@ def _cases():
     ]
 
 
-GATE = {
-    "runs_at": "start-of-work",
-    "knobs": ("REFLECT_HISTORY", "REFLECT_DOCS",
-              "REFLECT_READMES", "REFLECT_QUESTIONS", "REFLECT_FACTS"),
-    "optional": True,
-}
-
-
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], "check_history", _cases, run))

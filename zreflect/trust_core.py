@@ -10,8 +10,6 @@ from datetime import datetime, timezone
 import steps
 from i18n import M, fatal, main_selftest_or
 
-MODULE = {"selftest": True, "layer": 2}
-
 ANCHOR_SCHEMA = 2
 ANCHORS_FILE = "ANCHORS.json"
 _KNOBS_JSON = "knobs.json"

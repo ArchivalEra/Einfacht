@@ -348,7 +348,5 @@ def _bad_naked_min_fatals_ok():
         return _bare_min() == 42
 
 
-GATE = {"knobs": ("REFLECT_DOCS", "REFLECT_FACTS", "REFLECT_NAKED_MIN")}
-
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.facts"), _cases, run))

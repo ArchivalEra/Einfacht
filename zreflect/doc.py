@@ -13,7 +13,6 @@ from typing import Any, NamedTuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-import meta  # noqa: E402
 import steps as steps_mod  # noqa: E402
 
 VALID_STATUS = ("ready-for-agent", "ready-for-human", "resolved")
@@ -191,7 +190,7 @@ def all_exec_position_problems(root=None):
 
 
 _LAYER_RANK = {
-    "knobs": 0, "meta": 0, "steps": 0,
+    "knobs": 0, "steps": 0,
     "i18n": 1,
     "trust_core": 2,
     "doc": 3,
@@ -199,6 +198,71 @@ _LAYER_RANK = {
     "facts": 5,
     "harness": 6,
 }
+
+
+def is_gate_candidate(filename: str) -> bool:
+    """Return True when `filename` matches built-in gate naming (`check_*.py` or `doctor.py`)."""
+    base = os.path.basename(filename)
+    return (base.startswith("check_") and base.endswith(".py")) or base == "doctor.py"
+
+
+def _top_decl_names(path: str) -> set[str]:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=path)
+    except (OSError, SyntaxError, ValueError):
+        return set()
+    out: set[str] = set()
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            out.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            out.add(stmt.target.id)
+    return out
+
+
+def _expr_has_selftest_flag(expr: ast.expr) -> bool:
+    if isinstance(expr, ast.Constant) and expr.value == "--selftest":
+        return True
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
+        return any(isinstance(elt, ast.Constant) and elt.value == "--selftest" for elt in expr.elts)
+    return False
+
+
+def _is_selftest_call(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id in ("main_selftest_or", "_selftest")
+    if isinstance(func, ast.Attribute):
+        return func.attr in ("main_selftest_or", "_selftest")
+    return False
+
+
+def has_selftest_ast(tree: ast.Module | None) -> bool:
+    """Return True when `tree` dispatches `--selftest` or calls `main_selftest_or`/`_selftest`."""
+    if tree is None:
+        return False
+    for node in ast.walk(tree):
+        if _is_selftest_call(node):
+            return True
+        if isinstance(node, ast.Compare) and (
+            _expr_has_selftest_flag(node.left)
+            or any(_expr_has_selftest_flag(comp) for comp in node.comparators)
+        ):
+            return True
+    return False
+
+
+def file_has_selftest(path: str) -> bool:
+    """Return True when `path` parses as Python and exposes a `--selftest` dispatch."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=path)
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return has_selftest_ast(tree)
 
 _ENV_EXEMPT_FILES = frozenset({
     "knobs", "knobs.py",
@@ -336,36 +400,36 @@ def direct_environ_hits(sources):
     return out
 
 
-def _is_imported_gate(zdir, mod_name):
-    mp = os.path.join(zdir, f"{mod_name}.py")
-    if os.path.isfile(mp):
-        return meta.is_gate_file(mp)
-    return meta.is_gate_candidate(f"{mod_name}.py")
+def _gate_stem_set(root=None) -> set[str]:
+    return {os.path.splitext(os.path.basename(p))[0] for p in knobs.gate_scripts(root)}
 
 
-def _module_boundary_problems(zdir):
+def _is_imported_gate(mod_name: str, gate_stems: set[str]) -> bool:
+    return mod_name in gate_stems or is_gate_candidate(f"{mod_name}.py")
+
+
+def _module_boundary_problems(zdir: str, root=None) -> list[str]:
     out: list[str] = []
     kp = os.path.join(zdir, "knobs.py")
     if os.path.isfile(kp) and "ast" in _ast_imports(kp):
         out.append("knobs.py:ast")
+    gate_stems = _gate_stem_set(root)
     for fn in sorted(os.listdir(zdir)):
         if not fn.endswith(".py"):
             continue
-        fp = os.path.join(zdir, fn)
-        if meta.is_gate_file(fp):
+        stem = os.path.splitext(fn)[0]
+        if stem in gate_stems:
             continue
+        fp = os.path.join(zdir, fn)
         out.extend(
             f"{fn}:{m}"
             for m in sorted(_ast_imports(fp))
-            if _is_imported_gate(zdir, m)
+            if _is_imported_gate(m, gate_stems)
         )
     for m, rank in sorted(_LAYER_RANK.items(), key=lambda kv: (kv[1], kv[0])):
         mp = os.path.join(zdir, f"{m}.py")
         if not os.path.isfile(mp):
             continue
-        _g_decl, m_decl, _tree = meta.parse_file(mp, f"zreflect/{m}.py")
-        if m_decl is not None and m_decl.get("layer") is not None and m_decl["layer"] != rank:
-            out.append(f"{m}:layer={m_decl['layer']}!={rank}")
         out.extend(
             f"{m}->{dep}"
             for dep in sorted(_ast_imports(mp, prod_only=True))
@@ -379,15 +443,28 @@ def boundary_problems(kind, root=None):
     base = knobs.repo_root(root)
     zdir = os.path.join(base, "zreflect")
     if kind == "module_boundaries":
-        return _module_boundary_problems(zdir) if os.path.isdir(zdir) else []
+        return _module_boundary_problems(zdir, root=base) if os.path.isdir(zdir) else []
     ldir = os.path.join(base, knobs.dir_name("REFLECT_LOCAL_DIR", base))
     if kind == "hook_not_a_gate":
         cands = [os.path.join(ldir, "hook.py"), os.path.join(zdir, "hook.py.tmpl")]
-        return [os.path.relpath(p, base) for p in cands if os.path.isfile(p) and "GATE" in meta.top_decl_names(p)]
+        hits = [os.path.relpath(p, base) for p in cands if os.path.isfile(p) and "GATE" in _top_decl_names(p)]
+        gate_rels = set(knobs.gate_scripts(base))
+        hits.extend(
+            os.path.relpath(p, base).replace(os.sep, "/")
+            for p in cands
+            if os.path.relpath(p, base).replace(os.sep, "/") in gate_rels
+        )
+        return sorted(set(hits))
     if kind == "gate_and_module_disjoint":
         files = [os.path.join(d, f) for d in (zdir, ldir) if os.path.isdir(d)
                  for f in sorted(os.listdir(d)) if f.endswith(".py")]
-        return [os.path.relpath(p, base) for p in files if {"GATE", "MODULE"} <= meta.top_decl_names(p)]
+        hits = [os.path.relpath(p, base) for p in files if {"GATE", "MODULE"} <= _top_decl_names(p)]
+        hits.extend(
+            rel for rel in knobs.gate_scripts(base)
+            if rel.startswith("zreflect/")
+            and os.path.splitext(os.path.basename(rel))[0] in _LAYER_RANK
+        )
+        return sorted(set(hits))
     if kind == "no_direct_reflect_env":
         sources: list[tuple[str, str]] = []
         for d in (zdir, ldir):
@@ -423,13 +500,12 @@ def check_only_measured(root=None):
 
 
 def check_falsifiable(root=None):
-    """Return declared gate files lacking an AST-verified `--selftest` dispatch."""
+    """Return scheduled gate scripts lacking an AST-verified `--selftest` dispatch."""
     base = knobs.repo_root(root)
-    zd = os.path.join(base, "zreflect")
-    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", base)
-    ld = os.path.join(base, ldir_name)
-    disc = meta.discover_all(zd, ld if os.path.isdir(ld) else None, local_prefix=ldir_name)
-    return [g["file"] for g in disc["gs"] if not meta.file_has_selftest(os.path.join(base, g["file"]))]
+    return [
+        rel for rel in knobs.gate_scripts(base)
+        if not file_has_selftest(os.path.join(base, rel))
+    ]
 
 
 def check_host_agnostic(root=None):
@@ -471,10 +547,10 @@ RULES = (
          "claims must be falsifiable: every declared gate dispatches --selftest (executed by harness.py)",
          _rule_steps("falsifiable")),
     Rule("declared_not_globbed",
-         "predicates are declarations, not filenames: the execution surface reads harness --gates / --run <phase>",
+         "predicates are declarations, not filenames: the execution surface reads REFLECT_GATES in knobs.json via harness --gates / --run <phase>",
          ({"argv": ["{python}", "zreflect/harness.py", "--gates"]},)),
     Rule("selfcert_harness",
-         "every declared module must have a --selftest entry",
+         "every platform module must have a --selftest entry",
          ({"argv": ["{python}", "zreflect/harness.py", "--selftest-modules"]},)),
     Rule("host_agnostic",
          "the suite's source recognizes no host's directory names or config formats",
@@ -486,10 +562,10 @@ RULES = (
          "declarative import boundary matrix: pure `knobs.py` (no `ast`), no non-gate importing a gate, and one-way `_LAYER_RANK` DAG",
          _rule_steps("module_boundaries")),
     Rule("hook_not_a_gate",
-         "`reflect-local/hook.py` is a hook adapter, never declaring `GATE = {...}`",
+         "`reflect-local/hook.py` is a hook adapter, never scheduled in `REFLECT_GATES` or declaring `GATE`",
          _rule_steps("hook_not_a_gate")),
     Rule("gate_and_module_disjoint",
-         "each core file declares at most one of `GATE` or `MODULE`, never both",
+         "no file is both a scheduled gate in `REFLECT_GATES` and a core platform module (nor declares both `GATE` and `MODULE`)",
          _rule_steps("gate_and_module_disjoint")),
     Rule("no_direct_reflect_env",
          "production code outside `knobs.py`/`trust.py`/`trust_core.py` must not read `os.environ`/`os.getenv` directly",
@@ -787,8 +863,6 @@ def _cases():
         ("★ doc.boundary_principles_falsifiable", _boundary_principles_ok),
     ]
 
-
-MODULE = {"selftest": True, "layer": 3}
 
 if __name__ == "__main__":
     sys.exit(i18n.main_selftest_or(sys.argv[1:], "doc", _cases, _cli_main))

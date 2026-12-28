@@ -304,11 +304,5 @@ def _cases():
     return _cases_structure() + _cases_push() + _cases_knob()
 
 
-GATE = {
-    "knobs": ("REFLECT_READMES",),
-    "optional": True,
-    "changed_hook": True,
-}
-
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.readme_sync"), _cases, run))

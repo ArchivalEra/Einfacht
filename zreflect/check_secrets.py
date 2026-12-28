@@ -412,11 +412,5 @@ def _empty_tree_case(tempfile):
         return [p.code for p in problems] == ["secrets.empty"]
 
 
-GATE = {
-    "knobs": ("REFLECT_SECRETS",),
-    "optional": True,
-}
-
-
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.secrets"), _cases, run))

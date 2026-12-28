@@ -7,7 +7,7 @@
       {
         "argv": [
           "python3",
-          "zreflect/meta.py",
+          "zreflect/knobs.py",
           "--selftest"
         ]
       }
@@ -16,9 +16,8 @@
 }
 ```
 
-# 93: Extract pure `zreflect/meta.py` literal-dict declaration contract from `registry.py`
+# 93: Extract pure `zreflect/meta.py` literal-dict declaration contract from `registry.py` (superseded)
 
 ## Decision
-- Introduce pure rank-0 `zreflect/meta.py` (stdlib only: `ast`, `os`, `sys`) as the sole parser, validator, and directory discoverer for `GATE = {...}` and `MODULE = {"selftest": bool}` literal dicts.
-- Retire `gate.meta()`, `gate.module_meta()`, dead `name_dependent`, prose `name`/`desc` keys (derived from filename stem and first non-empty module docstring line), and prose `off_reason` (replaced by strict bool `optional`).
-- Decouple `registry.py` (phases, reconciliation, rendering, CLI), `trust.py` (`meta.is_gate_file`), and `reflect-local/check_parallel.py` (`meta.discover_dir`) from call-syntax AST parsing and private helpers.
+- Historical: originally extracted pure rank-0 `zreflect/meta.py` as the literal-dict parser for `GATE = {...}` and `MODULE = {"selftest": bool}`.
+- Superseded: `zreflect/meta.py` and `GATE`/`MODULE` declarations were subsequently retired; phase and gate orchestration now lives in `knobs.json` (`REFLECT_GATES`) using `steps` syntax while `zreflect/steps.py` remains a pure single-step interpreter.

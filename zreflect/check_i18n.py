@@ -497,7 +497,5 @@ def _cases():
     ]
 
 
-GATE = {"knobs": ("REFLECT_I18N_ROOT", "REFLECT_I18N", "REFLECT_LANGS", "REFLECT_BASE_LANG")}
-
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.i18n_cover"), _cases, run))

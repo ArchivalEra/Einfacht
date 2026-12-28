@@ -18,7 +18,6 @@ import doc  # noqa: E402
 import harness  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-import meta  # noqa: E402
 import steps  # noqa: E402
 
 
@@ -94,16 +93,22 @@ def _check_four_owner_schemas():
     _, bad_p = doc.parse_local_rules([{"id": "bad_rule", "text": "t", "steps": [{"argv": ["{python}", "-V"]}], "parallel": "true"}])
     if not bad_p:
         return "principles.json non-bool parallel accepted"
-    # 2. meta.py literal GATE dict validation
+    # 2. knobs.json REFLECT_GATES strict-bool parallel validation
     with tempfile.TemporaryDirectory() as td:
-        ok_p = os.path.join(td, "check_ok.py")
-        bad_p = os.path.join(td, "check_bad.py")
-        open(ok_p, "w", encoding="utf-8").write("GATE = {'parallel': True}\n")
-        open(bad_p, "w", encoding="utf-8").write("GATE = {'parallel': 'true'}\n")
-        g_ok, _, _ = meta.parse_file(ok_p, "check_ok.py")
-        g_bad, _, _ = meta.parse_file(bad_p, "check_bad.py")
-        if not g_ok or g_ok["parallel"] is not True or g_bad is not None:
-            return "meta.py parallel validation failed"
+        kp = os.path.join(td, "knobs.json")
+        json.dump(
+            {"REFLECT_GATES": {"commit": [{"argv": ["{python}", "zreflect/check_ok.py"], "parallel": True}]}},
+            open(kp, "w", encoding="utf-8"),
+        )
+        g_ok = knobs.gates_map(td)
+        if knobs.config_problems(td) or g_ok["commit"][0]["parallel"] is not True:
+            return "knobs.REFLECT_GATES valid parallel failed"
+        json.dump(
+            {"REFLECT_GATES": {"commit": [{"argv": ["{python}", "zreflect/check_bad.py"], "parallel": "true"}]}},
+            open(kp, "w", encoding="utf-8"),
+        )
+        if not knobs.config_problems(td) or knobs.gates_map(td):
+            return "knobs.REFLECT_GATES non-bool parallel not rejected"
     # 3. questions JSON strict bool
     err = _check_question_parallel_strict()
     if err:

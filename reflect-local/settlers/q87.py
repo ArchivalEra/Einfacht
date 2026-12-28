@@ -95,13 +95,12 @@ def _check_parallel_gate():
         os.makedirs(os.path.join(td, "zreflect"))
         os.makedirs(os.path.join(td, "reflect-local"))
         open(os.path.join(td, "knobs.json"), "w", encoding="utf-8").write(
-            '{"REFLECT_PARALLEL": false}\n'
+            '{"REFLECT_PARALLEL": false, "REFLECT_GATES": {"commit": [{"argv": ["{python}", "reflect-local/check_local_orch.py"]}]}}\n'
         )
         open(os.path.join(td, "FACTS.json"), "w", encoding="utf-8").write("{bad json")
         open(os.path.join(td, "reflect-local", "check_local_orch.py"), "w", encoding="utf-8").write(
             "import steps\n"
             "def run(_a): return steps.run_owners([], lambda x: x)\n"
-            "GATE = {}\n"
         )
         probs = cp.problems(td, rules={})
     if not any("check_local_orch.py" in p and "parallel.orchestrator_not_serial" in p for p in probs):

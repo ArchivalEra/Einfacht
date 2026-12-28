@@ -16,6 +16,7 @@ Rules:
   - Optional `parallel` must be a strict JSON boolean.
   - After closing, set `status` to `"resolved"`; keep the file in place.
 """
+import ast
 import os
 import sys
 
@@ -23,7 +24,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import doc  # noqa: E402
 import knobs  # noqa: E402
-import meta as meta_mod  # noqa: E402
 import steps as steps_mod  # noqa: E402
 from i18n import M, fatal, finish, main_selftest_or  # noqa: E402
 
@@ -177,18 +177,33 @@ def _settler_failed(name, cmd, rc, out):
              cmd=cmd[:60], detail=detail)
 
 
+def _calls_pool_ast(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            tree = ast.parse(fh.read())
+    except (OSError, SyntaxError):
+        return False
+    stack: list[ast.AST] = [tree]
+    while stack:
+        node = stack.pop()
+        if doc._is_test_or_main(node):
+            continue
+        if isinstance(node, ast.Call):
+            fn = node.func
+            if (getattr(fn, "id", "") or getattr(fn, "attr", "")) in ("run_owners", "pool_map"):
+                return True
+        stack.extend(ast.iter_child_nodes(node))
+    return False
+
+
 def _reentrant_targets():
     targets = {"check_questions", "harness"}
-    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR")
-    res = meta_mod.discover_all(
-        knobs.zdir(),
-        os.path.join(knobs.repo_root(), ldir_name),
-        local_prefix=ldir_name,
-    )
-    for item in res["gs"] + res["mods"]:
-        if item.get("reentrant") or item.get("orchestrator"):
-            targets.add(item["name"])
-            targets.add(item["file"])
+    base = knobs.repo_root()
+    for rel in knobs.gate_scripts(base):
+        full = os.path.join(base, rel)
+        if os.path.isfile(full) and _calls_pool_ast(full):
+            targets.add(os.path.splitext(os.path.basename(rel))[0])
+            targets.add(rel)
     return frozenset(targets)
 
 
@@ -458,13 +473,6 @@ def _anchor_before_exec_case():
         with patch.dict(os.environ, {knobs.ENV_ROOT: rt}):
             return run(["questions"]) == 1 and not os.path.exists(marker)
 
-
-GATE = {
-    "knobs": ("REFLECT_QUESTIONS", "REFLECT_STEPS", "REFLECT_REPLAY_TIMEOUT"),
-    "parallel": False,
-    "orchestrator": True,
-    "reentrant": True,
-}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.questions"),

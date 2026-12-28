@@ -424,7 +424,8 @@ def _t_staged_readmes(d):
     if os.path.isfile(ruff_toml):
         shutil.copy2(ruff_toml, os.path.join(d, "ruff.toml"))
     open(os.path.join(d, "knobs.json"), "w", encoding="utf-8").write(
-        '{"REFLECT_PARALLEL": false, "REFLECT_READMES": "README.md,README.zh.md,README.de.md"}\n')
+        '{"REFLECT_PARALLEL": false, "REFLECT_READMES": "README.md,README.zh.md,README.de.md", '
+        '"REFLECT_GATES": {"changed": [{"argv": ["{python}", "zreflect/check_readme_sync.py", "--changed", "{changed}"]}]}}\n')
     for fn in ("README.md", "README.zh.md", "README.de.md"):
         open(os.path.join(d, fn), "w", encoding="utf-8").write(f"# {fn}\nREADME.md README.zh.md README.de.md\n")
     _git(d, "add", "README.md")

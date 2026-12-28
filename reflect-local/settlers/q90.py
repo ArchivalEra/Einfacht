@@ -34,8 +34,6 @@ def _slimmed_gates_ok():
         and doctor._docker_shape_problems({"kind": "docker", "container": "c"}) == []
         and not hasattr(check_history, "_content_problems")
         and "REFLECT_HISTORY_MODE" not in hist_txt
-        and isinstance(check_history.GATE["knobs"], (list, tuple))
-        and "REFLECT_HISTORY_MODE" not in check_history.GATE["knobs"]
         and not hasattr(check_stale, "_has_dated_record")
         and not hasattr(check_stale, "_has_ledger_citation")
         and not hasattr(check_stale, "_is_sourced")

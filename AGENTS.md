@@ -9,7 +9,7 @@ knob tables, schema prose, or tutorials here (`README.md` owns onboarding).
 - **State & numbers:** `FACTS.json` (view via `python3 zreflect/facts.py show`). Cite numbers only as `[[key]]`.
 - **Gates:** `python3 zreflect/harness.py --gates` (never glob `check_*.py`).
 - **Knobs:** `python3 zreflect/knobs.py --list` (`knobs.json > REGISTRY`; control-plane keys forbidden from `os.environ`).
-- **Rank-0 foundation:** `zreflect/knobs.py` (`REGISTRY`, `knobs.json`, env bans, `REFLECT_PHASES`), `zreflect/meta.py` (AST `GATE`/`MODULE`), `zreflect/steps.py` (`steps.json`, AND-skip, `run_step`, `run_steps_serial`, `pool_map`, `run_owners`).
+- **Rank-0 foundation:** `zreflect/knobs.py` (`REGISTRY`, `knobs.json`, env bans, `REFLECT_GATES`), `zreflect/steps.py` (`steps.json`, AND-skip, `run_step`, `run_steps_serial`, `pool_map`, `run_owners`).
 - **Rank-1 i18n:** `zreflect/i18n.py` (catalogs, CLI/summary output, selftest runner).
 - **Resume context:** `python3 zreflect/next.py` (stdout only, never persisted; host-agnostic).
 - **Onboarding & trilingual docs:** `README.md` / `README.zh.md` / `README.de.md` (synced by `check_readme_sync.py`; change all three together).

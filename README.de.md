@@ -45,12 +45,11 @@ Kein YAML-Konkurrent und keine Workflow-DSL — nur ein einfaches JSON-Step-Form
 
 ## 🏗️ Festgezogenes Rank-0-Fundament
 
-Drei reine Rank-0-Module ohne Suite-Imports bilden nur mit der Standardbibliothek die festgezogene Basisschicht:
+Zwei reine Rank-0-Module ohne Suite-Imports bilden nur mit der Standardbibliothek die festgezogene Basisschicht:
 
 | Modul | Ebene | Vertrag |
 |---|---|---|
-| [zreflect/knobs.py](zreflect/knobs.py) | Repo-Konfiguration | Einzelnes `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `bool`, `value`), `knobs.json`-Auflösung mit Env-Verboten (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), strikt booleschem `REFLECT_PARALLEL`, `positive_number`, `get_list`, `get_optional`, `dir_name` und `REFLECT_PHASES` |
-| [zreflect/meta.py](zreflect/meta.py) | Eintrags-AST | Einziger Literal-Dict-Parser, Validator und Verzeichnis-Entdecker für `GATE = {...}` und `MODULE = {"selftest": bool}` (`parse_file`, `is_gate_file`, `discover_dir`, `discover_all`) |
+| [zreflect/knobs.py](zreflect/knobs.py) | Repo-Konfiguration & Gate-Orchestrierung | Einzelnes `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `positive_int`, `bool`, `map`, `value`), `knobs.json`-Auflösung mit Env-Verboten (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), strikt booleschem `REFLECT_PARALLEL`, `REFLECT_GATES` (Phasen-Orchestrierung in `steps`-Syntax), `positive_number`, `get_list`, `get_optional` und `dir_name` |
 | [zreflect/steps.py](zreflect/steps.py) | Einzelschritt-Runner | Reiner Interpreter für `{argv, rc?}` und flaches AND-Skip-`steps.json` mit `run_step` und `run_steps_serial` (`Popen(shell=False)`, Timeout, Prozessbaum-Abbruch, Tiefenschutz, ohne versteckten Lauf-Cache) |
 
 ## 🧭 Entwicklungspfad
@@ -67,7 +66,7 @@ Frühere Notizen (inklusive der Vorgeschichte ab `2026-09-26` in `Octave-Full-Wa
 | `2026-12-18`–`2026-12-25` | `shell=False`, Plug-in-Tore & parallele CI | `--auto`-Polling und `macos-latest`-CI ergänzt; Fragen, Regeln und Fakten auf JSON-Header ab Byte 0 und gemeinsames `gate.run_steps` (`shell=False`) umgestellt; `check_arch`, `check_contracts` und `check_deadcode` als Plug-in-Tore ergänzt; Parallelität hinter explizitem `REFLECT_PARALLEL` in `knobs.json` gebündelt, `gates.yml` in 3 parallele Jobs geteilt und OIDC-Atteste an grünes `gates` + `readme-sync` gekoppelt. |
 | `2026-12-26` | Rückbau & optionaler Parallel-Schalter | 12 Wrapper-/Theater-Tore zurückgebaut (Q88) und `REFLECT_PARALLEL` auf optionales striktes JSON-Bool umgestellt (Standard `false`, falls weggelassen). |
 | `2026-12-27` | `file.edit`, eingefrorene `steps` & reines JSON | Steuerung in `knobs.json` gebündelt, `suite.switch` auf owner-only angehoben, normale Freigaben zu `file.edit` vereint (alte Namen bleiben prüfbar), `steps` auf `[{argv, rc?}]` ohne `contains`/`not_contains`/`env` und Allowlist eingefroren, `{python}` auf `python3` umgestellt, tote Zeitstempel entfernt und gerenderte `STATE.md`/`PRINCIPLES.md`-Ansichten zugunsten von JSON-Einzelquellen abgeschafft. |
-| `2026-12-28` | Rank-0-Trio festgezogen & `gate.py` verschlankt | Das Rank-0-Fundament ohne Suite-Imports festgezogen: `zreflect/knobs.py` (`REGISTRY`, `knobs.json`, Env-Verbote, `positive_number`, `get_list`, `get_optional`, `dir_name`, `REFLECT_PHASES`), `zreflect/meta.py` (Literal-Dict-Erkennung für `GATE`/`MODULE`, ohne `name_dependent`, `name`/`desc` und Prosa-`off_reason`, Q93) sowie `zreflect/steps.py` (`run_step`/`run_steps_serial`, flaches AND-Skip-`steps.json`, `EINFACHT_STEP`, `stderr`-Grund, `Popen`/Timeout/Prozessbaum/Tiefe, ohne Lauf-Cache, Q92); `zreflect/gate.py` von 1.392 Zeilen auf seinen gemeinsamen Plattformkern geschrumpft, bei beibehaltener Eintrags-Parallelität (Q94; anschließend samt `registry.py` in `i18n.py`, `steps.py` und `harness.py` überführt). |
+| `2026-12-28` | Ein-Tages-Rückbau: `impact`, `gate`, `registry`, `meta` raus | `knobs.py` und eigenständiges `steps.py` (`run_step`/`run_steps_serial`, flaches AND-Skip-`steps.json`, Single-Flight-Dedup, ohne Lauf-Cache, Q92) festgezogen, `impact.py`, `gate.py` und `registry.py` entfernt (in `i18n.py`, `steps.py` und `harness.py` überführt) und anschließend das kurz zuvor extrahierte `meta.py` (Q93) samt `GATE`/`MODULE`-Dicts und `REFLECT_PHASES` ebenfalls zurückgebaut — Gate-Orchestrierung liegt jetzt in `knobs.json` (`REFLECT_GATES`, `steps`-Syntax), `harness.py` von 1.072 auf 709 Zeilen geschrumpft. |
 
 ## 🗂️ Repository-Karte
 

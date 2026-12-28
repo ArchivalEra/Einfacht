@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified discovery roster, phase runner, changed-hook runner, and selftest harness."""
+"""Thin runner over `knobs.json` `REFLECT_GATES` (`steps` syntax), `--run-changed`, and selftests."""
 from __future__ import annotations
 
 import os
@@ -9,201 +9,129 @@ import tempfile
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import doc  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-import meta  # noqa: E402
 import steps  # noqa: E402
 from i18n import M, fatal, main_selftest_or  # noqa: E402
 
-HERE = knobs.tool_repo()
 _MAX_GATE_BULLETS = 5
 _MAX_GATE_LINES = 6
+_CHANGED_TOKEN = "{changed}"
+_LANG_INVARIANT_MODULES = frozenset({"trust.py", "facts.py"})
 
 
-def _exempt_modules(root=None):
+def _local_dir(repo: str) -> str:
+    return os.path.join(repo, knobs.dir_name("REFLECT_LOCAL_DIR", repo))
+
+
+def _exempt_modules(root=None) -> set[str]:
     raw_val = (knobs.raw("REFLECT_MEASURE_MODULE", root) or "").strip()
-    return (raw_val,) if raw_val else ()
+    if not raw_val:
+        return set()
+    stem = os.path.splitext(raw_val)[0]
+    return {raw_val, f"{stem}.py", stem}
 
 
-def _local_prefix_for(local_dir, base_root):
-    try:
-        rel = os.path.relpath(local_dir, base_root).replace(os.sep, "/")
-    except ValueError:
-        rel = ".."
-    if rel in ("", ".") or rel.startswith(".."):
-        return os.path.basename(os.path.normpath(local_dir))
-    return rel
+def _module_files(repo: str, *, lang_smoke: bool = False) -> tuple[list[str], list[str]]:
+    zdir = os.path.join(repo, "zreflect")
+    if not os.path.isdir(zdir):
+        return [], []
+    gate_rels = set(knobs.gate_scripts(repo))
+    exempt = _exempt_modules(repo)
+    ok_list: list[str] = []
+    miss_list: list[str] = []
+    for fn in sorted(os.listdir(zdir)):
+        if not fn.endswith(".py") or fn == "__init__.py" or fn in exempt:
+            continue
+        rel = f"zreflect/{fn}"
+        if rel in gate_rels:
+            continue
+        if lang_smoke and fn in _LANG_INVARIANT_MODULES:
+            continue
+        if doc.file_has_selftest(os.path.join(zdir, fn)):
+            ok_list.append(rel)
+        else:
+            miss_list.append(rel)
+    return ok_list, miss_list
 
 
-def _discover_all(zdir=None, *, local_dir=None, root=None):
-    base_root = knobs.repo_root(root)
-    d = zdir if zdir is not None else knobs.zdir()
-    exempt = _exempt_modules(base_root)
-    if zdir is not None and local_dir is None:
-        return meta.discover_dir(d, "zreflect", check_modules=True, exempt_modules=exempt)
-    if local_dir is not None:
-        ldir = local_dir
-        ldir_name = _local_prefix_for(local_dir, base_root)
-    else:
-        ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", base_root)
-        ldir = os.path.join(base_root, ldir_name)
-    return meta.discover_all(
-        d,
-        ldir if os.path.isdir(ldir) else None,
-        local_prefix=ldir_name,
-        exempt_modules=exempt,
-    )
-
-
-def modules(zdir=None, *, root=None):
-    """Discover `MODULE` declarations under `zdir`; return `(declared, undeclared)`."""
-    res = _discover_all(zdir, root=root)
-    return res["mods"], res["undecl"]
-
-
-def selftest_modules(zdir=None, *, root=None):
-    """Return `(runnable_module_files, missing_selftest_entry_files)`."""
-    res = _discover_all(zdir, root=root)
-    return res["st_ok"], res["st_miss"]
-
-
-def gates(zdir=None, *, local_dir=None, root=None):
-    """Discover literal `GATE = {...}` declarations in `zreflect/` and local dir; return `(gates, missing)`."""
-    res = _discover_all(zdir, local_dir=local_dir, root=root)
-    return res["gs"], res["missing"]
-
-
-def plugins(hooks_dir=None, *, root=None):
-    """Discover non-gate scripts under `REFLECT_LOCAL_DIR` exposing `--selftest`."""
-    base_root = knobs.repo_root(root)
-    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", base_root)
-    d = hooks_dir if hooks_dir is not None else os.path.join(base_root, ldir_name)
-    prefix = _local_prefix_for(d, base_root) if hooks_dir is not None else ldir_name
-    return meta.discover_plugins(d, local_prefix=prefix)
-
-
-def gates_without_selftest(root=None):
-    """Return declared gate files that lack an AST-verified `--selftest` dispatch."""
-    base_root = knobs.repo_root(root)
-    gs, _ = gates(root=base_root)
-    return [g["file"] for g in gs if not meta.file_has_selftest(os.path.join(base_root, g["file"]))]
-
-
-def _gate_problems(gs, missing, *, root=None):
-    out = []
-    if missing:
-        out.append(M("registry.missing_declaration", files=", ".join(missing)))
-    known = knobs.phases(root)
-    reg_keys = set(knobs.REGISTRY)
-    for g in gs:
-        if g.get("runs_at", "commit") not in known:
-            out.append(M("registry.unknown_phase", file=g["file"],
-                         runs_at=g.get("runs_at"), phases=" | ".join(known)))
-        for k in g.get("knobs") or ():
-            if k not in reg_keys:
-                out.append(M("knobs.phantom_token", token=f"{g['file']}:{k}"))
-    if not gs and not missing:
-        out.append(M("registry.empty_roster"))
+def _plugin_files(repo: str) -> list[str]:
+    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", repo)
+    ldir = os.path.join(repo, ldir_name)
+    if not os.path.isdir(ldir):
+        return []
+    gate_rels = set(knobs.gate_scripts(repo))
+    out: list[str] = []
+    for fn in sorted(os.listdir(ldir)):
+        if not fn.endswith(".py") or fn == "__init__.py":
+            continue
+        rel = f"{ldir_name}/{fn}"
+        if rel not in gate_rels and doc.file_has_selftest(os.path.join(ldir, fn)):
+            out.append(rel)
     return out
 
 
-def _resolve_mod_checks(mods, mods_missing, undeclared, errors, *, root=None):
-    disc_errors = list(errors or ())
-    if mods is None and (mods_missing is None or undeclared is None):
-        disc = meta.discover_dir(
-            knobs.zdir(), "zreflect", check_modules=True, exempt_modules=_exempt_modules(root),
+def _gate_step_problems(base_root: str, gates_map: dict[str, list[dict[str, Any]]]) -> list[str]:
+    out: list[str] = []
+    if not any(p != knobs.CHANGED_PHASE for p in gates_map):
+        out.append(str(M("registry.empty_roster")))
+        return out
+    steps_file = knobs.get("REFLECT_STEPS", base_root)
+    fields, cfg_errs = steps.load_config(base_root, steps_file=steps_file)
+    if cfg_errs or fields is None:
+        return list(cfg_errs)
+    for phase, entries in gates_map.items():
+        out.extend(
+            f"{phase}: {e}"
+            for e in steps.step_shape_problems(
+                [_step_of(st) for st in entries], root=base_root, config=fields, steps_file=steps_file,
+            )
         )
-        return (
-            disc["st_ok"],
-            disc["st_miss"],
-            disc["undecl"] if undeclared is None else undeclared,
-            disc["errors"] if errors is None else disc_errors,
-        )
-    if mods is None or mods_missing is None:
-        m_ok, m_miss = selftest_modules(root=root)
-        return m_ok, m_miss, undeclared, disc_errors
-    return mods, mods_missing, undeclared, disc_errors
-
-
-def problems(gs, missing, mods=None, mods_missing=None, knob_problems=None, undeclared=None, errors=None, *, root=None, verify_trust: bool = True):
-    """Reconcile declarations, phases, `GATE["knobs"]`, `knobs.json`, and `SEAL.json`."""
-    mods, mods_missing, undeclared, disc_errors = _resolve_mod_checks(
-        mods, mods_missing, undeclared, errors, root=root,
-    )
-    out = _gate_problems(gs, missing, root=root) + disc_errors
-    if mods_missing:
-        out.append(M("registry.selftest_no_entry", files=", ".join(mods_missing)))
-    if not mods:
-        out.append(M("registry.no_module_selftest"))
-    undecl = modules(root=root)[1] if undeclared is None else undeclared
-    if undecl:
-        out.append(M("registry.undeclared_module", files=", ".join(undecl)))
-    raw_kp = knobs.config_problems(root) if knob_problems is None else knob_problems
-    out += [i18n.format_issue(p) for p in raw_kp]
-    if verify_trust:
-        import trust  # noqa: PLC0415
-        if trust.seal_exists() or os.path.isfile(os.path.join(knobs.zdir(), "trust.py")):
-            out += trust.verify_problems()
+        for st in entries:
+            rel = knobs.step_script_path(st)
+            if rel and not os.path.isfile(os.path.join(base_root, rel)):
+                out.append(str(M("harness.missing_file", file=rel)))
     return out
 
 
-def _run_step_cmd(argv, *, cwd, root=None, timeout_knob="REFLECT_HARNESS_TIMEOUT"):
+def _validated_state(root=None) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
+    import trust  # noqa: PLC0415
+    base_root = knobs.repo_root(root)
+    probs = [str(i18n.format_issue(p)) for p in knobs.config_problems(base_root)]
+    gmap = knobs.gates_map(base_root)
+    if not any(isinstance(p, str) and "REFLECT_GATES" in p for p in probs):
+        probs += _gate_step_problems(base_root, gmap)
+    if trust.seal_exists() or os.path.isfile(os.path.join(knobs.zdir(), "trust.py")):
+        probs += [str(p) for p in trust.verify_problems()]
+    probs += [str(p) for p in trust.check_knobs_anchor(root=base_root)]
+    return gmap, probs
+
+
+def _run_step_cmd(step_dict: dict[str, Any], *, cwd: str, root=None, timeout_knob="REFLECT_HARNESS_TIMEOUT"):
     eff_root = root or cwd
     timeout = knobs.positive_number(timeout_knob, eff_root)[0]
     steps_file = knobs.get("REFLECT_STEPS", eff_root)
-    return steps.run_step(
-        {"argv": list(argv)},
-        timeout=timeout,
-        cwd=cwd,
-        root=eff_root,
-        steps_file=steps_file,
-    )
+    return steps.run_step(step_dict, timeout=timeout, cwd=cwd, root=eff_root, steps_file=steps_file)
 
 
-def default_runner(f, repo_root=None):
-    """Execute gate file `f` in `repo_root or knobs.repo_root()` via `steps.run_step`."""
-    root = knobs.repo_root(repo_root)
-    return _run_step_cmd([sys.executable, f], cwd=root, root=root, timeout_knob="REFLECT_HARNESS_TIMEOUT")
-
-
-def _format_gate_output(text):
+def _format_gate_output(text: str) -> list[str]:
     lines = [ln.rstrip() for ln in (text or "").splitlines() if ln.strip()]
-    if not lines:
-        return []
-    bullets = [ln for ln in lines if ln.startswith("  \u00b7 ")]
-    if bullets:
-        out, shown = [], 0
-        for ln in lines:
-            if ln.startswith("  \u00b7 "):
-                if shown >= _MAX_GATE_BULLETS:
-                    continue
-                shown += 1
-            out.append("      " + ln)
-        extra = len(bullets) - shown
-        if extra > 0:
-            out.append("      " + str(M("registry.more_items", count=extra)))
-        return out
-    selected = lines if len(lines) <= _MAX_GATE_LINES else [lines[0], lines[1], "...", *lines[-4:]]
-    return ["      " + ln for ln in selected]
+    shown = lines[:_MAX_GATE_LINES]
+    out = ["      " + ln for ln in shown]
+    if len(lines) > _MAX_GATE_LINES:
+        out.append("      " + str(M("registry.more_items", count=len(lines) - _MAX_GATE_LINES)))
+    return out
 
 
-def _emit_phase_group(files, maker, fail_out):
+def _emit_phase_group(files: list[str], maker, fail_out: dict[str, str]) -> None:
     for f in files:
         print(maker(f))
         for ln in _format_gate_output(fail_out.get(f) or ""):
             print(ln)
 
 
-def _pluggable_gates(root=None):
-    gs, _ = gates(root=root)
-    return frozenset(os.path.basename(g["file"]) for g in gs if g.get("optional"))
-
-
-def _off_policy_error(off_list, pluggable=None, *, root=None):
-    plugs = _pluggable_gates(root) if pluggable is None else pluggable
-    core_off = [f for f in off_list if os.path.basename(f) not in plugs]
-    if core_off:
-        return M("registry.core_gate_off", files=", ".join(core_off))
+def _off_policy_error(off_list: list[str], *, root=None):
     declared_off = {os.path.basename(s) for s in knobs.get_list("REFLECT_OFF_GATES", root)}
     undeclared_off = [f for f in off_list if os.path.basename(f) not in declared_off]
     if undeclared_off:
@@ -211,329 +139,241 @@ def _off_policy_error(off_list, pluggable=None, *, root=None):
     return None
 
 
-def _emit_run_result(phase, res, *, root=None):
+def _emit_run_result(phase: str, res: dict[str, Any], *, root=None) -> int:
     print(M("registry.phase_summary", phase=phase, ran=res["ran"], off=res["off"],
             failed=res["failed"], fatal=res.get("fatal", 0), error=res.get("error", 0)))
     fail_out = res.get("fail_out", {})
     _emit_phase_group(res["fail_list"], lambda f: M("registry.phase_failed", file=f), fail_out)
     _emit_phase_group(res.get("fatal_list", ()), lambda f: M("registry.phase_fatal", file=f), fail_out)
     _emit_phase_group(res.get("error_list", ()), lambda f: M("registry.phase_error", file=f), fail_out)
-    if res.get("skip_list"):
-        print(M("registry.phase_skip_list", count=len(res["skip_list"]),
-                files=", ".join(res["skip_list"])))
-        return fatal(M("registry.phase_skipped_fail", count=len(res["skip_list"]),
-                       files=", ".join(res["skip_list"])))
     if res["off_list"]:
         print(M("registry.phase_off_list", count=len(res["off_list"]),
                 files=", ".join(res["off_list"])))
         off_err = _off_policy_error(res["off_list"], root=root)
         if off_err is not None:
-            return fatal(off_err)
-    return 1 if (res["failed"] or res.get("fatal") or res.get("error")) else 0
+            print(off_err)
+            return 1
+    if res["skipped"]:
+        print(M("registry.phase_skip_list", count=len(res["skip_list"]),
+                files=", ".join(res["skip_list"])))
+        print(M("registry.phase_skipped_fail", count=res["skipped"],
+                files=", ".join(res["skip_list"])))
+        return 1
+    if res["error"]:
+        return 2
+    if res["fatal"]:
+        return 2
+    return 1 if res["failed"] else 0
 
 
-def _record_ok_gate(res, f, out):
-    text = out or ""
-    if any(k == "skip" for _i, k, _ln in i18n.scan(text)):
+def _record_ok_gate(res: dict[str, Any], f: str, out: str) -> None:
+    hits = i18n.scan(out or "")
+    kinds = {k for _i, k, _ln in hits}
+    if "skip" in kinds:
         res["skipped"] += 1
         res["skip_list"].append(f)
-        res["fail_out"][f] = text
-        return
-    first_ln = next((ln for ln in text.splitlines() if ln.strip()), "")
-    scanned = i18n.scan(first_ln)
-    if scanned and scanned[0][1] == "off":
+    elif "off" in kinds:
         res["off"] += 1
         res["off_list"].append(f)
     else:
         res["ran"] += 1
 
 
-def _record_gate_result(res, f, rc, out):
-    if rc is None:
-        res["error"] += 1
-        res["error_list"].append(f)
-        res["fail_out"][f] = out or i18n.emit("fatal", f"timeout: {f}")
-        return
+def _record_gate_result(res: dict[str, Any], f: str, rc: int | None, out: str) -> None:
     if rc == 0:
         _record_ok_gate(res, f, out)
         return
-    if rc == 2:
-        bucket, lst = "fatal", "fatal_list"
-    elif rc < 0 or rc > 2:
-        bucket, lst = "error", "error_list"
+    if rc is None or rc < 0 or rc > 2:
+        res["error"] += 1
+        res["error_list"].append(f)
+    elif rc == 2:
+        res["fatal"] += 1
+        res["fatal_list"].append(f)
     else:
-        bucket, lst = "failed", "fail_list"
-    res[bucket] += 1
-    res[lst].append(f)
+        res["failed"] += 1
+        res["fail_list"].append(f)
     res["fail_out"][f] = out or ""
 
 
-def run_phase(phase, gates_list, runner=None, repo_root=None, *, default_parallel=None):
-    """Run phase gates via unified owner pool (`Local > Global`, `serial_group` then `parallel_group`)."""
-    run = runner or (lambda f: default_runner(f, repo_root))
+def _label_of(item: Any) -> str:
+    if isinstance(item, dict):
+        if isinstance(item.get("file"), str):
+            return item["file"]
+        rel = knobs.step_script_path(item)
+        if rel:
+            return rel
+        argv = item.get("argv")
+        return " ".join(argv) if isinstance(argv, list) else str(item)
+    return str(item)
+
+
+def _step_of(item: Any) -> dict[str, Any]:
+    if isinstance(item, dict) and isinstance(item.get("argv"), list):
+        return {k: v for k, v in item.items() if k != "parallel"}
+    return {"argv": [sys.executable, _label_of(item)]}
+
+
+def run_phase(phase: str, entries: list[Any], runner=None, repo_root=None, *, default_parallel=None) -> dict[str, Any]:
+    """Run phase entries via unified owner pool (`Local > Global`, serial group then parallel group)."""
+    _ = phase
+    eff_root = knobs.repo_root(repo_root)
     res: dict[str, Any] = {
         "ran": 0, "off": 0, "skipped": 0, "failed": 0, "fatal": 0, "error": 0,
         "off_list": [], "skip_list": [], "fail_list": [], "fatal_list": [],
         "error_list": [], "fail_out": {},
     }
-    selected = [
-        item for item in gates_list
-        if not (isinstance(item, dict) and item.get("runs_at") not in (None, phase))
-    ]
-    base = default_parallel if isinstance(default_parallel, bool) else knobs.parallel_default(repo_root)
+    base = default_parallel if isinstance(default_parallel, bool) else knobs.parallel_default(eff_root)
 
-    def _file_of(item):
-        return item["file"] if isinstance(item, dict) else item
+    def _exec(item):
+        if runner is not None:
+            return runner(_label_of(item))
+        return _run_step_cmd(_step_of(item), cwd=eff_root, root=eff_root)
 
     def _par_of(item):
         return item.get("parallel") if isinstance(item, dict) else None
 
-    outputs = steps.run_owners(
-        selected,
-        lambda it: run(_file_of(it)),
-        parallel_of=_par_of,
-        default_parallel=base,
-    )
-    for item, (rc, out) in zip(selected, outputs, strict=True):
-        _record_gate_result(res, _file_of(item), rc, out)
+    outputs = steps.run_owners(entries, _exec, parallel_of=_par_of, default_parallel=base)
+    for item, (rc, out) in zip(entries, outputs, strict=True):
+        _record_gate_result(res, _label_of(item), rc, out)
     return res
 
 
-def _tail(text, n=5):
-    """Lines to relay on failure: prefer `fail |` / `FATAL:` lines; keep head+tail on crashes."""
-    all_lines = [ln for ln in (text or "").splitlines() if ln.strip()]
-    notable = [ln for ln in all_lines if ln.lstrip().startswith(("fail |", "FATAL:"))]
-    if notable:
-        return notable[:n]
-    if len(all_lines) <= n or n <= 2:
-        return all_lines[-n:]
-    return [all_lines[0], all_lines[1], "...", *all_lines[-(n - 2):]]
+def _tail(text: str, n: int = 5) -> list[str]:
+    lines = [ln for ln in (text or "").splitlines() if ln.strip()]
+    return lines[-n:] if lines else []
 
 
-def _has_summary(text):
-    for ln in (text or "").splitlines():
-        s = ln.strip()
-        if i18n.is_summary(s):
-            parts = s.split()
-            if int(parts[1]) >= 1 and int(parts[4]) == 0:
-                return True
-    return False
-
-
-def _local_dir(repo):
-    return os.path.join(repo, knobs.dir_name("REFLECT_LOCAL_DIR", repo))
-
-
-def _derive_gates(repo):
-    return gates(os.path.join(repo, "zreflect"), local_dir=_local_dir(repo), root=repo)
-
-
-def _derive_plugins(repo, gate_files=None):
-    names = plugins(_local_dir(repo), root=repo)
-    if gate_files is None:
-        gs, _ = _derive_gates(repo)
-        gate_files = {g["file"] for g in gs}
-    return [p for p in names if p not in gate_files]
-
-
-def _parallel_pref(repo):
+def _parallel_pref(repo: str) -> tuple[bool, str | None]:
     par, err = knobs.parallel_with_status(repo)
     if err is not None:
         return False, str(i18n.format_issue(err))
     return bool(par), None
 
 
-def _gate_parallel_map(repo, listing, known_gates=None):
-    if known_gates is not None:
-        return {g["file"]: g.get("parallel") for g in known_gates}
-    par_map: dict[str, bool | None] = {}
-    for rel in listing:
-        g_decl, _m_decl, _tree = meta.parse_file(os.path.join(repo, rel), rel)
-        par_val = g_decl.get("parallel") if g_decl is not None else None
-        par_map[rel] = par_val if isinstance(par_val, bool) else None
-    return par_map
-
-
-def _exec_tasks(repo, tasks, use_par):
-    return steps.run_owners(
-        tasks,
-        lambda t: (t[0], _run_selftest_target(repo, t[1], check_advert=t[2])),
-        parallel_of=lambda t: t[3],
-        default_parallel=use_par,
-    )
-
-
-def _ok_msg(path, out):
-    last = _tail(out, 1)
-    summary = last[0].strip("= ") if last else ""
-    return str(M("harness.gate_ok", file=path, summary=summary))
-
-
-def _run_selftest_target(repo, rel, *, cmd=None, check_advert=False):
-    """Run one gate/plugin/module selftest via `steps.run_step`; return `(passed?, lines)`."""
+def _run_selftest_target(repo: str, rel: str, *, check_advert: bool = False) -> tuple[bool, list[str]]:
     f = os.path.join(repo, rel)
     if not os.path.isfile(f):
         return False, [str(M("harness.missing_file", file=rel))]
-    if check_advert and not meta.file_has_selftest(f):
+    if check_advert and not doc.file_has_selftest(f):
         return False, [str(M("harness.no_selftest_entry", file=rel))]
-    argv = cmd or [sys.executable, f, "--selftest"]
-    rc, out = _run_step_cmd(argv, cwd=repo, root=repo, timeout_knob="REFLECT_HARNESS_TIMEOUT")
+    rc, out = _run_step_cmd(
+        {"argv": [sys.executable, f, "--selftest"]},
+        cwd=repo,
+        root=repo,
+        timeout_knob="REFLECT_HARNESS_TIMEOUT",
+    )
     if rc != 0:
         return False, [str(M("harness.selftest_failed", file=rel))] + ["      " + ln for ln in _tail(out)]
-    if not _has_summary(out):
+    if not any(i18n.is_summary(ln) for ln in (out or "").splitlines()):
         return False, [str(M("harness.no_machine_summary", file=rel))]
-    return True, [_ok_msg(rel, out)]
+    last = _tail(out, 1)
+    summary = last[0].strip("= ") if last else ""
+    return True, [str(M("harness.gate_ok", file=rel, summary=summary))]
 
 
-def run_gates(repo, listing=None):
-    """Run a group of gates' selftests. Returns `(ok, n, bad, lines)`."""
-    missing_decl: list[str] = []
-    known_gates = None
-    if listing is None:
-        known_gates, missing_decl = _derive_gates(repo)
-        listing = [g["file"] for g in known_gates]
+def _format_results(empty_msg: object, results: list[tuple[bool, list[str]]]) -> tuple[bool, list[str]]:
+    if not results:
+        return False, [str(empty_msg)]
+    lines: list[str] = []
+    ok = True
+    for passed, msg_lines in results:
+        if not passed:
+            ok = False
+        lines.extend(msg_lines)
+    return ok, lines
+
+
+def _run_group(repo: str, targets: list[str], *, parallel_map: dict[str, bool | None] | None = None,
+               check_advert: bool = False, empty_msg: object) -> tuple[bool, list[str]]:
+    use_par, par_err = _parallel_pref(repo)
+    if par_err is not None:
+        return False, [par_err]
+    pmap = parallel_map or {}
+    results = steps.run_owners(
+        targets,
+        lambda rel: _run_selftest_target(repo, rel, check_advert=check_advert),
+        parallel_of=lambda rel: pmap.get(rel),
+        default_parallel=use_par,
+    )
+    return _format_results(empty_msg, results)
+
+
+def _gate_parallel_map(repo: str) -> dict[str, bool | None]:
+    out: dict[str, bool | None] = {}
+    for entries in knobs.gates_map(repo).values():
+        for st in entries:
+            rel = knobs.step_script_path(st)
+            if rel and isinstance(st.get("parallel"), bool):
+                out[rel] = st["parallel"] if out.get(rel) is None else (out[rel] and st["parallel"])
+    return out
+
+
+def run_gates(repo: str, listing: list[str] | None = None) -> tuple[bool, int, int, list[str]]:
+    """Run selftests for scheduled gates in `REFLECT_GATES` (or explicit `listing`)."""
+    targets = knobs.gate_scripts(repo) if listing is None else list(listing)
     use_par, par_err = _parallel_pref(repo)
     if par_err is not None:
         return False, 0, 1, [par_err]
-    par_map = _gate_parallel_map(repo, listing, known_gates)
-    tasks = [("gate", r, True, par_map.get(r)) for r in listing]
-    results = [r for _k, r in _exec_tasks(repo, tasks, use_par)]
-    ok, lines = _format_gate_section(missing_decl, results)
+    pmap = _gate_parallel_map(repo)
+    results = steps.run_owners(
+        targets,
+        lambda rel: _run_selftest_target(repo, rel, check_advert=True),
+        parallel_of=lambda rel: pmap.get(rel),
+        default_parallel=use_par,
+    )
     n = len(results)
-    bad = len(missing_decl) + sum(0 if passed else 1 for passed, _ in results)
+    bad = sum(0 if passed else 1 for passed, _ in results)
     if n == 0:
-        bad += 1
-    return ok, n, bad, lines
+        return False, 0, 1, [str(M("harness.no_gates_found"))]
+    lines = [ln for _p, msg_lines in results for ln in msg_lines]
+    if bad:
+        lines.append(str(M("harness.some_failed", count=n, bad=bad)))
+    else:
+        lines.append(str(M("harness.all_can_red", count=n)))
+    return bad == 0, n, bad, lines
 
 
-def run_plugins(repo):
-    """Pluggable plugins (excluding gate files). Returns `(ok, lines)`."""
-    use_par, par_err = _parallel_pref(repo)
-    if par_err is not None:
-        return False, [par_err]
-    names = _derive_plugins(repo)
-    tasks = [("plugin", p, False, None) for p in names]
-    results = [r for _k, r in _exec_tasks(repo, tasks, use_par)]
-    return _format_plugin_section(names, results)
+def run_plugins(repo: str) -> tuple[bool, list[str]]:
+    return _run_group(repo, _plugin_files(repo), empty_msg=M("harness.no_plugins"))
 
 
-def _prepare_module_targets(repo, *, lang_smoke=False):
-    z = os.path.join(repo, "zreflect")
-    disc = meta.discover_dir(z, "zreflect", check_modules=True, exempt_modules=_exempt_modules(repo))
-    if disc["undecl"]:
-        return None, [str(M("registry.undeclared_module", files=", ".join(disc["undecl"])))]
-    if disc["st_miss"]:
-        return None, [str(M("harness.no_selftest_entry", file=m)) for m in disc["st_miss"]]
-    gate_files = {g["file"] for g in disc["gs"]}
-    lang_inv = {m["file"] for m in disc["mods"] if m.get("lang_invariant")}
-    targets = [
-        m for m in disc["st_ok"]
-        if m not in gate_files and (not lang_smoke or m not in lang_inv)
-    ]
-    return targets, []
+def run_modules(repo: str, *, lang_smoke: bool = False) -> tuple[bool, list[str]]:
+    ok_list, miss_list = _module_files(repo, lang_smoke=lang_smoke)
+    if miss_list:
+        return False, [str(M("harness.no_selftest_entry", file=m)) for m in miss_list]
+    return _run_group(repo, ok_list, empty_msg=M("harness.no_modules_found"))
 
 
-def run_modules(repo, *, lang_smoke=False):
-    """Platform modules' selftests (skipping `lang_invariant` modules in `lang_smoke`)."""
-    use_par, par_err = _parallel_pref(repo)
-    if par_err is not None:
-        return False, [par_err]
-    targets, err_lines = _prepare_module_targets(repo, lang_smoke=lang_smoke)
-    if targets is None:
-        return False, err_lines
-    tasks = [("module", m, False, None) for m in targets]
-    results = [r for _k, r in _exec_tasks(repo, tasks, use_par)]
-    return _format_module_section(targets, results)
-
-
-def _section(heading, runner):
-    """PINNED: section dispatcher receives static harness.section_* literal."""
-    print(str(M(heading)))
-    ok, *_, lines = runner()
+def _section(heading: object, runner) -> int:
+    print(heading)
+    ok, lines = runner()
     for ln in lines:
         print(ln)
     return 0 if ok else 1
 
 
-def _format_gate_section(missing_decl, results):
-    lines = [str(M("registry.missing_declaration", files=rel)) for rel in missing_decl]
-    bad = len(missing_decl)
-    n = 0
-    for passed, out in results:
-        lines += out
-        n += 1
-        if not passed:
-            bad += 1
-    if n == 0:
-        lines.append(str(M("harness.no_gates_found")))
-        return False, lines
-    if bad:
-        lines.append(str(M("harness.some_failed", count=n, bad=bad)))
-        return False, lines
-    lines.append(str(M("harness.all_can_red", count=n)))
-    return True, lines
+def _run_all_sections(repo: str, *, lang_smoke: bool = False) -> int:
+    rc_g = _section(M("harness.heading"), lambda: run_gates(repo)[::3])
+    rc_p = _section(M("harness.plugins_heading"), lambda: run_plugins(repo))
+    rc_m = _section(M("harness.modules_heading"), lambda: run_modules(repo, lang_smoke=lang_smoke))
+    return max(rc_g, rc_p, rc_m)
 
 
-def _format_plugin_section(names, results):
-    if not names:
-        return False, [str(M("harness.no_plugins"))]
-    lines: list[str] = []
-    bad = 0
-    for ok, out in results:
-        lines += out
-        bad += 0 if ok else 1
-    return bad == 0, lines
+def _subst_changed(step_dict: dict[str, Any], eff_path: str) -> dict[str, Any]:
+    out = {k: v for k, v in step_dict.items() if k != "parallel"}
+    out["argv"] = [eff_path if tok == _CHANGED_TOKEN else tok for tok in step_dict["argv"]]
+    return out
 
 
-def _format_module_section(targets, results):
-    if not targets:
-        return False, [str(M("harness.no_modules_found"))]
-    lines: list[str] = []
-    bad = 0
-    for ok, out in results:
-        lines += out
-        bad += 0 if ok else 1
-    return bad == 0, lines
-
-
-def _run_all_sections(repo, *, lang_smoke=False):
-    """Run gates, plugins, and modules in one shared pool while printing identical sections."""
-    use_par, par_err = _parallel_pref(repo)
-    if par_err is not None:
-        return fatal(par_err)
-    known_gates, missing_decl = _derive_gates(repo)
-    plug_names = _derive_plugins(repo, {g["file"] for g in known_gates})
-    mod_targets, mod_err = _prepare_module_targets(repo, lang_smoke=lang_smoke)
-    tasks: list[tuple[str, str, bool, bool | None]] = [
-        ("gate", g["file"], True, g.get("parallel")) for g in known_gates
-    ]
-    tasks += [("plugin", p, False, None) for p in plug_names]
-    tasks += [("module", m, False, None) for m in (mod_targets or ())]
-    raw = _exec_tasks(repo, tasks, use_par)
-    g_res = [r for k, r in raw if k == "gate"]
-    p_res = [r for k, r in raw if k == "plugin"]
-    m_res = [r for k, r in raw if k == "module"]
-    g_ok, g_lines = _format_gate_section(missing_decl, g_res)
-    p_ok, p_lines = _format_plugin_section(plug_names, p_res)
-    m_ok, m_lines = ((False, mod_err) if mod_targets is None else _format_module_section(mod_targets, m_res))
-    rc = _section("harness.heading", lambda: (g_ok, g_lines))
-    r_p = _section("harness.plugins_heading", lambda: (p_ok, p_lines))
-    r_m = _section("harness.modules_heading", lambda: (m_ok, m_lines))
-    return max(rc, r_p, r_m)
-
-
-def _exec_changed_hooks(repo, hooks, eff_path, runner):
+def _exec_changed(repo: str, entries: list[dict[str, Any]], eff_path: str, runner) -> int:
     rc_max = 0
-    for g in hooks:
+    for st in entries:
+        rel = knobs.step_script_path(st) or ""
         if runner is not None:
-            rc, out = runner(g["file"], eff_path)
+            rc, out = runner(rel, eff_path)
         else:
-            rc, out = _run_step_cmd(
-                [sys.executable, g["file"], "--changed", eff_path],
-                cwd=repo,
-                root=repo,
-                timeout_knob="REFLECT_REPLAY_TIMEOUT",
-            )
+            rc, out = _run_step_cmd(_subst_changed(st, eff_path), cwd=repo, root=repo,
+                                    timeout_knob="REFLECT_REPLAY_TIMEOUT")
         if rc != 0:
             if out:
                 sys.stderr.write(out if out.endswith("\n") else out + "\n")
@@ -541,20 +381,21 @@ def _exec_changed_hooks(repo, hooks, eff_path, runner):
     return rc_max
 
 
-def run_changed(repo, changed_path, *, runner=None):
-    """Run all `changed_hook: True` gates against `changed_path` (skipping optional `REFLECT_OFF_GATES`)."""
-    disc = _discover_all(os.path.join(repo, "zreflect"), local_dir=_local_dir(repo), root=repo)
-    if disc["errors"]:
-        for err in disc["errors"]:
+def run_changed(repo: str, changed_path: str, *, runner=None) -> int:
+    """Run `REFLECT_GATES["changed"]` entries against `changed_path` (skipping `REFLECT_OFF_GATES`)."""
+    entries = knobs.gate_entries(knobs.CHANGED_PHASE, repo)
+    if not entries:
+        return 0
+    shape_errs = steps.step_shape_problems(
+        [_step_of(st) for st in entries], root=repo, steps_file=knobs.get("REFLECT_STEPS", repo),
+    )
+    if shape_errs:
+        for err in shape_errs:
             print(f"  · {err}", file=sys.stderr)
         return 1
     off = {os.path.basename(x) for x in knobs.get_list("REFLECT_OFF_GATES", repo)}
-    hooks = [
-        g for g in disc["gs"]
-        if g.get("changed_hook")
-        and not (g.get("optional") and os.path.basename(g["file"]) in off)
-    ]
-    if not hooks:
+    active = [st for st in entries if os.path.basename(knobs.step_script_path(st) or "") not in off]
+    if not active:
         return 0
     tmp_path = None
     eff_path = changed_path
@@ -564,7 +405,7 @@ def run_changed(repo, changed_path, *, runner=None):
             fh.write(sys.stdin.read())
         eff_path = tmp_path
     try:
-        return _exec_changed_hooks(repo, hooks, eff_path, runner)
+        return _exec_changed(repo, active, eff_path, runner)
     finally:
         if tmp_path is not None:
             try:
@@ -573,7 +414,7 @@ def run_changed(repo, changed_path, *, runner=None):
                 pass
 
 
-def run_lang_smoke_all(repo):
+def run_lang_smoke_all(repo: str) -> int:
     """Run `--lang-smoke` for every installed language pack via `steps.run_owners`."""
     langs = i18n.installed_langs()
     if not langs:
@@ -585,7 +426,7 @@ def run_lang_smoke_all(repo):
     if par_err is not None:
         return fatal(par_err)
 
-    def _one_lang(lang):
+    def _one_lang(lang: str) -> tuple[str, int | None, str]:
         code = (
             "import os, sys; "
             "os.environ['REFLECT_LANG']=sys.argv[1]; "
@@ -596,16 +437,15 @@ def run_lang_smoke_all(repo):
             "sys.exit(rc) if rc else sys.exit(harness.main(['--lang-smoke']))"
         )
         rc, out = _run_step_cmd(
-            [sys.executable, "-c", code, lang, script, repo],
+            {"argv": [sys.executable, "-c", code, lang, script, repo]},
             cwd=repo,
             root=repo,
             timeout_knob="REFLECT_HARNESS_TIMEOUT",
         )
         return lang, rc, out
 
-    results = steps.run_owners(langs, _one_lang, default_parallel=use_par)
     rc_max = 0
-    for lang, rc, out in results:
+    for lang, rc, out in steps.run_owners(langs, _one_lang, default_parallel=use_par):
         if rc != 0:
             print(i18n.emit("fail", f"lang-smoke:{lang} (rc={rc})"))
             for ln in _tail(out, 8):
@@ -616,87 +456,69 @@ def run_lang_smoke_all(repo):
     return rc_max
 
 
-def _arg_after(argv, flag):
-    for i, a in enumerate(argv):
-        if a == flag:
-            if len(argv) <= i + 1 or (argv[i + 1].startswith("-") and argv[i + 1] != "-"):
-                return None
-            return argv[i + 1]
-        if a.startswith(flag + "="):
-            val = a[len(flag) + 1:]
-            return val if val else None
-    return None
+def _arg_after(argv: list[str], flag: str) -> str | None:
+    if flag not in argv:
+        return None
+    idx = argv.index(flag)
+    if idx + 1 >= len(argv) or argv[idx + 1].startswith("-"):
+        return None
+    return argv[idx + 1]
 
 
-def _validated_roster(root=None):
-    import trust  # noqa: PLC0415
-    disc = _discover_all(root=root)
-    gs, missing = disc["gs"], disc["missing"]
-    reg_probs = problems(
-        gs, missing, mods=disc["st_ok"], mods_missing=disc["st_miss"],
-        undeclared=disc["undecl"], errors=disc["errors"], root=root,
-    ) + trust.check_knobs_anchor(root=root)
-    return gs, reg_probs
-
-
-def _main_run(argv, *, root=None):
+def _main_run(argv: list[str], *, root=None) -> int:
     phase = _arg_after(argv, "--run")
-    if phase not in knobs.phases(root):
-        return fatal(M("registry.empty_phase", phase=phase))
-    gs, reg_probs = _validated_roster(root=root)
-    if reg_probs:
-        for p in reg_probs:
-            print("  · %s" % p, file=sys.stderr)
+    if not phase:
+        return fatal(M("registry.unknown_flag", flag="--run"))
+    gmap, probs = _validated_state(root)
+    if probs:
+        for p in probs:
+            print(f"  · {p}", file=sys.stderr)
         return 1
-    phase_gs = [g for g in gs if g.get("runs_at", "commit") == phase]
-    if not phase_gs:
+    entries = gmap.get(phase)
+    if not entries or phase == knobs.CHANGED_PHASE:
         return fatal(M("registry.empty_phase", phase=phase))
-    return _emit_run_result(phase, run_phase(phase, phase_gs, repo_root=root), root=root)
+    return _emit_run_result(phase, run_phase(phase, entries, repo_root=root), root=root)
 
 
-def _main_run_all(*, root=None, runner=None):
-    gs, reg_probs = _validated_roster(root=root)
-    if reg_probs:
-        for p in reg_probs:
-            print("  · %s" % p, file=sys.stderr)
+def _main_run_all(*, root=None, runner=None) -> int:
+    gmap, probs = _validated_state(root)
+    if probs:
+        for p in probs:
+            print(f"  · {p}", file=sys.stderr)
         return 1
     rc_max = 0
-    for phase in knobs.phases(root):
-        phase_gs = [g for g in gs if g.get("runs_at", "commit") == phase]
-        if not phase_gs:
-            return fatal(M("registry.empty_phase", phase=phase))
-        res = run_phase(phase, phase_gs, runner=runner, repo_root=root)
-        rc = _emit_run_result(phase, res, root=root)
+    for phase, entries in gmap.items():
+        if phase == knobs.CHANGED_PHASE:
+            continue
+        rc = _emit_run_result(phase, run_phase(phase, entries, runner=runner, repo_root=root), root=root)
         if rc != 0:
             rc_max = max(rc_max, rc)
     return rc_max
 
 
-def _main_gates(root=None):
-    gs, probs = _validated_roster(root=root)
+def _main_gates(root=None) -> int:
+    gmap, probs = _validated_state(root)
     for x in probs:
-        print("  · %s" % x, file=sys.stderr)
+        print(f"  · {x}", file=sys.stderr)
     if probs:
         return fatal(M("registry.roster_problems", count=len(probs)))
-    for g in gs:
-        print("%s\t%s\t%s" % (g["file"], g["name"], g["desc"]))
+    for phase, entries in gmap.items():
+        for st in entries:
+            rel = knobs.step_script_path(st) or " ".join(st.get("argv") or ())
+            print(f"{phase}\t{rel}")
     return 0
 
 
-def _main_selftest_mods(root=None):
-    disc = _discover_all(root=root)
-    mods, missing = disc["st_ok"], disc["st_miss"]
-    for err in disc["errors"]:
-        print(f"  · {err}", file=sys.stderr)
-    if disc["undecl"]:
-        print(M("registry.undeclared_module", files=", ".join(disc["undecl"])), file=sys.stderr)
-    for m in missing:
+def _main_selftest_mods(root=None) -> int:
+    base = knobs.repo_root(root)
+    ok, miss = _module_files(base)
+    for m in miss:
         print(M("registry.selftest_no_entry_cli", file=m), file=sys.stderr)
-    if not mods and not missing and not disc["errors"] and not disc["undecl"]:
-        print(M("registry.no_module_selftest"), file=sys.stderr)
-    if disc["errors"] or disc["undecl"] or missing or not mods:
+    if miss or not ok:
+        if not ok and not miss:
+            print(M("harness.no_modules_found"), file=sys.stderr)
         return 1
-    print("\n".join(mods))
+    print("\n".join(ok))
     return 0
 
 
@@ -706,367 +528,182 @@ _KNOWN_FLAGS = frozenset({
 })
 
 
-def _unknown_flag(argv):
-    for a in argv:
-        if a == "-" or not a.startswith("-"):
+def _unknown_flag(argv: list[str]) -> str | None:
+    skip = False
+    for tok in argv:
+        if skip:
+            skip = False
             continue
-        head = a.split("=", 1)[0]
-        if head not in _KNOWN_FLAGS:
-            return a
+        if tok in ("--run", "--run-changed"):
+            skip = True
+            continue
+        if tok.startswith("-") and tok not in _KNOWN_FLAGS:
+            return tok
     return None
 
 
-def _has_flag(argv, flag):
-    return flag in argv or any(a.startswith(flag + "=") for a in argv)
-
-
-def _main_run_changed(argv, repo):
-    changed_path = _arg_after(argv, "--run-changed")
-    if not changed_path:
+def _main_run_changed(argv: list[str], repo: str) -> int:
+    cp = _arg_after(argv, "--run-changed")
+    if not cp:
         return fatal(M("registry.unknown_flag", flag="--run-changed"))
-    return run_changed(repo, changed_path)
+    return run_changed(repo, cp)
 
 
-def main(argv):
-    """Unified CLI entry point for discovery, phase execution, changed hooks, and selftests."""
+def main(argv: list[str]) -> int:
     bad = _unknown_flag(argv)
     if bad is not None:
         return fatal(M("registry.unknown_flag", flag=bad))
     repo = knobs.repo_root()
-    if _has_flag(argv, "--run"):
+    if "--run" in argv:
         return _main_run(argv, root=repo)
-    if _has_flag(argv, "--run-changed"):
+    if "--run-changed" in argv:
         return _main_run_changed(argv, repo)
     simple = {
         "--run-all": lambda: _main_run_all(root=repo),
-        "--selftest-modules": lambda: _main_selftest_mods(root=repo),
         "--gates": lambda: _main_gates(root=repo),
+        "--selftest-modules": lambda: _main_selftest_mods(root=repo),
         "--lang-smoke-all": lambda: run_lang_smoke_all(repo),
-        "--lang-smoke": lambda: _run_all_sections(repo, lang_smoke=True),
     }
-    for flag, handler in simple.items():
+    for flag, fn in simple.items():
         if flag in argv:
-            return handler()
-    return _run_all_sections(repo, lang_smoke=False)
+            return fn()
+    return _run_all_sections(repo, lang_smoke="--lang-smoke" in argv)
 
 
-# -- selftest -----------------------------------------------------------------
-
-def _fixture(files, listing=None):
-    """Build a fixture repo and run `run_gates`. Returns (ok, n, bad, lines)."""
+def _fixture(files: dict[str, str], gates_cfg: dict[str, list[dict[str, Any]]] | None = None):
     d = tempfile.mkdtemp()
+    zd = os.path.join(d, "zreflect")
+    os.makedirs(zd)
+    for rel, body in files.items():
+        fp = os.path.join(d, rel)
+        os.makedirs(os.path.dirname(fp), exist_ok=True)
+        with open(fp, "w", encoding="utf-8") as fh:
+            fh.write(body)
+    if gates_cfg is not None:
+        with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
+            import json  # noqa: PLC0415
+            json.dump({"REFLECT_PARALLEL": False, "REFLECT_GATES": gates_cfg}, fh)
+    return d
+
+
+def _t_good() -> bool:
+    d = _fixture(
+        {"zreflect/check_ok.py": 'import sys\nif "--selftest" in sys.argv:\n    print("=== 1 PASS / 0 FAIL ===")\n'},
+        {"commit": [{"argv": ["{python}", "zreflect/check_ok.py"]}]},
+    )
     try:
-        for rel, body in files.items():
-            p = os.path.join(d, rel)
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            open(p, "w", encoding="utf-8").write(body)
-        return run_gates(d, listing=listing)
+        ok, n, bad, _ = run_gates(d)
+        return ok and n == 1 and bad == 0
     finally:
         shutil.rmtree(d, True)
 
 
-GOOD_GATE = '''import sys
-print("=== %d PASS / 0 FAIL ===")
-sys.exit(0 if "--selftest" in sys.argv else 0)
-'''
-
-
-def _nosummary_is_red():
-    ok, _n, _bad, lines = _fixture(
-        {"zreflect/check_nosummary.py":
-         'import sys\nsys.exit(0 if "--selftest" in sys.argv else 0)\n'},
-        listing=["zreflect/check_nosummary.py"],
+def _t_no_selftest() -> bool:
+    d = _fixture(
+        {"zreflect/check_bare.py": "print('hi')\n"},
+        {"commit": [{"argv": ["{python}", "zreflect/check_bare.py"]}]},
     )
-    want = str(M("harness.no_machine_summary", file="zreflect/check_nosummary.py"))
-    return not ok and any(want in ln for ln in lines)
-
-
-def _undeclared_module_ok():
-    d = tempfile.mkdtemp()
     try:
-        os.makedirs(os.path.join(d, "zreflect"))
-        open(os.path.join(d, "zreflect", "stray.py"), "w", encoding="utf-8").write("x = 1\n")
-        ok, lines = run_modules(d)
-        return not ok and any("stray.py" in ln for ln in lines)
+        ok, n, bad, lines = run_gates(d)
+        want = str(M("harness.no_selftest_entry", file="zreflect/check_bare.py"))
+        return (not ok) and n == 1 and bad == 1 and want in lines
     finally:
         shutil.rmtree(d, True)
 
 
-def _summary_shape_ok():
-    return i18n.is_summary("=== 3 PASS / 0 FAIL ===") and not i18n.is_summary("=== 3 PASS / 0 fail ===")
-
-
-def _emit_bullets_ok():
-    joined = "\n".join(_format_gate_output(
-        "hdr\n" + "\n".join("  \u00b7 p%d" % i for i in range(1, 8))))
-    return "  \u00b7 p1" in joined and "  \u00b7 p5" in joined and "  \u00b7 p6" not in joined and "2" in joined
-
-
-def _off_policy_ok():
-    core = _off_policy_error(["zreflect/check_facts.py"])
-    undecl = _off_policy_error(["zreflect/doctor.py"]) if not knobs.get_list("REFLECT_OFF_GATES") else None
-    return (core is not None and core.code == "registry.core_gate_off"
-            and (undecl is None or undecl.code == "registry.pluggable_off_undeclared"))
-
-
-def _phase_tiers_and_local_parallel_ok():
-    import threading  # noqa: PLC0415
-    ph = run_phase(
-        "commit", ["a.py", "b.py", "c.py", "d.py", "e.py", "t.py"],
-        runner=lambda f: {"a.py": (0, ""), "b.py": (0, "OFF: x"), "c.py": (1, "bad"),
-                          "d.py": (2, "FATAL: cfg"), "e.py": (0, "SKIP: opt"), "t.py": (None, "")}[f],
-        default_parallel=False,
+def _t_cannot_go_red() -> bool:
+    d = _fixture(
+        {"zreflect/check_red.py": 'import sys\nif "--selftest" in sys.argv:\n    print("=== 0 PASS / 1 FAIL ===")\n    sys.exit(1)\n'},
+        {"commit": [{"argv": ["{python}", "zreflect/check_red.py"]}]},
     )
-    if not (ph["fatal_list"] == ["d.py"] and ph["skip_list"] == ["e.py"]
-            and ph["error_list"] == ["t.py"] and "timeout" in ph["fail_out"].get("t.py", "")
-            and ph["ran"] == 1 and "FATAL: cfg" in ph["fail_out"].get("d.py", "")):
-        return False
-    ph_sk = run_phase(
-        "commit", ["s.py"],
-        runner=lambda _f: (0, "ok line\nSKIP: hidden on stderr\n"),
-        default_parallel=False,
+    try:
+        ok, n, bad, _ = run_gates(d)
+        return (not ok) and n == 1 and bad == 1
+    finally:
+        shutil.rmtree(d, True)
+
+
+def _t_no_summary() -> bool:
+    d = _fixture(
+        {"zreflect/check_ns.py": 'import sys\nif "--selftest" in sys.argv:\n    print("done")\n'},
+        {"commit": [{"argv": ["{python}", "zreflect/check_ns.py"]}]},
     )
-    if not (ph_sk["skipped"] == 1 and ph_sk["ran"] == 0 and ph_sk["skip_list"] == ["s.py"]):
-        return False
-    lock, bar = threading.Lock(), threading.Barrier(2, timeout=5)
-    active, overlap, log = 0, False, []
-    gs_par = [
-        {"file": "reflect-local/check_s.py", "runs_at": "commit", "parallel": False},
-        {"file": "reflect-local/check_a.py", "runs_at": "commit"},
-        {"file": "zreflect/check_c.py", "runs_at": "commit"},
-    ]
-
-    def _run_p(f):
-        nonlocal active, overlap
-        with lock:
-            if f.endswith("check_s.py") and active > 0:
-                overlap = True
-            active += 1
-            log.append(f"start:{f}")
-        try:
-            if not f.endswith("check_s.py"):
-                bar.wait()
-            return 0, ""
-        finally:
-            with lock:
-                active -= 1
-                log.append(f"end:{f}")
-
-    ph_par = run_phase("commit", gs_par, runner=_run_p, default_parallel=True)
-    return (ph_par["ran"] == 3 and not overlap
-            and log.index("end:reflect-local/check_s.py") < log.index("start:reflect-local/check_a.py")
-            and log.index("end:reflect-local/check_s.py") < log.index("start:zreflect/check_c.py"))
+    try:
+        ok, _n, bad, lines = run_gates(d)
+        want = str(M("harness.no_machine_summary", file="zreflect/check_ns.py"))
+        return (not ok) and bad == 1 and want in lines
+    finally:
+        shutil.rmtree(d, True)
 
 
-def _custom_phase_and_run_all_ok():
-    import contextlib  # noqa: PLC0415
-    import io  # noqa: PLC0415
-    from unittest.mock import patch  # noqa: PLC0415
-
-    import trust  # noqa: PLC0415
-    with tempfile.TemporaryDirectory() as rt:
-        ld = os.path.join(rt, "reflect-local")
-        os.makedirs(ld)
-        open(os.path.join(ld, "check_answer.py"), "w", encoding="utf-8").write(
-            '"""Custom phase probe."""\n'
-            "GATE = {'runs_at': 'lab'}\n"
-            "if __name__ == '__main__':\n    print('answer-ok')\n"
-        )
-        with open(os.path.join(rt, knobs.CONFIG_NAME), "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_PHASES": "lab"}\n')
-        local_res = meta.discover_dir(ld, "reflect-local", check_modules=False)
-        found, miss = local_res["gs"], local_res["missing"]
-        lab_files = [g["file"] for g in found if g.get("runs_at") == "lab"]
-        commit_files = [g["file"] for g in found if g.get("runs_at") == "commit"]
-        if miss or lab_files != ["reflect-local/check_answer.py"] or "reflect-local/check_answer.py" in commit_files:
-            return False
-        if problems(found, miss, mods=["m.py"], mods_missing=[], knob_problems=[], undeclared=[], root=rt, verify_trust=False):
-            return False
-        seen = []
-
-        def _rec(f):
-            seen.append(f)
-            return 0, "ok"
-
-        ph_lab = run_phase("lab", found, runner=_rec, repo_root=rt)
-        ph_commit = run_phase("commit", found, runner=lambda f: (0, "ok"), repo_root=rt)
-        if not (ph_lab["ran"] == 1 and seen == ["reflect-local/check_answer.py"] and ph_commit["ran"] == 0):
-            return False
-        zd = os.path.join(rt, "zreflect")
-        os.makedirs(zd)
-        open(os.path.join(zd, "check_c.py"), "w", encoding="utf-8").write(
-            'GATE = {"runs_at": "commit"}\n'
-        )
-        open(os.path.join(zd, "check_s.py"), "w", encoding="utf-8").write(
-            'GATE = {"runs_at": "start-of-work"}\n'
-        )
-        open(os.path.join(zd, "m.py"), "w", encoding="utf-8").write(
-            'MODULE = {"selftest": True}\nimport sys\nif "--selftest" in sys.argv: pass\n'
-        )
-        seen_all = []
-
-        def _rec_all(f):
-            seen_all.append(f)
-            return 0, "ok"
-
-        with (patch.object(knobs, "zdir", return_value=zd),
-              patch.object(trust, "verify_problems", return_value=[]),
-              patch.object(trust, "check_knobs_anchor", return_value=[]),
-              contextlib.redirect_stdout(io.StringIO()),
-              contextlib.redirect_stderr(io.StringIO())):
-            rc_ok = _main_run_all(root=rt, runner=_rec_all)
-            with open(os.path.join(rt, knobs.CONFIG_NAME), "w", encoding="utf-8") as fh:
-                fh.write('{"REFLECT_PHASES": "lab,empty_phase"}\n')
-            rc_empty = _main_run_all(root=rt, runner=_rec_all)
-        return (
-            rc_ok == 0
-            and set(seen_all) == {
-                "zreflect/check_c.py",
-                "zreflect/check_s.py",
-                "reflect-local/check_answer.py",
-            }
-            and rc_empty == 2
-        )
+def _t_missing_and_empty() -> bool:
+    d1 = _fixture({}, {"commit": [{"argv": ["{python}", "zreflect/check_gone.py"]}]})
+    d2 = _fixture({}, {})
+    try:
+        return (not run_gates(d1)[0]) and (not run_gates(d2)[0])
+    finally:
+        shutil.rmtree(d1, True)
+        shutil.rmtree(d2, True)
 
 
-def _gate_knobs_validation_ok():
-    fake = [{"file": "zreflect/check_bad.py", "name": "check_bad", "desc": "d",
-             "knobs": ("REFLECT_NO_SUCH_KNOB",),
-             "runs_at": "commit", "optional": False, "parallel": None}]
-    probs = problems(fake, [], mods=["m.py"], mods_missing=[], knob_problems=[], undeclared=[], verify_trust=False)
-    return any(getattr(p, "code", "") == "knobs.phantom_token" for p in probs)
+def _t_off_and_skip_policy() -> bool:
+    d = _fixture({}, {"commit": [{"argv": ["{python}", "zreflect/check_a.py"]}]})
+    try:
+        undecl = _off_policy_error(["zreflect/check_a.py"], root=d)
+        ph = run_phase("commit", ["s.py"], runner=lambda _f: (0, "ok\nSKIP: hidden\n"), default_parallel=False)
+        return undecl is not None and ph["skipped"] == 1 and ph["ran"] == 0
+    finally:
+        shutil.rmtree(d, True)
 
 
-def _run_changed_ok():
-    import contextlib  # noqa: PLC0415
-    import io  # noqa: PLC0415
-    with tempfile.TemporaryDirectory() as rt:
-        zd = os.path.join(rt, "zreflect")
-        os.makedirs(zd)
-        open(os.path.join(zd, "check_yes.py"), "w", encoding="utf-8").write(
-            'GATE = {"changed_hook": True, "optional": True}\n'
-            'import sys\nif __name__ == "__main__": sys.exit(0)\n'
-        )
-        open(os.path.join(zd, "check_req.py"), "w", encoding="utf-8").write(
-            'GATE = {"changed_hook": True, "optional": False}\n'
-            'import sys\nif __name__ == "__main__": sys.exit(0)\n'
-        )
-        open(os.path.join(zd, "check_no.py"), "w", encoding="utf-8").write(
-            'GATE = {}\nimport sys\nif __name__ == "__main__": sys.exit(0)\n'
-        )
-        seen = []
+def _t_run_changed() -> bool:
+    d = _fixture(
+        {"zreflect/check_c.py": 'import sys\nprint(" ".join(sys.argv[1:]))\n'},
+        {"changed": [{"argv": ["{python}", "zreflect/check_c.py", "--changed", "{changed}"]}]},
+    )
+    try:
+        seen: list[tuple[str, str]] = []
 
-        def _rec_changed(f, p):
-            seen.append((f, p))
+        def _rec(rel: str, p: str) -> tuple[int, str]:
+            seen.append((rel, p))
             return 0, ""
 
-        rc = run_changed(rt, "changed.txt", runner=_rec_changed)
-        if rc != 0 or sorted(seen) != [
-            ("zreflect/check_req.py", "changed.txt"),
-            ("zreflect/check_yes.py", "changed.txt"),
-        ]:
-            return False
-        open(os.path.join(rt, knobs.CONFIG_NAME), "w", encoding="utf-8").write(
-            '{"REFLECT_OFF_GATES": "check_yes.py,check_req.py"}\n'
-        )
-        seen_off = []
-
-        def _rec_off(f, p):
-            seen_off.append((f, p))
-            return 0, ""
-
-        rc_off = run_changed(rt, "changed.txt", runner=_rec_off)
-        if rc_off != 0 or seen_off != [("zreflect/check_req.py", "changed.txt")]:
-            return False
-        open(os.path.join(zd, "broken.py"), "w", encoding="utf-8").write("def (:\n")
-        with contextlib.redirect_stderr(io.StringIO()):
-            rc_err = run_changed(rt, "changed.txt", runner=_rec_off)
-        return rc_err != 0
+        rc = run_changed(d, "list.txt", runner=_rec)
+        return rc == 0 and seen == [("zreflect/check_c.py", "list.txt")]
+    finally:
+        shutil.rmtree(d, True)
 
 
-def _lang_invariant_skipped_ok():
-    with tempfile.TemporaryDirectory() as rt:
-        zd = os.path.join(rt, "zreflect")
-        os.makedirs(zd)
-        open(os.path.join(zd, "mod_inv.py"), "w", encoding="utf-8").write(
-            'MODULE = {"selftest": True, "lang_invariant": True}\n'
-            'import sys\nif "--selftest" in sys.argv: pass\n'
-        )
-        open(os.path.join(zd, "mod_lang.py"), "w", encoding="utf-8").write(
-            'MODULE = {"selftest": True}\n'
-            'import sys\nif "--selftest" in sys.argv: pass\n'
-        )
-        full, err1 = _prepare_module_targets(rt, lang_smoke=False)
-        smoke, err2 = _prepare_module_targets(rt, lang_smoke=True)
-        return (not err1 and not err2
-                and full == ["zreflect/mod_inv.py", "zreflect/mod_lang.py"]
-                and smoke == ["zreflect/mod_lang.py"])
+def _t_lang_inv_skipped() -> bool:
+    d = _fixture(
+        {
+            "zreflect/trust.py": 'import sys\nif "--selftest" in sys.argv: pass\n',
+            "zreflect/doc.py": 'import sys\nif "--selftest" in sys.argv: pass\n',
+        },
+        {},
+    )
+    try:
+        full, miss = _module_files(d, lang_smoke=False)
+        smoke, _ = _module_files(d, lang_smoke=True)
+        return not miss and "zreflect/trust.py" in full and "zreflect/trust.py" not in smoke and "zreflect/doc.py" in smoke
+    finally:
+        shutil.rmtree(d, True)
 
 
 def _cases():
-    gs, missing = gates()
-    fake_g = [{"file": "zreflect/check_x.py", "name": "check_x", "desc": "d",
-               "knobs": ("REFLECT_DOCTOR",),
-               "runs_at": "commit", "optional": False, "parallel": None}]
     return [
-        ("harness.good_gate_is_green",
-         lambda: _fixture({"zreflect/check_ok.py": GOOD_GATE % 3}, listing=["zreflect/check_ok.py"])[0]),
-        ("★ harness.gate_without_selftest_entry_is_red",
-         lambda: not _fixture({"zreflect/check_silent.py": "import sys\nsys.exit(0)\n"},
-                              listing=["zreflect/check_silent.py"])[0]),
-        ("★ harness.gate_that_cannot_go_red_is_red",
-         lambda: not _fixture(
-             {"zreflect/check_bad.py":
-              'import sys\nprint("=== 1 PASS / 1 FAIL ===")\n'
-              'sys.exit(1 if "--selftest" in sys.argv else 0)\n'},
-             listing=["zreflect/check_bad.py"])[0]),
-        ("★ harness.gate_without_summary_is_red", _nosummary_is_red),
-        ("★ harness.missing_file_is_red",
-         lambda: not _fixture({}, listing=["zreflect/check_gone.py"])[0]),
-        ("★ harness.no_gates_at_all_is_red",
-         lambda: not _fixture({}, listing=[])[0]),
-        ("★ harness.summary_shape_can_red", _summary_shape_ok),
-        ("★ harness.undeclared_module_reported_cleanly", _undeclared_module_ok),
-        ("registry.real_gates_clean", lambda: len(gs) > 0 and problems(gs, missing) == []),
-        ("★ registry.missing_declaration_reported",
-         lambda: any(p.code == "registry.missing_declaration"
-                     for p in problems(gs, ["zreflect/check_orphan.py"],
-                                       mods=["m.py"], mods_missing=[], knob_problems=[], undeclared=[],
-                                       verify_trust=False))),
-        ("★ registry.unknown_phase_reported",
-         lambda: any(p.code == "registry.unknown_phase"
-                     for p in problems([dict(fake_g[0], runs_at="bogus")], [],
-                                       mods=["m.py"], mods_missing=[], knob_problems=[], undeclared=[],
-                                       verify_trust=False))),
-        ("★ harness.unknown_gate_knob_rejected", _gate_knobs_validation_ok),
-        ("★ registry.empty_roster",
-         lambda: any(p.code == "registry.empty_roster"
-                     for p in problems([], [], mods=["m.py"], mods_missing=[],
-                                       knob_problems=[], undeclared=[], verify_trust=False))),
-        ("★ registry.selftest_no_entry",
-         lambda: any(p.code == "registry.selftest_no_entry"
-                     for p in problems(gs, missing, mods=["m.py"], mods_missing=["m.py"],
-                                       knob_problems=[], undeclared=[], verify_trust=False))),
-        ("★ registry.undeclared_module",
-         lambda: any(p.code == "registry.undeclared_module"
-                     for p in problems(gs, missing, mods=["m.py"], mods_missing=[],
-                                       knob_problems=[], undeclared=["zreflect/stray.py"],
-                                       verify_trust=False))),
-        ("registry.plugins_discovered",
-         lambda: f"{knobs.dir_name('REFLECT_LOCAL_DIR')}/hook.py" in plugins()
-         and any(g["file"] == "zreflect/doctor.py" for g in gs)),
-        ("registry.emit_multi_bullets_bounded", _emit_bullets_ok),
-        ("★ registry.custom_phase_isolated_from_commit", _custom_phase_and_run_all_ok),
-        ("★ harness.run_changed_respects_flag_and_off", _run_changed_ok),
-        ("★ harness.lang_invariant_skipped_in_smoke", _lang_invariant_skipped_ok),
-        ("★ registry.off_policy_rejects_core_and_undeclared", _off_policy_ok),
-        ("★ registry.phase_tiers_and_local_parallel", _phase_tiers_and_local_parallel_ok),
-        ("★ registry.bad_flags_and_missing_run_phase_fail",
+        ("harness.good_gate_is_green", _t_good),
+        ("★ harness.gate_without_selftest_entry_is_red", _t_no_selftest),
+        ("★ harness.gate_that_cannot_go_red_is_red", _t_cannot_go_red),
+        ("★ harness.gate_without_summary_is_red", _t_no_summary),
+        ("★ harness.missing_and_empty_is_red", _t_missing_and_empty),
+        ("★ harness.off_policy_and_skip_rejected", _t_off_and_skip_policy),
+        ("★ harness.run_changed_substitutes_token", _t_run_changed),
+        ("★ harness.lang_invariant_skipped_in_smoke", _t_lang_inv_skipped),
+        ("★ harness.bad_flags_and_missing_phase_fail",
          lambda: main(["--run"]) == 2 and main(["--run", "--badflag"]) == 2 and main(["--run-changed"]) == 2),
     ]
 
-
-MODULE = {"selftest": True, "layer": 6}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.harness"), _cases, main))

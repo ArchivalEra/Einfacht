@@ -351,12 +351,5 @@ def _bad_timeout_fatals_ok():
             return run([]) == 2
 
 
-GATE = {
-    "knobs": ("REFLECT_FACTS", "REFLECT_REPLAY_TIMEOUT", "REFLECT_STEPS"),
-    "optional": True,
-    "parallel": False,
-    "orchestrator": True,
-}
-
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.facts_replay"), _cases, run))

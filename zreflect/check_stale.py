@@ -292,10 +292,5 @@ def _cases():
     )
 
 
-GATE = {
-    "knobs": ("REFLECT_DOCS", "REFLECT_FACTS", "REFLECT_HISTORY_SECS",
-              "REFLECT_RETIRED"),
-}
-
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.stale"), _cases, run))

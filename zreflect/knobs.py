@@ -51,7 +51,7 @@ REGISTRY = {
     "REFLECT_STEPS": ("path", "steps.json", "knobs.sem.reflect_steps"),
     "REFLECT_PRINCIPLES": ("path", "principles.json", "knobs.sem.reflect_principles"),
     "REFLECT_MEASURE_MODULE": ("value", "", "knobs.sem.reflect_measure_module"),
-    "REFLECT_PHASES": ("list", "", "knobs.sem.reflect_phases"),
+    "REFLECT_GATES": ("map", "", "knobs.sem.reflect_gates"),
     "REFLECT_LANG": ("value", "", "knobs.sem.reflect_lang"),
     "REFLECT_BASE_LANG": ("value", "en", "knobs.sem.reflect_base_lang"),
     "REFLECT_LANGS": ("list", "", "knobs.sem.reflect_langs"),
@@ -62,17 +62,17 @@ REGISTRY = {
     "REFLECT_OFF_GATES": ("list", "", "knobs.sem.reflect_off_gates"),
 }
 
-KINDS = ("file", "list", "dir", "path", "number", "positive_int", "bool", "value")
+KINDS = ("file", "list", "dir", "path", "number", "positive_int", "bool", "map", "value")
 CONFIG_NAME = "knobs.json"
 PARALLEL_KNOB = "REFLECT_PARALLEL"
+GATES_KNOB = "REFLECT_GATES"
+CHANGED_PHASE = "changed"
 RUNTIME_ENV_KNOBS = frozenset({"REFLECT_LANG"})
-BUILTIN_PHASES = ("commit", "start-of-work")
 OPTIONAL_EMPTY_KNOBS = frozenset({
     "REFLECT_READMES",
     "REFLECT_HISTORY",
     "REFLECT_RETIRED",
     "REFLECT_HISTORY_SECS",
-    "REFLECT_PHASES",
     "REFLECT_LANGS",
     "REFLECT_OFF_GATES",
 })
@@ -183,9 +183,9 @@ def _config_data(root=None):
 
 
 def repo_config(root=None):
-    """Read optional `<repo>/knobs.json` string entries (skips strict-bool `REFLECT_PARALLEL`)."""
+    """Read optional `<repo>/knobs.json` string entries (skips `REFLECT_PARALLEL` / `REFLECT_GATES`)."""
     return {k: v.strip() for k, v in _config_data(root).items()
-            if isinstance(k, str) and k != PARALLEL_KNOB and isinstance(v, str)}
+            if isinstance(k, str) and k not in (PARALLEL_KNOB, GATES_KNOB) and isinstance(v, str)}
 
 
 def parallel_with_status(root=None) -> tuple[bool | None, KnobIssue | None]:
@@ -301,21 +301,76 @@ def dir_name(name, root=None) -> str:
     return cleaned or REGISTRY[name][1]
 
 
+def _gate_step_ok(item: object) -> bool:
+    if not isinstance(item, dict):
+        return False
+    argv = item.get("argv")
+    if not (isinstance(argv, list) and argv and all(isinstance(a, str) and a for a in argv)):
+        return False
+    if "parallel" in item and not isinstance(item["parallel"], bool):
+        return False
+    if "rc" in item:
+        rc = item["rc"]
+        if isinstance(rc, bool) or not isinstance(rc, int) or not (0 <= rc <= 255):
+            return False
+    return True
+
+
+def _gates_entry_problems(val: object) -> list[KnobIssue]:
+    if not isinstance(val, dict) or not val:
+        return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
+    for phase, entries in val.items():
+        if not isinstance(phase, str) or not phase.strip():
+            return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
+        if not isinstance(entries, list) or not entries:
+            return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
+        if not all(_gate_step_ok(it) for it in entries):
+            return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
+    return []
+
+
+def gates_map(root=None) -> dict[str, list[dict[str, Any]]]:
+    """Return validated `REFLECT_GATES` (`{phase: [step_dict, ...]}`) from `knobs.json`, else `{}`."""
+    raw_val = _config_data(root).get(GATES_KNOB)
+    if raw_val is None or _gates_entry_problems(raw_val):
+        return {}
+    return {p: [dict(it) for it in entries] for p, entries in raw_val.items()}
+
+
+def gate_entries(phase: str, root=None) -> list[dict[str, Any]]:
+    """Return step entries declared for `phase` in `REFLECT_GATES`."""
+    return list(gates_map(root).get(phase) or ())
+
+
+def step_script_path(step: dict[str, Any]) -> str | None:
+    """Extract the first `.py` script token from a step's `argv` (normalized forward slashes)."""
+    argv = step.get("argv")
+    if not isinstance(argv, list):
+        return None
+    for tok in argv:
+        if isinstance(tok, str):
+            norm = tok.replace("\\", "/")
+            if norm.endswith(".py"):
+                return norm.lstrip("./")
+    return None
+
+
+def gate_scripts(root=None, *, include_changed: bool = True) -> list[str]:
+    """Return unique ordered `.py` script paths referenced across `REFLECT_GATES`."""
+    seen: list[str] = []
+    for phase, entries in gates_map(root).items():
+        if not include_changed and phase == CHANGED_PHASE:
+            continue
+        for st in entries:
+            rel = step_script_path(st)
+            if rel and rel not in seen:
+                seen.append(rel)
+    return seen
+
+
 def phases(root=None) -> tuple[str, ...]:
-    """Return built-in phases plus unique declared extra phases in order."""
-    out = list(BUILTIN_PHASES)
-    for name in get_list("REFLECT_PHASES", root):
-        if name not in out:
-            out.append(name)
-    return tuple(out)
-
-
-def phases_problems(root=None) -> list[KnobIssue]:
-    """Report built-in phase names repeated in `REFLECT_PHASES`."""
-    dup = [p for p in get_list("REFLECT_PHASES", root) if p in BUILTIN_PHASES]
-    if not dup:
-        return []
-    return [_issue("knobs.builtin_phase_repeated", phases=", ".join(sorted(set(dup))))]
+    """Return declared runnable phase names from `REFLECT_GATES` (excluding `changed`)."""
+    return tuple(p for p in gates_map(root) if p != CHANGED_PHASE)
 
 
 def repo_path(name, root=None):
@@ -367,17 +422,23 @@ def _config_kind_problem(base, k, val):
     return _check_path_target(base, k, val, knd)
 
 
+def _list_entry_problems(k, v):
+    if any(not isinstance(item, str) or not item.strip() for item in v):
+        return [_issue("knobs.config_invalid_value", knob=k)]
+    if not v and k not in OPTIONAL_EMPTY_KNOBS:
+        return [_issue("knobs.config_invalid_value", knob=k)]
+    return []
+
+
 def _config_entry_problems(base, k, v):
     if k not in REGISTRY:
         return [_issue("knobs.phantom_token", token=k)]
     if k == PARALLEL_KNOB:
         return [] if isinstance(v, bool) else [_issue("knobs.config_invalid_bool", knob=k)]
+    if k == GATES_KNOB:
+        return _gates_entry_problems(v)
     if REGISTRY[k][0] == "list" and isinstance(v, list):
-        if any(not isinstance(item, str) or not item.strip() for item in v):
-            return [_issue("knobs.config_invalid_value", knob=k)]
-        if not v:
-            return [] if k in OPTIONAL_EMPTY_KNOBS else [_issue("knobs.config_invalid_value", knob=k)]
-        return []
+        return _list_entry_problems(k, v)
     if not isinstance(v, str):
         return [_issue("knobs.config_invalid_value", knob=k)]
     val = v.strip()
@@ -387,7 +448,7 @@ def _config_entry_problems(base, k, v):
 
 
 def config_problems(root=None) -> list[KnobIssue]:
-    """Validate `<repo>/knobs.json` structure, keys, strict-bool `REFLECT_PARALLEL`, targets, and env bans."""
+    """Validate `<repo>/knobs.json` structure, keys, strict-bool `REFLECT_PARALLEL`, `REFLECT_GATES`, targets, and env bans."""
     probs = [_issue("knobs.env_forbidden", knob=k) for k in sorted(REGISTRY)
              if k not in RUNTIME_ENV_KNOBS and k in os.environ]
     base = repo_root(root)
@@ -397,9 +458,7 @@ def config_problems(root=None) -> list[KnobIssue]:
     data, err = load_json_dict(path)
     if err is not None or data is None:
         return probs + [_issue("knobs.config_corrupt", path=CONFIG_NAME, error=err)]
-    return (probs
-            + [p for k, v in sorted(data.items()) for p in _config_entry_problems(base, k, v)]
-            + phases_problems(root))
+    return probs + [p for k, v in sorted(data.items()) for p in _config_entry_problems(base, k, v)]
 
 
 def _docs_follow_case():
@@ -540,6 +599,39 @@ def _parallel_strict_case():
             os.environ[PARALLEL_KNOB] = prev
 
 
+def _gates_knob_case(d, cfg_p):
+    with open(cfg_p, "w", encoding="utf-8") as fh:
+        json.dump({
+            "REFLECT_GATES": {
+                "commit": [{"argv": ["{python}", "zreflect/check_a.py"], "parallel": False}],
+                "lab": [{"argv": ["{python}", "reflect-local/check_l.py"]}],
+                "changed": [{"argv": ["{python}", "zreflect/check_a.py", "--changed", "{changed}"]}],
+            },
+        }, fh)
+    if (config_problems(d) != []
+            or phases(d) != ("commit", "lab")
+            or gate_scripts(d) != ["zreflect/check_a.py", "reflect-local/check_l.py"]
+            or gate_scripts(d, include_changed=False) != ["zreflect/check_a.py", "reflect-local/check_l.py"]
+            or len(gate_entries("commit", d)) != 1
+            or gate_entries("commit", d)[0]["parallel"] is not False):
+        return False
+    bad_gates: tuple[object, ...] = (
+        {},
+        {"commit": []},
+        {"commit": [{"argv": []}]},
+        {"commit": [{"argv": ["{python}"], "parallel": "false"}]},
+        {"commit": [{"argv": ["{python}"], "rc": True}]},
+        "commit",
+    )
+    for bad in bad_gates:
+        with open(cfg_p, "w", encoding="utf-8") as fh:
+            json.dump({"REFLECT_GATES": bad}, fh)
+        if not any(p.code == "knobs.config_invalid_value" and p.params.get("knob") == GATES_KNOB
+                   for p in config_problems(d)):
+            return False
+    return True
+
+
 def _primitives_case():
     import tempfile  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as d:
@@ -572,14 +664,7 @@ def _primitives_case():
                 or get("REFLECT_FACTS", d, overrides={"REFLECT_FACTS": "other.json"}) != "other.json"
                 or get("REFLECT_FACTS", d, overrides={"REFLECT_FACTS": " "}) != default("REFLECT_FACTS")):
             return False
-        with open(cfg_p, "w", encoding="utf-8") as fh:
-            fh.write('{"REFLECT_PHASES": "custom, commit, custom, deploy"}\n')
-        probs = config_problems(d)
-        return (phases(d) == ("commit", "start-of-work", "custom", "deploy")
-                and len(phases_problems(d)) == 1
-                and phases_problems(d)[0].code == "knobs.builtin_phase_repeated"
-                and phases_problems(d)[0].params.get("phases") == "commit"
-                and any(p.code == "knobs.builtin_phase_repeated" for p in probs))
+        return _gates_knob_case(d, cfg_p)
 
 
 def _positive_int_and_runtime_case():
@@ -701,8 +786,6 @@ def _cases():
         ("knobs.get_and_helpers", _get_helpers_case),
     ]
 
-
-MODULE = {"selftest": True, "layer": 0}
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

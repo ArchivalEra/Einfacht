@@ -603,8 +603,6 @@ def _selftest():
         lambda _argv: (print(M("i18n.module_banner"), file=sys.stderr) or 2))
 
 
-MODULE = {"selftest": True, "layer": 1}
-
 if __name__ == "__main__":
     import i18n as _mod  # noqa: PLC0415
     sys.exit(_mod._selftest())

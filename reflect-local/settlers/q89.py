@@ -52,8 +52,7 @@ def _slim_and_config_ok():
         include_principles=True,
     )
     replay_ok = (
-        "scopes" not in check_facts_replay.GATE
-        and not replay_res["problems"]
+        not replay_res["problems"]
         and replay_res["ok"] == 1 + len(rule_entries)
         and bool(local_ids)
         and local_ids <= set(rule_entries)

@@ -20,12 +20,9 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
 import knobs  # noqa: E402
-import meta  # noqa: E402
 import steps  # noqa: E402
 import trust_core  # noqa: E402
 from i18n import M, fatal, main_selftest_or  # noqa: E402
-
-MODULE = {"selftest": True, "lang_invariant": True, "layer": 4}
 
 SEAL_NAME = "SEAL.json"
 ATTEST_BUNDLE_NAME = trust_core.ATTEST_BUNDLE_NAME
@@ -1110,7 +1107,7 @@ def _src_registry_knobs(src_z):
 def _has_legacy_meta_fn(path):
     """True iff `path` is a historical gate script declaring a top-level `def meta():`."""
     fname = os.path.basename(path)
-    if (not meta.is_gate_candidate(fname)
+    if (not doc.is_gate_candidate(fname)
             or not os.path.isfile(path) or os.path.islink(path)):
         return False
     try:
@@ -1124,10 +1121,17 @@ def _has_legacy_meta_fn(path):
 def _dir_gates(zdir):
     if os.path.islink(zdir) or not os.path.isdir(zdir):
         return set()
+    root = os.path.dirname(os.path.abspath(zdir))
+    configured = {
+        os.path.basename(rel) for rel in knobs.gate_scripts(root)
+        if rel.startswith("zreflect/")
+    }
     out = set()
     for fname in os.listdir(zdir):
         full = os.path.join(zdir, fname)
-        if not os.path.islink(full) and (meta.is_gate_file(full) or _has_legacy_meta_fn(full)):
+        if not os.path.islink(full) and os.path.isfile(full) and (
+            fname in configured or doc.is_gate_candidate(fname) or _has_legacy_meta_fn(full)
+        ):
             out.add(fname)
     return out
 

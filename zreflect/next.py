@@ -64,8 +64,6 @@ import doc  # noqa: E402
 import knobs  # noqa: E402
 from i18n import M, Message, main_selftest_or  # noqa: E402
 
-MODULE = {"selftest": True, "layer": 4}
-
 # How many entries each category may list at most. **The budget is the
 # interface**: enlarging it makes `SECTION_MAX` and `next.section_budget_holds`
 # demand a recount together (which is exactly what you want).

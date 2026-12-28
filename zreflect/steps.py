@@ -30,8 +30,6 @@ import threading
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, TypeVar
 
-MODULE = {"selftest": True, "layer": 0}
-
 STEPS_FILE = "steps.json"
 STEP_ENV = "EINFACHT_STEP"
 REPLAY_DEPTH_ENV = "EINFACHT_REPLAY_DEPTH"

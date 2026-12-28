@@ -390,10 +390,6 @@ def _cases():
                 lambda: _default_root_case())])
 
 
-GATE = {
-    "knobs": ("REFLECT_SNAPSHOT_ROOT",),
-}
-
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:],
                               M("gate.title.snapshot"), _cases(), run))

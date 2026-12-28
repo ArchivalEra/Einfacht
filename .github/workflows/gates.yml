@@ -70,7 +70,7 @@ jobs:
           python zreflect/trust.py --verify-seal
           python zreflect/harness.py --gates
           python zreflect/harness.py --selftest-modules
-          # 执行面唯一产地（C1）：按 REFLECT_PHASES 执行全部闸门，聚合 ran/off/failed
+          # 执行面唯一产地（C1）：按 knobs.json REFLECT_GATES 执行全部阶段，聚合 ran/off/failed
           python zreflect/harness.py --run-all
 
       # ── 第二档：ruff（判据在 ruff.toml，唯一产地）──

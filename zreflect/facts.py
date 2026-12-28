@@ -13,7 +13,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
 import knobs  # noqa: E402
-import meta  # noqa: E402
 import steps as steps_mod  # noqa: E402
 from i18n import M, Message, fatal, fatal_exit, main_selftest_or  # noqa: E402
 
@@ -347,30 +346,39 @@ def cmd_get(argv):
     return 0
 
 
+def _default_gates_config():
+    return {
+        "changed": [
+            {"argv": ["{python}", "zreflect/check_readme_sync.py", "--changed", "{changed}"]},
+        ],
+        "commit": [
+            {"argv": ["{python}", "zreflect/check_facts.py"]},
+            {"argv": ["{python}", "zreflect/check_facts_replay.py"], "parallel": False},
+            {"argv": ["{python}", "zreflect/check_i18n.py"]},
+            {"argv": ["{python}", "zreflect/check_questions.py"], "parallel": False},
+            {"argv": ["{python}", "zreflect/check_readme_sync.py"]},
+            {"argv": ["{python}", "zreflect/check_secrets.py"]},
+            {"argv": ["{python}", "zreflect/check_snapshots.py"]},
+            {"argv": ["{python}", "zreflect/check_stale.py"]},
+        ],
+        "start-of-work": [
+            {"argv": ["{python}", "zreflect/check_history.py"]},
+            {"argv": ["{python}", "zreflect/doctor.py"]},
+        ],
+    }
+
+
 def _init_skeleton(root):
-    import trust_core  # noqa: PLC0415
     default_readme = knobs.default("REFLECT_READMES").split(",")[0].strip()
     readme_name = (knobs.get_list("REFLECT_READMES", root, empty_means_off=True) or [default_readme])[0]
     default_doc = knobs.default("REFLECT_DOCS").split(",")[0].strip()
     doc_name = (knobs.get_list("REFLECT_DOCS", root) or [default_doc])[0]
     facts_name = knobs.get("REFLECT_FACTS", root)
-    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", root)
     prin_path = knobs.repo_path("REFLECT_PRINCIPLES", root)
     try:
         prin_rel = os.path.relpath(prin_path, root).replace(os.sep, "/") if prin_path else knobs.default("REFLECT_PRINCIPLES")
     except ValueError:
         prin_rel = prin_path or knobs.default("REFLECT_PRINCIPLES")
-    init_off_knobs = set(trust_core.POLICY_KNOBS) - {"REFLECT_SECRETS"}
-    ldir = os.path.join(root, ldir_name)
-    disc = meta.discover_all(
-        knobs.zdir(),
-        ldir if os.path.isdir(ldir) else None,
-        local_prefix=ldir_name,
-    )
-    off_gates = ",".join(sorted(
-        os.path.basename(g["file"]) for g in disc["gs"]
-        if g.get("optional") and (set(g.get("knobs") or ()) & init_off_knobs)
-    ))
     sk = {
         knobs.get("REFLECT_SECRETS", root): json.dumps({
             "paths": ["."],
@@ -383,8 +391,9 @@ def _init_skeleton(root):
                    f"measured state lives in `{facts_name}`.\n\n```bash\n"
                    "python3 zreflect/harness.py --run commit\npython3 zreflect/harness.py\n```\n"),
         knobs.CONFIG_NAME: json.dumps({
+            "REFLECT_GATES": _default_gates_config(),
             "REFLECT_PARALLEL": False,
-            "REFLECT_OFF_GATES": off_gates,
+            "REFLECT_OFF_GATES": "doctor.py",
         }, indent=2) + "\n",
     }
     history_name = knobs.get_optional("REFLECT_HISTORY", root)
@@ -765,8 +774,6 @@ def _cases():
          lambda: _with_temp_repo(_custom_measure_roundtrip_ok)),
     ]
 
-
-MODULE = {"selftest": True, "lang_invariant": True, "layer": 5}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.facts_cli"), _cases, main))
