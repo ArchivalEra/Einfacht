@@ -1,7 +1,6 @@
 # <img src=".github/banner.svg" alt="Einfacht: a terminal session with three real rc=1 rejections and their fixes: check_facts (unsourced number in STATE.md, fixed by citing a ledger key), check_secrets (leaked AWS access key, fixed by removing the file), and trust.py --verify-seal (tampered sealed core file, fixed by git restore); each re-run returns rc=0.">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
-[![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
 [![attest-suite](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml)
 [![approver-ci](https://github.com/PlumHelper/Einfacht-Approver/actions/workflows/ci.yml/badge.svg)](https://github.com/PlumHelper/Einfacht-Approver/actions/workflows/ci.yml)
 ![platform](https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows-2A6DB2)

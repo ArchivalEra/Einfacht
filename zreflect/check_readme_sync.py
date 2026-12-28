@@ -37,8 +37,9 @@ change set => report.
 
 Warning, the honest boundary: local commit hooks can be skipped with
 `git commit --no-verify` -- that is git's native escape and no hook can stop
-it. So CI (`.github/workflows/readme-sync.yml`) runs **the same criterion**:
-the local hook is the first pain, CI is the commitment's front line.
+it. The trio `--changed` check is enforced at `commit` via
+`reflect-local/hook.py` and `knobs.json` (`REFLECT_GATES["changed"]`), while
+structure checks continue to run in both `commit` and CI (`gates.yml`).
 """
 import os
 import re

@@ -49,7 +49,7 @@
     "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
     "reflect-local/settlers/q85.py": "49ae729a47233302daa6f90df00fe48780a568659995bea5e87329a135de248a",
     "reflect-local/settlers/q86.py": "fe965728225f58b4593f313b75c9811b05c97993ba867cacf7053f8fd341444f",
-    "reflect-local/settlers/q87.py": "b983ffdc8e8da19db93fe1b21b3242a283d9cc96c977531280c26878ab6f8937",
+    "reflect-local/settlers/q87.py": "326a841a479c59ac89f392633b02e03fc3de9b894378a3b9e9f3655311dbf7dc",
     "reflect-local/settlers/q88.py": "b415e9d72ba9c001808b2e72047b82194a14e94fd95f5f949fc7a92c76ee2d5e",
     "reflect-local/settlers/q89.py": "aedf8545a9beca174f01f94f34d4fe9980f4a04cb056d45901450a02163e289a",
     "reflect-local/settlers/q90.py": "105b632817d0359a5993566e85267574f8d32bdffa047788fccc81aa7a0764bf",
@@ -114,7 +114,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 50,
-  "suite_tree_sha256": "1639379fd2d3303a80eebe044e2ccccbded38a8d98764b557657d4b5f5223442",
+  "suite_tree_sha256": "0aeee019414e7692224ab065b58e353676a25e07b97ddadf2aa5f428abc26041",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

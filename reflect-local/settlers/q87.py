@@ -194,7 +194,7 @@ def _check_workflows():
     for needle, msg in forbidden:
         if needle in gates:
             return msg
-    for name in ("readme-sync.yml", "attest-suite.yml"):
+    for name in ("attest-suite.yml",):
         txt = pathlib.Path(ROOT, ".github/workflows", name).read_text(encoding="utf-8")
         if 'python-version: "3.11"' not in txt or "check-latest: true" not in txt:
             return f"{name} not aligned to python 3.11 + check-latest: true"

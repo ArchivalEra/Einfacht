@@ -6,7 +6,7 @@
   "zreflect/check_history.py": "cc77562c4a4029db775885b9b8cfb6dc6e41741176b922b48b4a76120a2e0437",
   "zreflect/check_i18n.py": "83ef952ed46ae04f4aef64f121349aae3d849dabda1e3e4f8fe6ff84c469ade6",
   "zreflect/check_questions.py": "31e5d3ea535cb72b4dd0da6376b4c3807330691340f4c323889f478982476bdc",
-  "zreflect/check_readme_sync.py": "caa43f9bec7a35466890730d086851db23b34e83d88017376559ac8da20c11bf",
+  "zreflect/check_readme_sync.py": "dd2ac330d80753a0540d5ef2e0b3406b65f19c766a265e3e4bab9760fe718078",
   "zreflect/check_secrets.py": "805b2446bdd7e008d2dabe6d43ada5271ce36067ccf798ebb25c95fb79b66920",
   "zreflect/check_snapshots.py": "1d722fd820dd4c7c2177a694d0bf1a36eb5d1e01baa52b1850dfe50056f0e8ce",
   "zreflect/check_stale.py": "ffcdde80109ad0daa4bd6b6e53766c5bc122f783ce4acb3f4a586e474438e94a",
@@ -26,6 +26,6 @@
   "zreflect/trust_core.py": "bd40c68b7c6061ded2bd41b3c4d85d17b25882394d6cbd4637f8249b45cdcf4d"
  },
  "suite_seq": 50,
- "tree_sha256": "1639379fd2d3303a80eebe044e2ccccbded38a8d98764b557657d4b5f5223442",
+ "tree_sha256": "0aeee019414e7692224ab065b58e353676a25e07b97ddadf2aa5f428abc26041",
  "upstream_repo": "ArchivalEra/Einfacht"
 }

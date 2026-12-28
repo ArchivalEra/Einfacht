@@ -1,7 +1,6 @@
 # <img src=".github/banner.svg" alt="Einfacht：一段终端会话，三次真实 rc=1 拦截及修法——check_facts 拦下 STATE.md 无出处裸数字（改为引用台账键）、check_secrets 拦下泄露的 AWS 访问密钥（删掉文件后解除）、trust.py --verify-seal 拦下被改动的封印核心文件（git restore 还原）；每次重跑都回到 rc=0。">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
-[![readme-sync](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/readme-sync.yml)
 [![attest-suite](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml)
 [![approver-ci](https://github.com/PlumHelper/Einfacht-Approver/actions/workflows/ci.yml/badge.svg)](https://github.com/PlumHelper/Einfacht-Approver/actions/workflows/ci.yml)
 ![platform](https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows-2A6DB2)
