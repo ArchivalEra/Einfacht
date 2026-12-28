@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
@@ -919,7 +920,10 @@ def verify_pr_base(base_ref, root=None, receipt=None):
     if not cur_anc:
         return [M("approval.anchors_broken")]
     rec = receipt if receipt is not None else load_receipt(root=rt)
-    int_probs = _check_integrity(cur_anc, rt, rec, baseline=head_anc)
+    rname = cur_anc.get("repo") or repo_id(rt)
+    int_probs = trust_core.verify_upgrade_commit(
+        head_anc, cur_anc, repo_name=rname, receipt=rec, verify_sig_fn=verify_signature,
+    )
     if int_probs:
         return int_probs
     return _verify_anchor_lock(rt, zd, data, cur_anc, rec, ref=base_ref)
@@ -1126,68 +1130,6 @@ def cmd_migrate(argv=()):
     return 0
 
 
-def _upgrade_target_contract(dst_anc, seal_d, src, *, target_workflow=None, target_ref=None):
-    h_repo, h_wf, h_ref = trust_core.upstream_static_contract(dst_anc)
-    t_repo = seal_d.get("upstream_repo") or h_repo
-    src_anc = load_anchors(src) if src else None
-    src_c = src_anc if (isinstance(src_anc, dict) and t_repo in (src_anc.get("upstream_repo"), src_anc.get("repo"))) else {}
-    same_repo = t_repo == h_repo
-    wf = target_workflow or seal_d.get("upstream_workflow") or src_c.get("upstream_workflow") or (h_wf if same_repo else None)
-    ref = target_ref or seal_d.get("upstream_ref") or src_c.get("upstream_ref") or (h_ref if same_repo else None)
-    return trust_core.upstream_static_contract({
-        "upstream_repo": t_repo, "upstream_workflow": wf, "upstream_ref": ref,
-    })
-
-
-def _check_upgrade_lock(dst_anc, seal_d, src_z, *, dst=None, src=None,
-                        verify_attest_fn=None, target_workflow=None, target_ref=None):
-    t_repo, t_wf, t_ref = _upgrade_target_contract(
-        dst_anc, seal_d, src, target_workflow=target_workflow, target_ref=target_ref,
-    )
-    tr = trust_core.classify_suite_transition(
-        dst_anc, seal_d, target_workflow=t_wf, target_ref=t_ref, is_seal=True,
-    )
-    if tr is None:
-        return M("approval.anchors_broken"), ()
-    switched = tr["kind"] in ("switch", "downgrade")
-    up_meta = (t_repo, t_wf, t_ref, switched)
-    if switched:
-        sw_probs = verify_suite_switch(
-            dst_anc, seal_d, root=dst,
-            target_upstream_workflow=t_wf, target_upstream_ref=t_ref,
-        )
-        if sw_probs:
-            return sw_probs[0], up_meta
-    if tr["new_seq"] != tr["old_seq"] or tr["tree_changed"] or switched:
-        bundle_p = os.path.join(src_z, ATTEST_BUNDLE_NAME)
-        probs = _verify_seal_attestation(
-            src_z, seal_d, (t_repo, t_wf, t_ref),
-            bundle_path=bundle_p if os.path.isfile(bundle_p) else None,
-            verify_attest_fn=verify_attest_fn,
-        )
-        if probs:
-            return probs[0], up_meta
-    return None, up_meta
-
-
-def _validate_upgrade_source(src, dst_anc, *, dst=None,
-                             verify_attest_fn=None, target_workflow=None, target_ref=None):
-    src_z = os.path.join(src, "zreflect")
-    _zd, seal_d, probs = load_verified_seal(src, src_z)
-    if probs or not seal_d:
-        return None, (), probs[0] if probs else M("seal.broken", path=seal_path(src_z))
-    t_repo, t_wf, t_ref = trust_core.upstream_static_contract(seal_d)
-    up_meta = (t_repo, t_wf, t_ref, False)
-    if dst_anc:
-        lock_err, up_meta = _check_upgrade_lock(
-            dst_anc, seal_d, src_z, dst=dst, src=src,
-            verify_attest_fn=verify_attest_fn, target_workflow=target_workflow, target_ref=target_ref,
-        )
-        if lock_err:
-            return None, up_meta, lock_err
-    return seal_d, up_meta, None
-
-
 def _post_upgrade_refresh(dst):
     sub_env = dict(os.environ, GATE_REPO=dst)
     r = subprocess.run([sys.executable, _FACTS_REL, "--accept-changes", "--allow-drop"],
@@ -1225,49 +1167,52 @@ def _src_registry_knobs(src_z):
     return None
 
 
+def _has_legacy_meta_fn(path):
+    """True iff `path` is a historical gate script declaring a top-level `def meta():`."""
+    fname = os.path.basename(path)
+    if not (fname.endswith(".py") and (fname.startswith("check_") or fname == "doctor.py")):
+        return False
+    if not os.path.isfile(path) or os.path.islink(path):
+        return False
+    try:
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=path)
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return False
+    return any(isinstance(n, ast.FunctionDef) and n.name == "meta" for n in tree.body)
+
+
 def _dir_gates(zdir):
     if not os.path.isdir(zdir):
         return set()
-    return {f for f in os.listdir(zdir) if meta.is_gate_file(os.path.join(zdir, f))}
+    out = set()
+    for fname in os.listdir(zdir):
+        full = os.path.join(zdir, fname)
+        if meta.is_gate_file(full) or _has_legacy_meta_fn(full):
+            out.add(fname)
+    return out
 
 
 def compat_report(src, dst=None):
-    """Statelessly compare current `dst` state against target `src` suite (no upgrade history required)."""
+    """Statelessly compare current `dst` state against target `src` suite."""
     dst_rt = dst or gate.GATE_REPO
     src_z, dst_z = os.path.join(src, "zreflect"), os.path.join(dst_rt, "zreflect")
     dst_anc = load_anchors(dst_rt) or {}
+    head_anc, _ = _baseline_anchors(dst_rt)
     seal_d, _ = load_seal(seal_path(src_z))
-    old_seq = trust_core.safe_int(dst_anc.get("suite_seq"), 0) or 0
-    new_seq = trust_core.safe_int((seal_d or {}).get("suite_seq"), 0) or 0
-    old_up = dst_anc.get("upstream_repo") or trust_core.TRUSTED_UPSTREAM_REPO
-    new_up = (seal_d or {}).get("upstream_repo") or old_up
-    src_gates, dst_gates = _dir_gates(src_z), _dir_gates(dst_z)
-    src_reg = _src_registry_knobs(src_z)
-    cfg = _load_json_dict(os.path.join(dst_rt, _KNOBS_JSON)) or {}
-    retired_knobs = (
-        sorted(k for k in cfg if isinstance(k, str) and k.startswith("REFLECT_") and k not in src_reg)
-        if src_reg is not None else []
+    diff = trust_core.classify_compat(
+        head_anc or dst_anc, seal_d,
+        dst_gates=_dir_gates(dst_z),
+        src_gates=_dir_gates(src_z),
+        dst_knobs=_load_json_dict(os.path.join(dst_rt, _KNOBS_JSON)) or {},
+        src_registry=_src_registry_knobs(src_z),
+        off_gates=knobs.get_list("REFLECT_OFF_GATES", dst_rt),
     )
-    carriers = [f"{k}={cfg[k]!r}" for k in retired_knobs if cfg.get(k)]
-    off_gates = sorted(knobs.get_list("REFLECT_OFF_GATES", dst_rt))
-    direction = ("switch" if new_up != old_up else
-                 ("downgrade" if new_seq < old_seq else ("upgrade" if new_seq > old_seq else "same")))
-    return {
-        "direction": direction,
-        "from_upstream": old_up,
-        "to_upstream": new_up,
-        "from_seq": old_seq,
-        "to_seq": new_seq,
-        "added_gates": sorted(src_gates - dst_gates),
-        "retired_gates": sorted(dst_gates - src_gates),
-        "retired_knobs": retired_knobs,
-        "retired_carriers": carriers,
-        "stale_off_gates": sorted(g for g in off_gates if src_gates and g not in src_gates),
-    }
+    return diff.as_dict()
 
 
 def format_compat_hints(rep):
-    """Format `compat_report` into `i18n` messages (`Message`) for upgrades, downgrades, and distro switches."""
+    """Format `compat_report` into `i18n` messages (`Message`) for upgrades and switches."""
     msgs = [M(
         "trust.compat_summary",
         direction=rep.get("direction", "same"),
@@ -1276,43 +1221,126 @@ def format_compat_hints(rep):
         to_up=rep.get("to_upstream", ""),
         to_seq=rep.get("to_seq", 0),
     )]
-    for kind in ("added_gates", "retired_gates", "retired_knobs", "retired_carriers", "stale_off_gates"):
+    kinds = (
+        "added_gates", "retired_gates", "retired_knobs",
+        "retired_carriers", "stale_off_gates", "legacy_anchor_fields",
+    )
+    for kind in kinds:
         vals = rep.get(kind) or ()
         if vals:
             msgs.append(M("trust.compat_hint", kind=kind, items=", ".join(vals)))
     return msgs
 
 
-def _prepare_upgrade(src, dst, *, rep=None, verify_attest_fn=None, target_workflow=None, target_ref=None):
-    dst_anc, anc_err = _require_anchors_or_head(dst)
-    if anc_err:
-        return None, None, anc_err[0]
-    head_anc, _ = _baseline_anchors(dst)
-    base_anc = head_anc or dst_anc
-    seal_d, up_meta, err = _validate_upgrade_source(
-        src, base_anc, dst=dst, verify_attest_fn=verify_attest_fn,
-        target_workflow=target_workflow, target_ref=target_ref,
+class UpgradePorts(NamedTuple):
+    """Injected ports for transactional upgrades (HTTP Approver is intentionally excluded)."""
+    read_snapshot: object
+    backup: object
+    swap_and_refresh: object
+    measure_post: object
+    write_anchors_atomic: object
+    verify_post: object
+    rollback: object
+    cleanup: object
+    verify_sig: object
+    verify_attest: object
+    repo_id: object
+
+
+def _read_upgrade_snapshot(src, dst):
+    src_z, dst_z = os.path.join(src, "zreflect"), os.path.join(dst, "zreflect")
+    seal_d, _err = load_seal(seal_path(src_z))
+    unsafe = tuple(_suite_unsafe_files(src, src_z))
+    src_files = {} if unsafe else {
+        rel: _sha256_norm_file(os.path.join(src, rel)) or ""
+        for rel in _collect_suite_relpaths(src, src_z)
+    }
+    bundle_p = os.path.join(src_z, ATTEST_BUNDLE_NAME)
+    bundle_raw = load_suite_attestation(src_z, bundle_path=bundle_p) if os.path.isfile(bundle_p) else None
+    head_anc, head_err = _baseline_anchors(dst)
+    dst_anc = load_anchors(dst)
+    return trust_core.UpgradeSnapshot(
+        src_seal=seal_d,
+        src_seal_sha256=_sha256_norm_file(seal_path(src_z)) or "",
+        src_files=src_files,
+        src_bundle_raw=bundle_raw,
+        src_anchors=load_anchors(src),
+        src_registry=_src_registry_knobs(src_z),
+        src_gates=_dir_gates(src_z),
+        dst_anchors=dst_anc,
+        dst_head_anchors=head_anc,
+        dst_head_err=head_err,
+        dst_knobs=_load_json_dict(os.path.join(dst, _KNOBS_JSON)) or {},
+        dst_gates=_dir_gates(dst_z),
+        dst_off_gates=sorted(knobs.get_list("REFLECT_OFF_GATES", dst)),
+        dst_local_scripts={k: v for k, v in local_scripts_map(dst).items() if v},
+        dst_policy_files=policy_files_map(dst, preserve_from=(dst_anc or {}).get("policy_files")),
+        receipt_bundle=load_receipt(root=dst),
+        unsafe_files=unsafe,
     )
-    if err or not seal_d:
-        return None, None, err
-    report = rep if rep is not None else compat_report(src, dst)
-    if report["retired_knobs"]:
-        items = ", ".join(report["retired_carriers"] or report["retired_knobs"])
-        return None, None, M("trust.compat_hint", kind="retired_knobs", items=items)
-    if not dst_anc:
-        return seal_d, None, None
-    t_repo, t_wf, t_ref, switched = up_meta[0], up_meta[1], up_meta[2], up_meta[3]
-    base_keys = ("repo", "approver_pub", "pq_pub", "upstream_repo", "upstream_workflow", "upstream_ref", "suite_seq")
-    mig_src = dst_anc if not head_anc else dict(dst_anc, **{k: v for k, v in head_anc.items() if k in base_keys})
-    migrated, mprobs = trust_core.migrate_anchors(
-        mig_src, local_scripts=None if "local_scripts" in dst_anc else local_scripts_map(dst),
-        suite_seq=seal_d.get("suite_seq"), suite_tree_sha=seal_d.get("tree_sha256"),
-        upstream_repo=t_repo, upstream_workflow=t_wf, upstream_ref=t_ref,
-        allow_switch=bool(switched),
-    )
-    if mprobs or not migrated:
-        return None, None, mprobs[0] if mprobs else M("approval.anchors_broken")
-    return seal_d, migrated, None
+
+
+def _backup_file_bytes(path):
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def _restore_file_bytes(path, raw):
+    if raw is not None:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(raw)
+    elif os.path.isfile(path):
+        os.unlink(path)
+
+
+def _fs_hook_path(dst):
+    return os.path.join(dst, knobs.dir_name("REFLECT_LOCAL_DIR", dst), "hook.py")
+
+
+def _fs_facts_path(dst):
+    return knobs.repo_path("REFLECT_FACTS", dst) or os.path.join(dst, "FACTS.json")
+
+
+def _fs_backup_tx(dst):
+    stage = tempfile.mkdtemp(prefix=".zreflect-stage-", dir=dst)
+    dst_ruff = os.path.join(dst, _RUFF_TOML)
+    hook_p = _fs_hook_path(dst)
+    facts_p = _fs_facts_path(dst)
+    return {
+        "stage": stage,
+        "staged_z": os.path.join(stage, "zreflect"),
+        "bak_z": os.path.join(stage, "bak_zreflect"),
+        "bak_ruff": os.path.join(stage, "bak_ruff.toml"),
+        "had_ruff": os.path.isfile(dst_ruff),
+        "old_anc": _backup_file_bytes(os.path.join(dst, ANCHORS_FILE)),
+        "hook_p": hook_p,
+        "old_hook": _backup_file_bytes(hook_p),
+        "facts_p": facts_p,
+        "old_facts": _backup_file_bytes(facts_p),
+    }
+
+
+def _fs_restore_tx(dst, tok):
+    dst_z = os.path.join(dst, "zreflect")
+    if os.path.exists(tok["bak_z"]):
+        if os.path.exists(dst_z):
+            shutil.rmtree(dst_z, ignore_errors=True)
+        shutil.move(tok["bak_z"], dst_z)
+    dst_ruff = os.path.join(dst, _RUFF_TOML)
+    if tok["had_ruff"] and os.path.isfile(tok["bak_ruff"]):
+        shutil.copy2(tok["bak_ruff"], dst_ruff)
+    elif not tok["had_ruff"] and os.path.isfile(dst_ruff):
+        os.unlink(dst_ruff)
+    _restore_file_bytes(os.path.join(dst, ANCHORS_FILE), tok["old_anc"])
+    _restore_file_bytes(tok["hook_p"], tok["old_hook"])
+    _restore_file_bytes(tok["facts_p"], tok["old_facts"])
+
+
+def _fs_cleanup_tx(tok):
+    shutil.rmtree(tok["stage"], ignore_errors=True)
 
 
 def _rollback_upgrade(dst, dst_z, bak_z, bak_ruff, had_ruff, old_anc_bytes):
@@ -1331,58 +1359,176 @@ def _rollback_upgrade(dst, dst_z, bak_z, bak_ruff, had_ruff, old_anc_bytes):
             fh.write(old_anc_bytes)
 
 
-def _atomic_swap_upgrade(src, dst, migrated):
+def _swap_suite_files(src, dst, tx):
     dst_z = os.path.join(dst, "zreflect")
-    stage = tempfile.mkdtemp(prefix=".zreflect-stage-", dir=dst)
-    staged_z, bak_z, bak_ruff = os.path.join(stage, "zreflect"), os.path.join(stage, "bak_zreflect"), os.path.join(stage, "bak_ruff.toml")
     dst_ruff = os.path.join(dst, _RUFF_TOML)
-    had_ruff = os.path.isfile(dst_ruff)
-    anc_p = os.path.join(dst, ANCHORS_FILE)
-    old_anc_bytes = None
-    if os.path.isfile(anc_p):
-        with open(anc_p, "rb") as fh:
-            old_anc_bytes = fh.read()
+    shutil.copytree(
+        os.path.join(src, "zreflect"), tx["staged_z"], symlinks=True,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ATTEST_BUNDLE_NAME),
+    )
+    if os.path.exists(dst_z):
+        shutil.move(dst_z, tx["bak_z"])
+    if tx["had_ruff"]:
+        shutil.copy2(dst_ruff, tx["bak_ruff"])
+    shutil.move(tx["staged_z"], dst_z)
+    src_ruff = os.path.join(src, _RUFF_TOML)
+    if os.path.isfile(src_ruff) and not os.path.islink(src_ruff):
+        shutil.copy2(src_ruff, dst_ruff)
+
+
+def _atomic_swap_upgrade(src, dst, migrated, *, refresh_fn=None, tok=None):
+    owned = tok is None
+    tx = _fs_backup_tx(dst) if owned else tok
+    dst_z = os.path.join(dst, "zreflect")
     try:
-        shutil.copytree(
-            os.path.join(src, "zreflect"), staged_z, symlinks=True,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ATTEST_BUNDLE_NAME),
-        )
-        if os.path.exists(dst_z):
-            shutil.move(dst_z, bak_z)
-        if had_ruff:
-            shutil.copy2(dst_ruff, bak_ruff)
-        shutil.move(staged_z, dst_z)
-        src_ruff = os.path.join(src, _RUFF_TOML)
-        if os.path.isfile(src_ruff) and not os.path.islink(src_ruff):
-            shutil.copy2(src_ruff, dst_ruff)
+        _swap_suite_files(src, dst, tx)
+        if refresh_fn is not None:
+            rc = refresh_fn(dst)
+            if rc != 0:
+                _fs_restore_tx(dst, tx)
+                return rc
         if migrated is not None:
             write_anchors(dst, migrated)
     except BaseException:
-        _rollback_upgrade(dst, dst_z, bak_z, bak_ruff, had_ruff, old_anc_bytes)
+        _rollback_upgrade(dst, dst_z, tx["bak_z"], tx["bak_ruff"], tx["had_ruff"], tx["old_anc"])
+        _restore_file_bytes(tx["hook_p"], tx["old_hook"])
+        _restore_file_bytes(tx["facts_p"], tx["old_facts"])
         raise
     finally:
-        shutil.rmtree(stage, ignore_errors=True)
+        if owned:
+            _fs_cleanup_tx(tx)
+    return 0
+
+
+def _fs_measure_post(dst, plan):
+    ls = {k: v for k, v in local_scripts_map(dst).items() if v}
+    preserve = (plan.base_migrated_anchors or {}).get("policy_files")
+    pf = policy_files_map(dst, preserve_from=preserve)
+    return ls, pf
+
+
+def _fs_verify_post(dst, plan):
+    _zd, _data, disk_probs = load_verified_seal(dst, os.path.join(dst, "zreflect"))
+    if disk_probs:
+        return disk_probs
+    cur_anc = load_anchors(dst)
+    if plan.base_migrated_anchors is not None and (
+        not cur_anc or trust_core.is_legacy_anchor_shape(cur_anc)
+    ):
+        return [M("approval.anchors_broken")]
+    return []
+
+
+def _gh_attest_adapter(seal_file_dir):
+    def _verify(seal_d, contract, bundle_data):
+        exp_repo, exp_wf, exp_ref = contract
+        seal_p = os.path.join(seal_file_dir, SEAL_NAME)
+        bp = os.path.join(seal_file_dir, ATTEST_BUNDLE_NAME)
+        use_bp = bp if (bundle_data is not None and os.path.isfile(bp)) else None
+        return verify_gh_attestation(
+            seal_p, repo=exp_repo, workflow=exp_wf, source_ref=exp_ref, bundle_path=use_bp,
+        )
+    return _verify
+
+
+def default_upgrade_ports(src, *, verify_attest_fn=None, swap_fn=None):
+    """Build real FS/Git/subprocess/OIDC ports for `run_upgrade_tx` (zero Approver HTTP)."""
+    src_z = os.path.join(src, "zreflect")
+    attest_fn = verify_attest_fn if verify_attest_fn is not None else _gh_attest_adapter(src_z)
+    do_swap = swap_fn or _atomic_swap_upgrade
+
+    def _swap_and_refresh(s, d, tok):
+        return do_swap(s, d, None, refresh_fn=_post_upgrade_refresh, tok=tok)
+
+    return UpgradePorts(
+        read_snapshot=_read_upgrade_snapshot,
+        backup=_fs_backup_tx,
+        swap_and_refresh=_swap_and_refresh,
+        measure_post=_fs_measure_post,
+        write_anchors_atomic=write_anchors,
+        verify_post=_fs_verify_post,
+        rollback=_fs_restore_tx,
+        cleanup=_fs_cleanup_tx,
+        verify_sig=verify_signature,
+        verify_attest=attest_fn,
+        repo_id=repo_id,
+    )
+
+
+def _fail_tx(plan, stage, errs, *, rolled_back, hints):
+    return trust_core.TxResult(
+        ok=False, plan=plan, final_anchors=None,
+        rolled_back=rolled_back, stage_failed=stage,
+        errors=tuple(errs), hints=tuple(hints),
+    )
+
+
+def _tx_apply_stage(src, dst, plan, ports, tok, hints):
+    rc = ports.swap_and_refresh(src, dst, tok)
+    if rc != 0:
+        ports.rollback(dst, tok)
+        return None, _fail_tx(plan, "refresh", (rc,), rolled_back=True, hints=hints)
+    post_ls, post_pf = ports.measure_post(dst, plan)
+    final_anc, fprobs = trust_core.finalize_migrated_anchors(
+        plan, post_local_scripts=post_ls, post_policy_files=post_pf,
+    )
+    if fprobs:
+        ports.rollback(dst, tok)
+        return None, _fail_tx(plan, "anchor", fprobs, rolled_back=True, hints=hints)
+    if final_anc is not None:
+        ports.write_anchors_atomic(dst, final_anc)
+    vprobs = ports.verify_post(dst, plan)
+    if vprobs:
+        ports.rollback(dst, tok)
+        return None, _fail_tx(plan, "verify", vprobs, rolled_back=True, hints=hints)
+    return final_anc, None
+
+
+def run_upgrade_tx(src, dst, *, ports, target_workflow=None, target_ref=None, now=None):
+    """Run one-shot transactional upgrade/switch across seq 1..48 with full rollback on error."""
+    snap = ports.read_snapshot(src, dst)
+    plan = trust_core.plan_upgrade(
+        snap, repo_name=ports.repo_id(dst),
+        target_workflow=target_workflow, target_ref=target_ref,
+        now=now, verify_sig_fn=ports.verify_sig, verify_attest_fn=ports.verify_attest,
+    )
+    hints = tuple(format_compat_hints(plan.compat.as_dict()))
+    if plan.blocking_errors:
+        return _fail_tx(plan, "plan", plan.blocking_errors, rolled_back=False, hints=hints)
+    tok = ports.backup(dst)
+    try:
+        final_anc, err_res = _tx_apply_stage(src, dst, plan, ports, tok, hints)
+        if err_res is not None:
+            return err_res
+    except BaseException:
+        ports.rollback(dst, tok)
+        raise
+    finally:
+        ports.cleanup(tok)
+    return trust_core.TxResult(
+        ok=True, plan=plan, final_anchors=final_anc,
+        rolled_back=False, stage_failed=None, errors=(), hints=hints,
+    )
 
 
 def _run_upgrade(src, dst, *, verify_attest_fn=None, target_workflow=None, target_ref=None):
     if os.path.realpath(src) == os.path.realpath(dst):
         return fatal(M("trust.unknown_command"))
-    rep = compat_report(src, dst)
-    seal_d, migrated, err = _prepare_upgrade(
-        src, dst, rep=rep, verify_attest_fn=verify_attest_fn,
-        target_workflow=target_workflow, target_ref=target_ref,
+    ports = default_upgrade_ports(src, verify_attest_fn=verify_attest_fn, swap_fn=_atomic_swap_upgrade)
+    res = run_upgrade_tx(
+        src, dst, ports=ports, target_workflow=target_workflow, target_ref=target_ref,
     )
-    if err or not seal_d:
+    if not res.ok:
+        err = res.errors[0] if res.errors else M("approval.anchors_broken")
+        if isinstance(err, int):
+            return err
         return fatal(err)
-    _atomic_swap_upgrade(src, dst, migrated)
-    rc = _post_upgrade_refresh(dst)
-    if rc != 0:
-        return rc
-    hint_msgs = format_compat_hints(rep)
-    if len(hint_msgs) > 1 or rep.get("direction") in ("downgrade", "switch"):
-        for msg in hint_msgs:
+    rep = res.plan.compat.as_dict()
+    if len(res.hints) > 1 or rep.get("direction") in ("downgrade", "switch"):
+        for msg in res.hints:
             print(msg)
-    print(f"upgrade.ok(from={src!r}, suite_seq={seal_d.get('suite_seq', 1)})")
+    seq = (res.plan.seal_data or {}).get("suite_seq", 1)
+    print(f"upgrade.ok(from={src!r}, suite_seq={seq})")
     return 0
 
 
@@ -1407,8 +1553,25 @@ def _upgrade_dst(argv, src):
     return cur_repo
 
 
-def cmd_upgrade(argv, *, verify_attest_fn=None):
-    """Out-of-repo painless suite upgrade: verify OIDC attestation, replace zreflect/ + ruff.toml, preserve reflect-local/."""
+def _maybe_delegate_upgrade(src, dst, argv):
+    """Forward `--upgrade` to `<src>/zreflect/trust.py --delegated` so new compat code runs."""
+    if "--delegated" in argv:
+        return None
+    src_trust = os.path.join(src, "zreflect", "trust.py")
+    if (os.path.realpath(src) == os.path.realpath(gate.tool_repo())
+            or not os.path.isfile(src_trust) or os.path.islink(src_trust)):
+        return None
+    cmd = [sys.executable, src_trust, "--upgrade", src, "--repo", dst, "--delegated"]
+    for flag in ("--upstream-workflow", "--upstream-ref"):
+        val = _upgrade_flag_val(argv, flag)
+        if val:
+            cmd.extend([flag, val])
+    cp = subprocess.run(cmd, cwd=dst, env=dict(os.environ, GATE_REPO=dst), check=False)
+    return cp.returncode
+
+
+def cmd_upgrade(argv, *, verify_attest_fn=None, allow_delegate=False):
+    """Out-of-repo painless suite upgrade: verify OIDC attestation, swap zreflect/, preserve knobs."""
     src_arg = _upgrade_flag_val(argv, "--upgrade")
     if not src_arg or not os.path.isdir(os.path.join(src_arg, "zreflect")):
         return fatal(M("trust.unknown_command"))
@@ -1416,6 +1579,10 @@ def cmd_upgrade(argv, *, verify_attest_fn=None):
     dst = _upgrade_dst(argv, src)
     if not dst:
         return fatal(M("trust.unknown_command"))
+    if allow_delegate and verify_attest_fn is None:
+        delegated_rc = _maybe_delegate_upgrade(src, dst, argv)
+        if delegated_rc is not None:
+            return delegated_rc
     old_repo = gate.GATE_REPO
     gate.GATE_REPO = dst
     try:
@@ -2920,6 +3087,137 @@ def _selftest_retired_policy_file_no_deadlock():
                 and del_reqs[0]["target_sha256"] == "DELETED")
 
 
+def _mk_mem_ports(state, *, src_seal, src_files, fail_refresh=False, switch_sig_ok=False):
+    def _read(_s, _d):
+        return trust_core.UpgradeSnapshot(
+            src_seal=src_seal, src_seal_sha256="sealsha", src_files=src_files,
+            src_bundle_raw=None, src_anchors=None, src_registry={"REFLECT_DOCS"},
+            src_gates={"check_facts.py"}, dst_anchors=state["anc"],
+            dst_head_anchors=state["head"], dst_head_err=None,
+            dst_knobs=state["knobs"], dst_gates={"check_facts.py", "check_legacy.py"},
+            dst_off_gates=["check_legacy.py"],
+            dst_local_scripts={"reflect-local/hook.py": state["hook"]},
+            dst_policy_files={}, receipt_bundle=state["rec"],
+        )
+
+    def _swap(_s, _d, _tok):
+        if fail_refresh:
+            state["hook"], state["facts"] = "partial_hook", "partial_facts"
+            return 7
+        state["hook"], state["facts"] = "h_new", "facts_new"
+        return 0
+
+    def _attest(seal_d, contract, _b):
+        repo, wf, ref = contract
+        return True, [_stub_entry_from_meta({
+            "repo": repo, "wf": wf, "ref": ref, "runner": "github-hosted", "digest": "sealsha",
+        })]
+
+    return UpgradePorts(
+        read_snapshot=_read,
+        backup=lambda _d: dict(state),
+        swap_and_refresh=_swap,
+        measure_post=lambda _d, _p: ({"reflect-local/hook.py": state["hook"]}, {}),
+        write_anchors_atomic=lambda _d, anc: state.__setitem__("anc", anc),
+        verify_post=lambda _d, _p: [],
+        rollback=lambda _d, bak: (state.clear(), state.update(bak)),
+        cleanup=lambda _tok: None,
+        verify_sig=lambda _p, sig, _pub: (switch_sig_ok and sig == "sw-ok", None if (switch_sig_ok and sig == "sw-ok") else "signature_invalid"),
+        verify_attest=_attest,
+        repo_id=lambda _d: _TEST_CONSUMER,
+    )
+
+
+def _selftest_upgrade_tx_memory_matrix():
+    files = {_DOC_REL: trust_core.sha256_text("RULES = ()\n")}
+    tree = trust_core.compute_tree_sha(files)
+    seal_48 = {"upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO, "suite_seq": 48, "tree_sha256": tree, "files": files}
+    knobs_orig = {"REFLECT_DOCS": "AGENTS.md", "REFLECT_EMPTY_OLD": "", "REFLECT_OLD_VAL": "1"}
+    anc_legacy = {
+        "schema": 1, "repo": _TEST_CONSUMER, "approver_pub": "PUB", "revoked_ids": [],
+        "suite_seq": 19, "suite_tree_sha256": "t19", "knobs_sha256": "k19",
+        "lock_core": True, "off_gates": ["check_legacy.py"],
+        "local_scripts": {"reflect-local/hook.py": "h_old"},
+        "questions": {"questions/01.md": {"sha256": "q1", "status": "resolved"}},
+    }
+    from typing import Any  # noqa: PLC0415
+    st: dict[str, Any] = {
+        "anc": dict(anc_legacy), "head": dict(anc_legacy), "knobs": dict(knobs_orig),
+        "hook": "h_old", "facts": "facts_old", "rec": {"receipts": []},
+    }
+    res = run_upgrade_tx("mem://src", "mem://dst", ports=_mk_mem_ports(st, src_seal=seal_48, src_files=files))
+    if (not res.ok or res.rolled_back or st["knobs"] != knobs_orig
+            or st["anc"]["knobs_sha256"] != "k19"
+            or st["anc"]["local_scripts"]["reflect-local/hook.py"] != "h_new"
+            or st["anc"]["questions"] != {"questions/01.md": "q1"}
+            or trust_core.is_legacy_anchor_shape(st["anc"])
+            or res.plan.compat.retired_knobs != ("REFLECT_EMPTY_OLD", "REFLECT_OLD_VAL")):
+        return False
+    # Refresh failure must roll back hook, facts, and anchors completely
+    st_fail = {"anc": dict(anc_legacy), "head": dict(anc_legacy), "knobs": dict(knobs_orig),
+               "hook": "h_old", "facts": "facts_old", "rec": {"receipts": []}}
+    res_fail = run_upgrade_tx("mem://src", "mem://dst",
+                              ports=_mk_mem_ports(st_fail, src_seal=seal_48, src_files=files, fail_refresh=True))
+    return (not res_fail.ok and res_fail.rolled_back and res_fail.stage_failed == "refresh"
+            and st_fail["hook"] == "h_old" and st_fail["facts"] == "facts_old"
+            and st_fail["anc"] == anc_legacy)
+
+
+def _selftest_legacy_gate_pr_base_and_delegate():
+    from unittest.mock import patch  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as rt:
+        genv = _mk_git_repo(rt, branch="main", files={
+            _DOC_REL: "RULES = ()\n",
+            "zreflect/check_legacy_meta.py": "def meta():\n    return {}\n",
+        })
+        _write_json_atomic(seal_path(os.path.join(rt, "zreflect")), {
+            "upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO, "suite_seq": 47,
+            "tree_sha256": "", "files": {},
+        })
+        tree, err = reseal([_DOC_REL, "zreflect/check_legacy_meta.py"], force_all=True,
+                           root=rt, zdir=os.path.join(rt, "zreflect"))
+        if err or not tree or "check_legacy_meta.py" not in _dir_gates(os.path.join(rt, "zreflect")):
+            return False
+        head_anc = {
+            "schema": 2, "repo": _TEST_ORG, "approver_pub": "PUB",
+            "upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO,
+            "upstream_workflow": trust_core.DEFAULT_UPSTREAM_WORKFLOW,
+            "upstream_ref": trust_core.DEFAULT_UPSTREAM_REF,
+            "revoked_ids": [], "suite_seq": 47, "suite_tree_sha256": tree,
+            "knobs_sha256": "NONE", "local_scripts": {},
+            "lock_core": True, "principles": {"principles_md_sha256": "x"},
+            "questions": {"questions/01.md": {"sha256": "q1", "status": "resolved"}},
+        }
+        write_anchors(rt, head_anc)
+        _git_commit(rt, "legacy47", env=genv)
+        cur_anc, _ = trust_core.canonicalize_legacy_anchors(head_anc)
+        write_anchors(rt, cur_anc)
+        if verify_pr_base("HEAD", root=rt, receipt={"receipts": []}) != []:
+            return False
+        write_anchors(rt, dict(cur_anc, questions={"questions/01.md": "tampered"}))
+        if [p.code for p in verify_pr_base("HEAD", root=rt, receipt={"receipts": []})] != ["approval.receipt_required"]:
+            return False
+        src = os.path.join(rt, "new_src")
+        os.makedirs(os.path.join(src, "zreflect"))
+        with open(os.path.join(src, "zreflect", "trust.py"), "w", encoding="utf-8") as fh:
+            fh.write("# stub\n")
+        seen_cmd: list[list[str]] = []
+
+        def _fake_run(cmd, **_kw):
+            seen_cmd.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with patch.object(subprocess, "run", side_effect=_fake_run):
+            if cmd_upgrade(["--upgrade", src, "--repo", rt], allow_delegate=True) != 0:
+                return False
+            if not seen_cmd or "--delegated" not in seen_cmd[0] or seen_cmd[0][1] != os.path.join(src, "zreflect", "trust.py"):
+                return False
+            seen_cmd.clear()
+            if _maybe_delegate_upgrade(src, rt, ["--upgrade", src, "--repo", rt, "--delegated"]) is not None or seen_cmd:
+                return False
+        return True
+
+
 def _cases():
     return [
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
@@ -2947,6 +3245,8 @@ def _cases():
         ("★ trust.suite_security_hardening", _selftest_suite_security_hardening),
         ("★ trust.auto_wait_and_sync", _selftest_auto_mode),
         ("★ trust.retired_policy_file_no_deadlock", _selftest_retired_policy_file_no_deadlock),
+        ("★ trust.upgrade_tx_memory_matrix", _selftest_upgrade_tx_memory_matrix),
+        ("★ trust.legacy_gate_pr_base_and_delegate", _selftest_legacy_gate_pr_base_and_delegate),
         ("trust.file_request_content_bounds", _selftest_file_request_content_bounds),
     ]
 
@@ -3214,8 +3514,9 @@ def _cmd_reseal(argv):
 
 _TRUST_FLAGS = frozenset({
     "--verify-seal", "--verify-pr-base", "--init", "--pub", "--pq-pub", "--keygen", "--pq",
-    "--sync", "--submit", "--auto", "--migrate", "--upgrade", "--repo", "--upstream-workflow",
-    "--upstream-ref", "--check-upgrade", "--force", "--bump-seq", "--selftest",
+    "--sync", "--submit", "--auto", "--migrate", "--upgrade", "--delegated", "--repo",
+    "--upstream-workflow", "--upstream-ref", "--check-upgrade", "--force", "--bump-seq",
+    "--selftest",
 })
 
 
@@ -3240,7 +3541,7 @@ def _main_cli(argv):
         "--sync": lambda _a: _sync_settled(gate.GATE_REPO),
         "--submit": _cmd_submit,
         "--migrate": cmd_migrate,
-        "--upgrade": cmd_upgrade,
+        "--upgrade": lambda a: cmd_upgrade(a, allow_delegate=True),
         "--check-upgrade": _cmd_check_upgrade,
     }
     for flag, fn in table.items():

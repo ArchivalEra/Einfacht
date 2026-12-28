@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 from datetime import datetime, timezone
+from typing import NamedTuple
 
 from gate import fatal, main_selftest_or
 from i18n import M
@@ -478,6 +479,382 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
     }
     up_tuple = _migrated_upstream_fields(raw, upstream_repo, upstream_workflow, upstream_ref, allow_switch)
     _copy_optional_anchor_fields(raw, out, pf, up_tuple)
+    return out, []
+
+
+_CANONICAL_ANCHOR_KEYS = frozenset({
+    "schema", "repo", "approver_pub", "pq_pub", "revoked_ids",
+    "suite_seq", "suite_tree_sha256", "knobs_sha256", "local_scripts",
+    "policy_files", "questions", "upstream_repo", "upstream_workflow", "upstream_ref",
+})
+_LEGACY_TOP_KEYS = frozenset({"lock_core", "off_gates", "questions_dir", "principles"})
+
+
+def _is_legacy_top_key(key):
+    if not isinstance(key, str):
+        return False
+    return key in _LEGACY_TOP_KEYS or (key.startswith("upstream_") and key.endswith("_pub"))
+
+
+def legacy_anchor_fields(raw):
+    """Return sorted list of pre-v2/pre-seq48 shape markers present in `raw`."""
+    if not isinstance(raw, dict):
+        return []
+    found = [k for k in raw if _is_legacy_top_key(k)]
+    sc = raw.get("schema", 1)
+    is_old_schema = isinstance(sc, int) and not isinstance(sc, bool) and sc < ANCHOR_SCHEMA
+    if "schema" not in raw or is_old_schema:
+        found.append("schema<2")
+    qs = raw.get("questions")
+    if isinstance(qs, dict) and any(isinstance(v, dict) for v in qs.values()):
+        found.append("questions:dict")
+    return sorted(set(found))
+
+
+def is_legacy_anchor_shape(raw):
+    """True iff `raw` is a dict carrying any known historical anchor shape (seq 1..48)."""
+    return bool(legacy_anchor_fields(raw))
+
+
+def _validate_legacy_optional_maps(raw):
+    for key in ("policy_files", "local_scripts"):
+        if key in raw and raw.get(key) is not None and not _is_valid_hash_map(raw.get(key)):
+            return [M("approval.anchors_broken")]
+    if "revoked_ids" in raw and not _is_valid_revoked_ids(raw.get("revoked_ids")):
+        return [M("approval.anchors_broken")]
+    return []
+
+
+def _canonical_header_valid(raw):
+    if not isinstance(raw, dict) or not isinstance(raw.get("repo"), str) or not raw.get("repo"):
+        return False
+    sc = raw.get("schema", 1)
+    if isinstance(sc, bool) or not isinstance(sc, int) or sc < 1 or sc > ANCHOR_SCHEMA:
+        return False
+    return safe_int(raw.get("suite_seq"), 0) is not None
+
+
+def _clean_optional_anchor_defaults(out):
+    if "revoked_ids" in out and out["revoked_ids"] is None:
+        out["revoked_ids"] = []
+    if "local_scripts" in out and out["local_scripts"] is None:
+        out["local_scripts"] = {}
+    if "policy_files" in out and out["policy_files"] is None:
+        del out["policy_files"]
+    if "pq_pub" in out and not out["pq_pub"]:
+        del out["pq_pub"]
+
+
+def canonicalize_legacy_anchors(raw):
+    """Normalize any historical `ANCHORS.json` (seq 1..48) to canonical schema-2 via allowlist."""
+    if not _canonical_header_valid(raw):
+        return None, [M("approval.anchors_broken")]
+    map_probs = _validate_legacy_optional_maps(raw)
+    if map_probs:
+        return None, map_probs
+    questions, q_probs = _migrate_questions(raw.get("questions"))
+    if q_probs or questions is None:
+        return None, q_probs
+    out = {k: raw[k] for k in sorted(_CANONICAL_ANCHOR_KEYS) if k in raw and k != "questions"}
+    out["schema"] = ANCHOR_SCHEMA
+    out["questions"] = questions
+    _clean_optional_anchor_defaults(out)
+    return out, []
+
+
+def verify_upgrade_commit(head_anc, cur_anc, *, repo_name, receipt, now=None, verify_sig_fn=None):
+    """Verify a commit whose `head_anc` may use a seq 1..48 shape; `cur_anc` stays strict."""
+    if head_anc is None:
+        return []
+    if not isinstance(cur_anc, dict) or is_legacy_anchor_shape(cur_anc):
+        return [M("approval.anchors_broken")]
+    if is_legacy_anchor_shape(head_anc):
+        base, probs = canonicalize_legacy_anchors(head_anc)
+        if probs or base is None:
+            return probs or [M("approval.anchors_broken")]
+    else:
+        base = head_anc
+    return eval_anchors_diff(
+        base, cur_anc, receipt=receipt, repo_name=repo_name, now=now, verify_sig_fn=verify_sig_fn,
+    )
+
+
+class CompatDiff(NamedTuple):
+    direction: str
+    from_upstream: str
+    to_upstream: str
+    from_seq: int
+    to_seq: int
+    added_gates: tuple[str, ...]
+    retired_gates: tuple[str, ...]
+    retired_knobs: tuple[str, ...]
+    retired_carriers: tuple[str, ...]
+    stale_off_gates: tuple[str, ...]
+    legacy_anchor_fields: tuple[str, ...] = ()
+
+    def as_dict(self):
+        return {
+            "direction": self.direction,
+            "from_upstream": self.from_upstream,
+            "to_upstream": self.to_upstream,
+            "from_seq": self.from_seq,
+            "to_seq": self.to_seq,
+            "added_gates": list(self.added_gates),
+            "retired_gates": list(self.retired_gates),
+            "retired_knobs": list(self.retired_knobs),
+            "retired_carriers": list(self.retired_carriers),
+            "stale_off_gates": list(self.stale_off_gates),
+            "legacy_anchor_fields": list(self.legacy_anchor_fields),
+        }
+
+
+class UpgradeSnapshot(NamedTuple):
+    src_seal: dict | None
+    src_seal_sha256: str
+    src_files: dict[str, str]
+    src_bundle_raw: str | None
+    src_anchors: dict | None
+    src_registry: set[str] | None
+    src_gates: set[str]
+    dst_anchors: dict | None
+    dst_head_anchors: dict | None
+    dst_head_err: str | None
+    dst_knobs: dict
+    dst_gates: set[str]
+    dst_off_gates: list[str]
+    dst_local_scripts: dict[str, str]
+    dst_policy_files: dict[str, str]
+    receipt_bundle: dict | list | None
+    unsafe_files: tuple = ()
+
+
+class UpgradePlan(NamedTuple):
+    seal_data: dict | None
+    transition: dict | None
+    target_contract: tuple[str, str, str]
+    switched: bool
+    compat: CompatDiff
+    base_migrated_anchors: dict | None
+    pre_hook_clean: bool
+    blocking_errors: tuple = ()
+
+
+class TxResult(NamedTuple):
+    ok: bool
+    plan: UpgradePlan
+    final_anchors: dict | None
+    rolled_back: bool
+    stage_failed: str | None
+    errors: tuple = ()
+    hints: tuple = ()
+
+
+def _compat_direction(old_up, new_up, old_seq, new_seq):
+    if new_up != old_up:
+        return "switch"
+    if new_seq < old_seq:
+        return "downgrade"
+    return "upgrade" if new_seq > old_seq else "same"
+
+
+def classify_compat(dst_anc, src_seal, *, dst_gates, src_gates, dst_knobs, src_registry,
+                    off_gates):
+    """Purely compare consumer state against target suite (never blocks on retired knobs)."""
+    anc = dst_anc if isinstance(dst_anc, dict) else {}
+    seal_d = src_seal if isinstance(src_seal, dict) else {}
+    old_seq = safe_int(anc.get("suite_seq"), 0) or 0
+    new_seq = safe_int(seal_d.get("suite_seq"), 0) or 0
+    old_up = anc.get("upstream_repo") or TRUSTED_UPSTREAM_REPO
+    new_up = seal_d.get("upstream_repo") or old_up
+    knobs_d = dst_knobs or {}
+    retired_knobs = (
+        sorted(k for k in knobs_d if isinstance(k, str)
+               and k.startswith("REFLECT_") and k not in src_registry)
+        if src_registry is not None else []
+    )
+    carriers = tuple(f"{k}={knobs_d[k]!r}" for k in retired_knobs if knobs_d.get(k))
+    stale_off = tuple(sorted(g for g in (off_gates or ()) if src_gates and g not in src_gates))
+    return CompatDiff(
+        direction=_compat_direction(old_up, new_up, old_seq, new_seq),
+        from_upstream=old_up,
+        to_upstream=new_up,
+        from_seq=old_seq,
+        to_seq=new_seq,
+        added_gates=tuple(sorted(set(src_gates) - set(dst_gates))),
+        retired_gates=tuple(sorted(set(dst_gates) - set(src_gates))),
+        retired_knobs=tuple(retired_knobs),
+        retired_carriers=carriers,
+        stale_off_gates=stale_off,
+        legacy_anchor_fields=tuple(legacy_anchor_fields(anc)),
+    )
+
+
+def _resolve_plan_contract(base_anc, seal_d, src_anc, target_workflow, target_ref):
+    h_repo, h_wf, h_ref = upstream_static_contract(base_anc or {})
+    t_repo = (seal_d or {}).get("upstream_repo") or h_repo
+    match_src = isinstance(src_anc, dict) and t_repo in (
+        src_anc.get("upstream_repo"), src_anc.get("repo"),
+    )
+    src_c = src_anc if match_src else {}
+    same_repo = t_repo == h_repo
+    wf = (target_workflow or (seal_d or {}).get("upstream_workflow")
+          or src_c.get("upstream_workflow") or (h_wf if same_repo else None))
+    ref = (target_ref or (seal_d or {}).get("upstream_ref")
+           or src_c.get("upstream_ref") or (h_ref if same_repo else None))
+    return upstream_static_contract({
+        "upstream_repo": t_repo, "upstream_workflow": wf, "upstream_ref": ref,
+    })
+
+
+def _check_plan_locks(snapshot, base_anc, contract, *, repo_name, now,
+                      verify_sig_fn, verify_attest_fn):
+    seal_d = snapshot.src_seal or {}
+    _t_repo, t_wf, t_ref = contract
+    tr = classify_suite_transition(
+        base_anc, seal_d, target_workflow=t_wf, target_ref=t_ref, is_seal=True,
+    )
+    if tr is None:
+        return None, False, [M("approval.anchors_broken")]
+    switched = tr["kind"] in ("switch", "downgrade")
+    if switched and tr["prev_sw"] != tr["cur_sw"]:
+        sw_probs = verify_receipt(
+            snapshot.receipt_bundle, repo_name=repo_name, action=SUITE_SWITCH_ACTION,
+            target=_SEAL_TARGET, prev_sha256=tr["prev_sw"], target_sha256=tr["cur_sw"],
+            pub_b64=base_anc.get("approver_pub"), pq_pub=base_anc.get("pq_pub"),
+            revoked_ids=base_anc.get("revoked_ids") or (), now=now, verify_sig_fn=verify_sig_fn,
+        )
+        if sw_probs:
+            return tr, switched, sw_probs
+    if tr["new_seq"] != tr["old_seq"] or tr["tree_changed"] or switched:
+        att_probs = verify_suite_attestation(
+            seal_d, contract, bundle_data=snapshot.src_bundle_raw,
+            verify_attest_fn=verify_attest_fn, seal_sha256=snapshot.src_seal_sha256,
+        )
+        if att_probs:
+            return tr, switched, att_probs
+    return tr, switched, []
+
+
+def _plan_pre_hook_clean(base_anc, dst_local_scripts):
+    if not isinstance(base_anc, dict):
+        return False
+    exp_ls = base_anc.get("local_scripts")
+    if not isinstance(exp_ls, dict):
+        return False
+    hook_rel = next((k for k in sorted(exp_ls) if k.endswith("/hook.py")), None)
+    if hook_rel is None:
+        return False
+    return dst_local_scripts.get(hook_rel) == exp_ls.get(hook_rel)
+
+
+def _plan_error(compat, err):
+    return UpgradePlan(
+        seal_data=None, transition=None, target_contract=upstream_static_contract({}),
+        switched=False, compat=compat, base_migrated_anchors=None,
+        pre_hook_clean=False, blocking_errors=(err,),
+    )
+
+
+def _plan_base_anchors(snapshot):
+    if snapshot.dst_anchors is None:
+        if snapshot.dst_head_err or snapshot.dst_head_anchors is not None:
+            return None, M("approval.anchors_broken")
+        return None, None
+    if not snapshot.dst_anchors:
+        return None, M("approval.anchors_broken")
+    return snapshot.dst_head_anchors or snapshot.dst_anchors, None
+
+
+def _plan_migrated_anchors(snapshot, contract, switched):
+    if not snapshot.dst_anchors:
+        return None, []
+    seal_d = snapshot.src_seal or {}
+    t_repo, t_wf, t_ref = contract
+    base_keys = (
+        "repo", "approver_pub", "pq_pub", "upstream_repo",
+        "upstream_workflow", "upstream_ref", "suite_seq",
+    )
+    head = snapshot.dst_head_anchors
+    mig_src = (
+        snapshot.dst_anchors if not head
+        else dict(snapshot.dst_anchors, **{k: v for k, v in head.items() if k in base_keys})
+    )
+    return migrate_anchors(
+        mig_src,
+        local_scripts=None if "local_scripts" in snapshot.dst_anchors else snapshot.dst_local_scripts,
+        suite_seq=seal_d.get("suite_seq"),
+        suite_tree_sha=seal_d.get("tree_sha256"),
+        upstream_repo=t_repo, upstream_workflow=t_wf, upstream_ref=t_ref,
+        allow_switch=bool(switched),
+    )
+
+
+def _validate_snapshot_seal(snapshot):
+    if snapshot.unsafe_files:
+        return snapshot.unsafe_files[0]
+    seal_d = snapshot.src_seal
+    if not isinstance(seal_d, dict) or not isinstance(seal_d.get("files"), dict):
+        return M("seal.broken", path=_SEAL_TARGET)
+    probs = eval_seal_files(seal_d.get("files"), snapshot.src_files, seal_d.get("tree_sha256"))
+    return probs[0] if probs else None
+
+
+def plan_upgrade(snapshot, *, repo_name="", target_workflow=None, target_ref=None,
+                 now=None, verify_sig_fn=None, verify_attest_fn=None):
+    """Plan an upgrade/switch across seq 1..48; retired knobs are marked, never blocked/pruned."""
+    compat = classify_compat(
+        snapshot.dst_head_anchors or snapshot.dst_anchors, snapshot.src_seal,
+        dst_gates=snapshot.dst_gates, src_gates=snapshot.src_gates,
+        dst_knobs=snapshot.dst_knobs, src_registry=snapshot.src_registry,
+        off_gates=snapshot.dst_off_gates,
+    )
+    base_anc, anc_err = _plan_base_anchors(snapshot)
+    if anc_err is not None:
+        return _plan_error(compat, anc_err)
+    seal_err = _validate_snapshot_seal(snapshot)
+    if seal_err is not None:
+        return _plan_error(compat, seal_err)
+    seal_d = snapshot.src_seal or {}
+    contract = _resolve_plan_contract(
+        base_anc, seal_d, snapshot.src_anchors, target_workflow, target_ref,
+    )
+    tr, switched = None, False
+    if base_anc:
+        rname = base_anc.get("repo") or repo_name or ""
+        tr, switched, lock_probs = _check_plan_locks(
+            snapshot, base_anc, contract, repo_name=rname, now=now,
+            verify_sig_fn=verify_sig_fn, verify_attest_fn=verify_attest_fn,
+        )
+        if lock_probs:
+            return UpgradePlan(
+                seal_data=None, transition=tr, target_contract=contract, switched=switched,
+                compat=compat, base_migrated_anchors=None, pre_hook_clean=False,
+                blocking_errors=(lock_probs[0],),
+            )
+    migrated, mprobs = _plan_migrated_anchors(snapshot, contract, switched)
+    if mprobs:
+        return _plan_error(compat, mprobs[0])
+    return UpgradePlan(
+        seal_data=seal_d, transition=tr, target_contract=contract, switched=switched,
+        compat=compat, base_migrated_anchors=migrated,
+        pre_hook_clean=_plan_pre_hook_clean(base_anc, snapshot.dst_local_scripts),
+        blocking_errors=(),
+    )
+
+
+def finalize_migrated_anchors(plan, *, post_local_scripts, post_policy_files=None):
+    """Apply post-refresh hashes without laundering tampered `hook.py` or touching `knobs_sha256`."""
+    if plan.base_migrated_anchors is None:
+        return None, []
+    out = dict(plan.base_migrated_anchors)
+    ls = dict(out.get("local_scripts") or {})
+    if plan.pre_hook_clean and isinstance(post_local_scripts, dict):
+        hook_rel = next((k for k in sorted(ls) if k.endswith("/hook.py")), None)
+        if hook_rel and hook_rel in post_local_scripts:
+            ls[hook_rel] = post_local_scripts[hook_rel]
+    out["local_scripts"] = {k: ls[k] for k in sorted(ls)}
+    if isinstance(post_policy_files, dict) and "policy_files" in out:
+        out["policy_files"] = {k: post_policy_files[k] for k in sorted(post_policy_files)}
     return out, []
 
 
@@ -1054,6 +1431,77 @@ def _selftest_bundle_candidate_selection():
     )
 
 
+def _selftest_legacy_shapes_and_upgrade_plan():
+    pub_key_name = "upstream_" + "release_pub"
+    shapes = [
+        {"repo": _T_ORG, "approver_pub": "PUB", "suite_seq": 1, "questions": {_T_Q: "q1"}},
+        {"schema": 1, "repo": _T_ORG, "approver_pub": "PUB", "suite_seq": 1,
+         "lock_core": True, "off_gates": ["doctor.py"], "questions_dir": "questions",
+         "principles": {"principles_md_sha256": "p"},
+         "questions": {_T_Q: {"sha256": "q1", "status": "resolved", "settling": "x"}}},
+        {"schema": 2, "repo": _T_ORG, "approver_pub": "PUB", "suite_seq": 19,
+         "policy_files": {"secrets.json": "s1"},
+         "questions": {_T_Q: {"sha256": "q1", "body_sha256": "b1"}}},
+        {"schema": 2, "repo": _T_ORG, "approver_pub": "PUB", "suite_seq": 24,
+         pub_key_name: "OLD", "upstream_repo": TRUSTED_UPSTREAM_REPO,
+         "questions": {_T_Q: {"sha256": "q1"}}},
+        {"schema": 2, "repo": _T_ORG, "approver_pub": "PUB", "suite_seq": 46,
+         "upstream_repo": TRUSTED_UPSTREAM_REPO,
+         "upstream_workflow": DEFAULT_UPSTREAM_WORKFLOW,
+         "upstream_ref": DEFAULT_UPSTREAM_REF,
+         "questions": {_T_Q: {"sha256": "q1"}}},
+    ]
+    rec: dict[str, list[dict[str, object]]] = {"receipts": []}
+    for old in shapes:
+        cur, probs = canonicalize_legacy_anchors(old)
+        if probs or cur is None or is_legacy_anchor_shape(cur):
+            return False
+        if verify_upgrade_commit(old, cur, repo_name=_T_ORG, receipt=rec) != []:
+            return False
+        tampered = dict(cur, questions={_T_Q: "tampered"})
+        if [p.code for p in verify_upgrade_commit(old, tampered, repo_name=_T_ORG, receipt=rec)] != ["approval.receipt_required"]:
+            return False
+    if [p.code for p in verify_upgrade_commit(shapes[0], shapes[1], repo_name=_T_ORG, receipt=rec)] != [_T_BROKEN]:
+        return False
+    return _selftest_plan_retired_and_hook()
+
+
+def _selftest_plan_retired_and_hook():
+    files = {_T_FILE: sha256_text("a")}
+    tree = compute_tree_sha(files)
+    seal_d = {"upstream_repo": TRUSTED_UPSTREAM_REPO, "suite_seq": 48, "tree_sha256": tree, "files": files}
+    dst_anc = {
+        "schema": 2, "repo": _T_ORG, "approver_pub": "PUB",
+        "upstream_repo": TRUSTED_UPSTREAM_REPO, "upstream_workflow": DEFAULT_UPSTREAM_WORKFLOW,
+        "upstream_ref": DEFAULT_UPSTREAM_REF, "revoked_ids": [], "suite_seq": 19,
+        "suite_tree_sha256": "t19", "knobs_sha256": "k19",
+        "local_scripts": {"reflect-local/hook.py": "h_old"}, "questions": {},
+    }
+    snap = UpgradeSnapshot(
+        src_seal=seal_d, src_seal_sha256="s48", src_files=files, src_bundle_raw=None,
+        src_anchors=None, src_registry={"REFLECT_DOCS"}, src_gates={"check_facts.py"},
+        dst_anchors=dst_anc, dst_head_anchors=dst_anc, dst_head_err=None,
+        dst_knobs={"REFLECT_DOCS": "AGENTS.md", "REFLECT_OLD_EMPTY": "", "REFLECT_OLD_VAL": "x"},
+        dst_gates={"check_facts.py", "check_legacy.py"}, dst_off_gates=["check_legacy.py"],
+        dst_local_scripts={"reflect-local/hook.py": "h_old"}, dst_policy_files={},
+        receipt_bundle={"receipts": []},
+    )
+    ok_att = lambda _s, _c, _b: (True, [_fake_gh_entry(digest="s48")])  # noqa: E731
+    plan = plan_upgrade(snap, repo_name=_T_ORG, verify_attest_fn=ok_att)
+    if (plan.blocking_errors or not plan.pre_hook_clean
+            or plan.compat.retired_knobs != ("REFLECT_OLD_EMPTY", "REFLECT_OLD_VAL")
+            or plan.compat.retired_carriers != ("REFLECT_OLD_VAL='x'",)):
+        return False
+    fin, _ = finalize_migrated_anchors(plan, post_local_scripts={"reflect-local/hook.py": "h_new"})
+    if not fin or fin["local_scripts"]["reflect-local/hook.py"] != "h_new" or fin["knobs_sha256"] != "k19":
+        return False
+    dirty_snap = snap._replace(dst_local_scripts={"reflect-local/hook.py": "h_tampered"})
+    dirty_plan = plan_upgrade(dirty_snap, repo_name=_T_ORG, verify_attest_fn=ok_att)
+    dfin, _ = finalize_migrated_anchors(dirty_plan, post_local_scripts={"reflect-local/hook.py": "h_tampered"})
+    return (not dirty_plan.pre_hook_clean and bool(dfin)
+            and dfin["local_scripts"]["reflect-local/hook.py"] == "h_old")
+
+
 def _cases():
     return [
         ("★ trust_core.migrate_4_laws", _selftest_migration),
@@ -1063,6 +1511,7 @@ def _cases():
         ("★ trust_core.anchors_head_integrity", _selftest_anchors_integrity),
         ("★ trust_core.classify_suite_transition", _selftest_classify_transition),
         ("★ trust_core.hybrid_pq_dual_sig", _selftest_hybrid_pq),
+        ("★ trust_core.legacy_shapes_and_upgrade_plan", _selftest_legacy_shapes_and_upgrade_plan),
     ]
 
 

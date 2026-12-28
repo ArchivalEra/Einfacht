@@ -18,7 +18,7 @@ knob tables, schema prose, or tutorials here (`README.md` owns onboarding).
 - Do **not** hand-run `registry.py --run commit` before committing: `git commit` runs it via `reflect-local/hook.py`. Run a single gate only when diagnosing a hook failure.
 - Never hand-edit `ANCHORS.json` or `FACTS.json` (use `trust.py` / `facts.py`).
 - Never edit `reflect-local/hook.py` directly; edit `zreflect/hook.py.tmpl` and re-run `python3 reflect-local/hook.py --chain`.
-- Never hand-copy `zreflect/` to upgrade a consumer; run `python3 zreflect/trust.py --upgrade <path-to-Einfacht>`.
+- Never hand-copy `zreflect/` to upgrade a consumer; run `python3 <path-to-Einfacht>/zreflect/trust.py --upgrade <path-to-Einfacht> --repo <consumer>` (retired knobs are marked, never auto-deleted).
 - `docs/` is outside the suite's scan surface; keep `REFLECT_DOCS` non-empty.
 - `REFLECT_PARALLEL` defaults to `false` when omitted; when set, it must be strict native JSON `true` or `false` in `knobs.json` (`os.environ` is `FATAL`).
 - After editing `reflect-local/settlers/q*.py` or `zreflect/`, run `python3 zreflect/trust.py --reseal=<paths>` (core changes only) and `python3 zreflect/trust.py --auto` (out-of-band approval) before committing.
