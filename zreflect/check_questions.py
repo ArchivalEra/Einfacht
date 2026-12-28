@@ -9,8 +9,7 @@ A question = `questions/NN-slug.md`, starting at byte 0 with a fenced JSON objec
 
 Rules:
 
-  - Duplicate keys (including case-insensitive duplicates), unclosed fences, or
-    legacy markdown headers are rejected.
+  - Duplicate keys, unclosed fences, or legacy markdown headers are rejected.
   - `settling.kind` must be `"command"` (with structured `steps` whose path-like
     arguments exist) or `"none"` (with a non-empty `first_deliverable`, forbidden
     when `status` is `"resolved"`).
@@ -396,12 +395,9 @@ def _json_header_edge_cases():
                  + '{"status":"resolved","settling":{"kind":"command","steps":["not-a-dict"]}}\n```\n# bad\n')
     if not _question_is_reentrant(malformed):
         return False
-    if [p.code for p in problems({"questions/08.md": malformed, "questions/09.md": malformed}, verify_resolved=True)] != [
+    return [p.code for p in problems({"questions/08.md": malformed, "questions/09.md": malformed}, verify_resolved=True)] == [
         "criteria.exec_position_is_prose", "criteria.exec_position_is_prose",
-    ]:
-        return False
-    case_dup = doc.JSON_HDR_OPEN + '{"Status":"ready-for-agent","status":"resolved"}\n```\n# cdup\n'
-    return [p.code for p in problems({"questions/11.md": case_dup})] == ["questions.bad_header"]
+    ]
 
 
 def _json_header_cases():

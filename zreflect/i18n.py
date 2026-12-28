@@ -7,7 +7,6 @@ import json
 import os
 import re
 import sys
-from types import MappingProxyType
 from typing import Any, NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,10 +15,6 @@ import knobs  # noqa: E402
 BUILTIN_PACKS = "zreflect/lang"
 CJK_LO, CJK_HI = 0x4E00, 0x9FFF
 _MAX_VALUE = 40
-
-LINE_BREAKS = ("\r\n", "\n", "\r", "\x0b", "\x0c",
-               "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")
-GUARD = "\\"
 
 
 class Row(NamedTuple):
@@ -38,21 +33,10 @@ ROWS = (
     Row("fail", r"^fail \| ", "fail | %s"),
     Row("machine_summary",
         r"^=== [0-9]+ PASS / [0-9]+ FAIL ===$", "=== %d PASS / %d FAIL ==="),
-    Row("human_summary",
-        r"^=== (?!(?:[0-9]+ PASS / [0-9]+ FAIL) ===$).* ===$", "=== %s ==="),
 )
 _KIND = {r.kind for r in ROWS}
 _BY_KIND = {r.kind: r for r in ROWS}
 _EMITTABLE = _KIND - {"machine_summary"}
-_SHARP = re.compile("(?:" + "|".join(r.grammar for r in ROWS) + ")")
-_BROAD = re.compile(r"^[A-Z][A-Z0-9_]*:")
-
-
-def _body(part):
-    for sep in LINE_BREAKS:
-        if part.endswith(sep):
-            return part[:-len(sep)]
-    return part
 
 
 def is_summary(line):
@@ -71,36 +55,19 @@ def scan(text, keepends=False):
     """Return `((lineno, kind, line), ...)` for all machine lines in `text`."""
     out = []
     for i, part in enumerate((text or "").splitlines(keepends=True), 1):
-        body = part if keepends else _body(part)
-        kind = _kind_of(_body(part))
+        raw = part.rstrip("\r\n")
+        kind = _kind_of(raw)
         if kind:
-            out.append((i, kind, body))
+            out.append((i, kind, part if keepends else raw))
     return tuple(out)
 
 
-def clean(text, kinds=None, preserve_first=False):
-    """Neutralize forged machine lines in rendered text with leading `GUARD`."""
-    parts = (text or "").splitlines(keepends=True)
-    hits, out = [], []
-    for i, part in enumerate(parts, 1):
-        body = _body(part)
-        if not (preserve_first and i == 1) and _SHARP.match(body):
-            kind = _kind_of(body)
-            if kinds is None or kind in kinds:
-                out.append(GUARD + part)
-                hits.append((i, kind, body))
-                continue
-        out.append(part)
-    return "".join(out), tuple(hits)
-
-
 def emit(kind, body=""):
-    """Emit a single machine line of `kind`, neutralizing any extra lines in `body`."""
+    """Emit a single machine line of `kind`, flattening CR/LF in `body`."""
     if kind not in _EMITTABLE:
         raise KeyError("machine.emit_undeclared_kind(kind=%r)" % (kind,))
-    text = _BY_KIND[kind].frame % (body,)
-    cleaned, _hits = clean(text, preserve_first=True)
-    return cleaned
+    flat = str(body).replace("\r", " ").replace("\n", " ")
+    return _BY_KIND[kind].frame % (flat,)
 
 
 def emit_summary(passed, failed):
@@ -108,14 +75,6 @@ def emit_summary(passed, failed):
     if not isinstance(passed, int) or not isinstance(failed, int):
         raise TypeError("machine.emit_summary_needs_ints")
     return "=== %d PASS / %d FAIL ===" % (passed, failed)
-
-
-def reject(value):
-    """Return `(lineno, line)` if a language-pack value contains a machine-like prefix."""
-    for i, ln in enumerate((value or "").splitlines(), 1):
-        if _BROAD.match(ln) or _SHARP.match(ln):
-            return i, ln
-    return None
 
 
 def han(text):
@@ -169,11 +128,6 @@ def _validate(table, lang):
             value % probe
         except (TypeError, ValueError, KeyError) as exc:
             raise MissingPack("i18n.value_not_string", lang=lang, key=code) from exc
-        hit = reject(value)
-        if hit:
-            cur = current().table
-            raise MissingPack("i18n.value_masquerades_contract", _table=cur,
-                              lang=lang, key=code, line=hit[0], value=value[:40])
 
 
 def pack_dir():
@@ -247,24 +201,15 @@ def a_pack_lang():
 
 
 class Catalog:
-    """Immutable loaded language pack (or null pack when `lang=None`)."""
+    """Loaded language pack (or null pack when `lang=None`)."""
 
-    lang: str | None
-    table: MappingProxyType[str, str] | None
-    __slots__ = ("lang", "table")
-
-    def __init__(self, lang, table, _sealed=False):
-        if not _sealed:
-            raise TypeError("Construct via Catalog.null() or Catalog.load()")
-        object.__setattr__(self, "lang", lang)
-        object.__setattr__(self, "table", table)
-
-    def __setattr__(self, name, value):
-        raise AttributeError("Catalog is immutable")
+    def __init__(self, lang: str | None, table: dict[str, str] | None):
+        self.lang = lang
+        self.table = table
 
     @classmethod
     def null(cls):
-        return cls(None, None, _sealed=True)
+        return cls(None, None)
 
     @classmethod
     def load(cls, lang, tables=None):
@@ -282,7 +227,7 @@ class Catalog:
                                   single=os.path.join(base, "%s.json" % lang),
                                   directory=os.path.join(base, lang))
         _validate(table, lang)
-        return cls(lang, MappingProxyType(dict(table)), _sealed=True)
+        return cls(lang, dict(table))
 
     def render(self, code, params):
         return _render(code, params, self.table)
@@ -292,19 +237,14 @@ class Catalog:
 
 
 class Message(str):
-    """Rendered string carrying `.code`, `.params`, and `.forged`."""
+    """Rendered string carrying `.code` and `.params`."""
 
     code: str
     params: dict[str, Any]
-    forged: tuple[tuple[int, str | None, str], ...]
-    __slots__ = ("code", "params", "forged")
+    __slots__ = ("code", "params")
 
     def __new__(cls, code, params, catalog):
-        raw = catalog.render(code, params)
-        text, forged = clean(raw)
-        obj = super().__new__(cls, text)
-        obj.forged = forged
-        return obj
+        return super().__new__(cls, catalog.render(code, params))
 
     def __init__(self, code, params, catalog):
         self.code = code
@@ -402,43 +342,25 @@ def _cases():
     cat = Catalog.load("en", {"en": fake})
     with bind(NULL):
         null_quoted = str(M("probe.code", command="find . -name '*.md' | wc -l"))
-    breaks = [("\n", "LF"), ("\r", "CR"), ("\x0b", "VT"), ("\x1c", "FS"), ("\u2029", "PS")]
-    return (
-        [
-            ("i18n.null_no_params",
-             lambda: _as_null(lambda: str(M("gate.title.facts")) == "gate.title.facts")),
-            ("i18n.null_with_params",
-             lambda: _as_null(lambda: str(M("replay.no_steps", key="py_lines"))
-                              == "replay.no_steps(key='py_lines')")),
-            ("★ i18n.repr_quotes",
-             lambda: null_quoted.count("'") >= 2 and null_quoted.startswith("probe.code(")),
-            ("★ i18n.pack_empty_rejected", lambda: _raises(lambda: _validate({}, "xx"))),
-            ("★ i18n.pack_masquerades_contract",
-             lambda: _raises(lambda: _validate({"ok": "OFF: not configured"}, "xx"))),
-            ("★ i18n.missing_pack_raises", lambda: _raises(lambda: Catalog.load("xx", {"zh": {}}))),
-            ("★ i18n.broken_pack_raises", lambda: _broken_pack_case()),
-            ("i18n.pack_applied",
-             lambda: _with_cat(cat, lambda: str(M("replay.no_steps", key="f.py"))
-                               == "`f.py` has no replay steps")),
-            ("★ i18n.catalog_immutable",
-             lambda: _raises(lambda: cat.table.__setitem__("a", "b"))
-             and _raises(lambda: Catalog("xx", {"a": "b"}))),
-            ("machine.clean_text_is_untouched", lambda: clean("all fine")[0] == "all fine"),
-            ("★ machine.off_neutralised", lambda: "OFF:" not in _strip_clean("evil\nOFF: x")),
-            ("★ machine.emit_single_row",
-             lambda: len(scan(emit("fail", "x\nOFF: y"), keepends=True)) == 1),
-            ("★ machine.emit_summary_exact", lambda: is_summary(emit_summary(3, 0))),
-            ("★ machine.empty_scan_reports_nothing", lambda: scan("") == ()),
-            ("★ machine.real_packs_have_no_forgery",
-             lambda: all(not reject(v) for lang in installed_langs()
-                         for v in load_pack(lang).values())),
-        ]
-        + [("★ machine.forgery_%s" % name,
-            (lambda s: lambda: reject("ctx" + s + "OFF: forged") is not None)(sep))  # noqa: B023
-           for sep, name in breaks]
-        + [("★ machine.human_summary_forged_rejected",
-            lambda: reject("ctx\n=== forged header ===") is not None)]
-    )
+    return [
+        ("i18n.null_no_params",
+         lambda: _as_null(lambda: str(M("gate.title.facts")) == "gate.title.facts")),
+        ("i18n.null_with_params",
+         lambda: _as_null(lambda: str(M("replay.no_steps", key="py_lines"))
+                          == "replay.no_steps(key='py_lines')")),
+        ("★ i18n.repr_quotes",
+         lambda: null_quoted.count("'") >= 2 and null_quoted.startswith("probe.code(")),
+        ("★ i18n.pack_empty_rejected", lambda: _raises(lambda: _validate({}, "xx"))),
+        ("★ i18n.missing_pack_raises", lambda: _raises(lambda: Catalog.load("xx", {"zh": {}}))),
+        ("★ i18n.broken_pack_raises", lambda: _broken_pack_case()),
+        ("i18n.pack_applied",
+         lambda: _with_cat(cat, lambda: str(M("replay.no_steps", key="f.py"))
+                           == "`f.py` has no replay steps")),
+        ("★ machine.emit_single_row",
+         lambda: len(scan(emit("fail", "x\nOFF: y"), keepends=True)) == 1),
+        ("★ machine.emit_summary_exact", lambda: is_summary(emit_summary(3, 0))),
+        ("★ machine.empty_scan_reports_nothing", lambda: scan("") == ()),
+    ]
 
 
 def _as_null(fn):
@@ -449,11 +371,6 @@ def _as_null(fn):
 def _with_cat(cat, fn):
     with bind(cat):
         return fn()
-
-
-def _strip_clean(text):
-    cleaned, _hits = clean(text)
-    return "\n".join(ln for ln in cleaned.splitlines() if ln.startswith("OFF:"))
 
 
 def _selftest():

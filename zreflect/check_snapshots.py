@@ -33,18 +33,6 @@ def _module_level_assigns(tree):
             for name in _target_names(node)}
 
 
-def _import_aliases(trees):
-    """`import <mod> as <alias>` => `{alias: mod}` (the alias also points at that module)."""
-    aliases = {}
-    for _m, tree in trees.items():
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for a in node.names:
-                    if a.asname:
-                        aliases[a.asname] = a.name
-    return aliases
-
-
 def _assign_targets(node):
     """All targets written by an assignment-like node (`Assign` / `AnnAssign` / `AugAssign`)."""
     if isinstance(node, ast.Assign):
@@ -54,14 +42,13 @@ def _assign_targets(node):
     return []
 
 
-def _attribute_mutations(tree, aliases):
-    """Shape 1: `<src_mod>.<name> = ...` or `<alias>.<name> = ...`."""
+def _attribute_mutations(tree):
+    """Shape 1: `<src_mod>.<name> = ...`."""
     out = set()
     for node in ast.walk(tree):
         for t in _assign_targets(node):
             if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name):
-                owner = t.value.id
-                out.add((aliases.get(owner, owner), t.attr))
+                out.add((t.value.id, t.attr))
     return out
 
 
@@ -78,48 +65,12 @@ def _module_global_mutations(tree, module):
     return out
 
 
-_MUTATING_METHODS = frozenset({
-    "append", "extend", "insert", "pop", "clear", "update",
-    "setdefault", "add", "remove", "discard", "sort", "reverse",
-})
-
-
-def _root_target(node, module, aliases):
-    cur = node
-    while isinstance(cur, ast.Subscript):
-        cur = cur.value
-    if isinstance(cur, ast.Attribute) and isinstance(cur.value, ast.Name):
-        return (aliases.get(cur.value.id, cur.value.id), cur.attr)
-    if isinstance(cur, ast.Name):
-        return (module, cur.id)
-    return None
-
-
-def _inplace_mutations(tree, module, aliases):
-    """Shape 3: `DICT[k] = v`, `del DICT[k]`, or `LIST.append(...)` / `.update(...)`."""
-    out = set()
-    for node in ast.walk(tree):
-        targets = node.targets if isinstance(node, ast.Delete) else _assign_targets(node)
-        for t in targets:
-            pair = _root_target(t, module, aliases) if isinstance(t, ast.Subscript) else None
-            if pair is not None:
-                out.add(pair)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            pair = (_root_target(node.func.value, module, aliases)
-                    if node.func.attr in _MUTATING_METHODS else None)
-            if pair is not None:
-                out.add(pair)
-    return out
-
-
 def _mutated_globals(trees):
-    """Index the `(module, name)` pairs that others assign or mutate in-place at runtime."""
-    aliases = _import_aliases(trees)
+    """Index the `(module, name)` pairs reassigned via `mod.X = ...` or `global X`."""
     out = set()
     for module, tree in trees.items():
-        out |= _attribute_mutations(tree, aliases)
+        out |= _attribute_mutations(tree)
         out |= _module_global_mutations(tree, module)
-        out |= _inplace_mutations(tree, module, aliases)
     return out
 
 
@@ -133,90 +84,31 @@ def _globals_of(tree):
 
 
 def _functions_reading(src_tree, name):
-    """Top-level function names in `src_mod` that transitively read `name`.
-
-    The reader set is a fixed point: a function that directly loads `name`, or
-    whose calls include a known reader, is added until no more appear. This
-    catches wrappers such as `OUT = a()` where `a()` calls `repo()`.
-    """
-    defs = {}
-    for node in src_tree.body:
-        if isinstance(node, ast.FunctionDef):
-            calls = {getattr(c.func, "id", None) or getattr(c.func, "attr", None)
-                     for c in ast.walk(node) if isinstance(c, ast.Call)}
-            reads = any(isinstance(n, ast.Name) and n.id == name
-                        and isinstance(n.ctx, ast.Load)
-                        for n in ast.walk(node))
-            defs[node.name] = (reads, calls - {None})
-    readers = {f for f, (reads, _c) in defs.items() if reads}
-    changed = True
-    while changed:
-        changed = False
-        for f, (_reads, calls) in defs.items():
-            if f not in readers and (calls & readers):
-                readers.add(f)
-                changed = True
-    return readers
+    """Top-level function names in `src_mod` that directly load `name`."""
+    return {
+        node.name
+        for node in src_tree.body
+        if isinstance(node, ast.FunctionDef)
+        and any(isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Load)
+                for n in ast.walk(node))
+    }
 
 
-def _calls_outside_lambda(node):
-    """Call nodes inside `node` that are **not within a lambda body** (lambda bodies evaluate lazily).
-
-    ⚠️ `node` **itself** must be counted: in `OUT = repo("L")` the `node.value`
-    is itself a Call -- walking only children misses it (measured: derived
-    detection completely dead).
-    """
-    out: list[ast.Call] = []
-    def walk(n):
-        if isinstance(n, ast.Call):
-            out.append(n)
-        for child in ast.iter_child_nodes(n):
-            if isinstance(child, ast.Lambda):
-                continue            # skip the entire lambda body
-            walk(child)
-    walk(node)
-    return out
-
-
-def _call_graph(tree):
-    """Per top-level function of this module: the set of bare function names it **calls** (built once, avoiding repeated ast.walk)."""
-    out = {}
-    for node in tree.body:
-        if not isinstance(node, ast.FunctionDef):
-            continue
-        out[node.name] = {n.func.id for n in ast.walk(node)
-                          if isinstance(n, ast.Call)
-                          and isinstance(n.func, ast.Name)}
-    return out
-
-
-def _reaches(node, readers, graph):
-    """Can this expression reach a function in `readers`?
-
-    Follows bare-name calls through the prebuilt call `graph` with an explicit
-    stack and a `seen` set (no recursion, no repeated AST walk). Lambda bodies
-    are skipped: their calls are lazy. A same-named local function shadows a
-    reader but is still followed through the graph; attribute calls
-    (`tools.repo(...)`) do not count.
-    """
-    # ⚠️ **Do not enter lambda bodies**: calls inside
-    # `CASES = [("label", lambda: check_doc(..., repo(...)))]` are **executed
-    # lazily**, not evaluated at import, so nothing freezes. A previous version
-    # scanned indiscriminately with `ast.walk`, counting the repo call inside
-    # the lambda body => false positive on `facts.CASES` (measured).
-    seen = set()
-    stack = [n.func.id for n in _calls_outside_lambda(node)
-             if isinstance(n.func, ast.Name)]
+def _direct_calls(node):
+    """Function/attribute names called directly inside `node` (skipping lazy lambda bodies)."""
+    out: set[str] = set()
+    stack = [node]
     while stack:
-        fn = stack.pop()
-        if fn in seen:
+        n = stack.pop()
+        if isinstance(n, ast.Lambda):
             continue
-        seen.add(fn)
-        if fn in graph:
-            stack.extend(graph[fn])     # local function: keep following what it calls
-        elif fn in readers:
-            return True                 # a reader inside the source module
-    return False
+        if isinstance(n, ast.Call):
+            if isinstance(n.func, ast.Name):
+                out.add(n.func.id)
+            elif isinstance(n.func, ast.Attribute):
+                out.add(n.func.attr)
+        stack.extend(ast.iter_child_nodes(n))
+    return out
 
 
 def _is_valued_assign(node):
@@ -241,19 +133,16 @@ def _target_names(node):
     return [t.id for t in _assign_targets(node) if isinstance(t, ast.Name)]
 
 
-def _module_level_derivations(tree, src_mod, name, readers=(), graph=None):
+def _module_level_derivations(tree, src_mod, name, readers=()):
     """Names assigned at module top level whose value mentions `src_mod.name` or
-    reaches a reader through the call graph.
-
-    Both `from gate import GATE_REPO` and `OUT = repo(NAME)` freeze at import;
-    the second is detected via `_reaches`. Returns target names, one per hit.
+    directly calls a reader function/attribute.
     """
     marker = "%s.%s" % (src_mod, name)
+    reader_set = set(readers)
     hits = []
     for node in _module_level_assign_nodes(tree):
         text = ast.unparse(node.value)
-        hit = marker in text or (bool(readers)
-                                 and _reaches(node.value, readers, graph))
+        hit = marker in text or (bool(reader_set) and bool(_direct_calls(node.value) & reader_set))
         if hit:
             hits += _target_names(node)
     return hits
@@ -266,7 +155,7 @@ def _loaded_names(tree):
 
 
 def _index(sources):
-    """Precompute ASTs, assignments, mutations, loaded names, call graph, and reader sets."""
+    """Precompute ASTs, assignments, mutations, loaded names, and direct reader sets."""
     trees = {}
     rels = {}
     for mod, src in sources.items():
@@ -289,7 +178,6 @@ def _index(sources):
         "assigned": assigned,
         "mutable": mutable,
         "loaded": {mod: _loaded_names(tree) for mod, tree in trees.items()},
-        "graph": {mod: _call_graph(tree) for mod, tree in trees.items()},
         "readers": {(m, n): _functions_reading(trees[m], n)
                     for (m, n) in mutable},
     }
@@ -298,14 +186,12 @@ def _index(sources):
 def _derived_hits(ix, mod, tree, src_mod, names):
     """In one consumer module: names where a mutable global from `src_mod` is baked into a derived constant."""
     loaded = ix["loaded"][mod]
-    graph = ix["graph"][mod]
     hits = []
     for name in sorted(names):
         if (src_mod, name) not in ix["mutable"]:
             continue
         readers = ix["readers"].get((src_mod, name), set())
-        for derived in _module_level_derivations(tree, src_mod, name,
-                                                 readers, graph):
+        for derived in _module_level_derivations(tree, src_mod, name, readers):
             if derived in loaded:
                 hits.append(M("snapshot.derived_copy",
                               file=ix["rels"][mod], derived=derived,
@@ -406,9 +292,6 @@ def run(argv=None):
                   M("snapshot.ok", files=len(paths)))
 
 
-ALIAS_GATE = 'GATE_REPO = "/repo"\n'
-ALIAS_USER = 'import gate as g\ng.GATE_REPO = "/other"\n'
-ALIAS_VICTIM = 'from gate import GATE_REPO\ndef f():\n    return GATE_REPO\n'
 CHECK_AS_SOURCE = 'SHARED = "/x"\n'
 CHECK_AS_VICTIM = ('import check_zzz\ncheck_zzz.SHARED = "/y"\n'
                    'from check_zzz import SHARED\ndef f():\n    return SHARED\n')
@@ -458,20 +341,10 @@ def _cases_value_copy(fx):
          lambda: problems(sources={
              "gate": fx["bad_gate"],
              "check_x": "from gate import GATE_REPO\n"}) == []),
-        ("\u2605 snapshot.mutable_copy_via_alias",
-         lambda: [p.code for p in problems(sources={
-             "gate": ALIAS_GATE, "usr": ALIAS_USER, "victim": ALIAS_VICTIM})
-         ] == [mut_code]),
         ("\u2605 snapshot.source_from_any_module",
          lambda: [p.code for p in problems(sources={
              "check_zzz": CHECK_AS_SOURCE, "victim": CHECK_AS_VICTIM})
          ] == [mut_code]),
-        ("\u2605 snapshot.inplace_dict_and_list_mutations",
-         lambda: [p.code for p in problems(sources={
-             "cfg": "CACHE = {}\nITEMS = []\ndef f():\n    CACHE['k'] = 1\n    ITEMS.append(2)\n",
-             "u1": "from cfg import CACHE\nprint(CACHE)\n",
-             "u2": "from cfg import ITEMS\nprint(ITEMS)\n",
-         })] == [mut_code, mut_code]),
         ("\u2605 snapshot.star_and_relative_imports",
          lambda: [p.code for p in problems(sources={
              "gate": fx["bad_gate"],

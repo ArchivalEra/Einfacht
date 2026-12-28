@@ -2,6 +2,7 @@
 """Facts ledger, write guards, and CLI."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -218,17 +219,26 @@ def count_md_lines(root):
     return count_lines(root, ".md")
 
 
-def _run_external_measure(mod_name, rz):
-    code = (
-        f"import json, sys; sys.path.insert(0, {rz!r}); "
-        f"import {mod_name} as m; print(json.dumps(m.measure()))"
-    )
-    proc = subprocess.run([sys.executable, "-c", code], cwd=gate.GATE_REPO,
-                          capture_output=True, text=True, timeout=60, check=False,
-                          encoding="utf-8", errors="replace")
-    if proc.returncode != 0:
-        raise RuntimeError((proc.stderr or proc.stdout or f"rc={proc.returncode}").strip())
-    return json.loads(proc.stdout)
+def _load_measure_module(mod_name, search_dirs):
+    added: list[str] = []
+    try:
+        for d in search_dirs:
+            p = os.path.join(d, mod_name + ".py")
+            if os.path.isfile(p):
+                if d not in sys.path:
+                    sys.path.insert(0, d)
+                    added.append(d)
+                spec = importlib.util.spec_from_file_location(mod_name, p)
+                if spec is None or spec.loader is None:
+                    raise ImportError(f"cannot load {mod_name} from {p}")
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
+        return __import__(mod_name)
+    finally:
+        for d in added:
+            if d in sys.path:
+                sys.path.remove(d)
 
 
 def _measure():
@@ -238,16 +248,7 @@ def _measure():
     local_dir = os.path.join(gate.GATE_REPO, knobs.dir_name("REFLECT_LOCAL_DIR", gate.GATE_REPO))
     rz = os.path.join(gate.GATE_REPO, "zreflect")
     try:
-        local_path = os.path.join(local_dir, mod_name + ".py")
-        if os.path.isfile(local_path):
-            return _run_external_measure(mod_name, local_dir)
-        import trust  # noqa: PLC0415
-        mod_path = os.path.join(rz, mod_name + ".py")
-        if os.path.isfile(mod_path) and not trust.is_sealed_target(mod_path, root=gate.GATE_REPO, zdir=rz):
-            return _run_external_measure(mod_name, rz)
-        if os.path.isdir(rz) and rz not in sys.path:
-            sys.path.insert(0, rz)
-        _m = __import__(mod_name)
+        _m = _load_measure_module(mod_name, (local_dir, rz))
         fn = getattr(_m, "measure")   # noqa: B009
     except Exception as e:                            # noqa: BLE001
         fatal_exit(M("facts.measure_module_unusable", module=mod_name,
@@ -467,7 +468,7 @@ def _accept_steps(key, raw_cmd):
 def cmd_accept(argv):
     if len(argv) < 4 or not argv[1].strip() or not argv[3].strip():
         return fatal(M("facts.accept_usage"))
-    if "|" in argv[1] or "\n" in argv[1] or "|" in argv[2] or "\n" in argv[2]:
+    if "\n" in argv[1] or "\n" in argv[2]:
         return fatal(M("facts.accept_bad_value", key=argv[1]))
     steps, step_err = _accept_steps(argv[1], argv[3])
     if step_err is not None:

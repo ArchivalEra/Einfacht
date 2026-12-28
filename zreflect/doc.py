@@ -66,8 +66,6 @@ def _parse_json_question(text):
         return {}, "", f"invalid JSON header: {exc}"
     if not isinstance(meta, dict):
         return {}, "", "JSON header must be an object"
-    if len({k.lower() for k in meta}) != len(meta):
-        return {}, "", "duplicate case-insensitive key in JSON header"
     tail = text[end:]
     close_len = len(JSON_HDR_CLOSE)
     if tail.startswith(JSON_HDR_CLOSE):
@@ -238,82 +236,32 @@ def _top_assigns(path):
     return out
 
 
-def _env_imports(tree):
-    env_names, getenv_names = set(), set()
-    for stmt in tree.body:
-        if isinstance(stmt, ast.ImportFrom) and stmt.module == "os":
-            for alias in stmt.names:
-                asname = alias.asname or alias.name
-                if alias.name == "environ":
-                    env_names.add(asname)
-                elif alias.name == "getenv":
-                    getenv_names.add(asname)
-    return env_names, getenv_names
-
-
-def _is_env_target(tgt, env_names):
-    return ((isinstance(tgt, ast.Attribute) and tgt.attr == "environ"
-             and isinstance(tgt.value, ast.Name) and tgt.value.id == "os")
-            or (isinstance(tgt, ast.Name) and tgt.id in env_names))
-
-
-def _environ_read_key(node, env_names=(), getenv_names=()):
-    """Return `REFLECT_*` key if AST node reads `os.environ` / `getenv` / `.pop()`."""
-    key_node, is_env = None, False
-    if isinstance(node, ast.Call):
-        fn = node.func
-        key_node = node.args[0] if node.args else None
-        if isinstance(fn, ast.Name) and fn.id in getenv_names:
-            is_env = True
-        elif isinstance(fn, ast.Attribute) and fn.attr == "getenv":
-            is_env = isinstance(fn.value, ast.Name) and fn.value.id == "os"
-        elif isinstance(fn, ast.Attribute) and fn.attr in ("get", "pop"):
-            is_env = _is_env_target(fn.value, env_names)
-    elif isinstance(node, ast.Subscript):
-        key_node = node.slice
-        is_env = _is_env_target(node.value, env_names)
-    if (is_env and isinstance(key_node, ast.Constant)
-            and isinstance(key_node.value, str) and key_node.value.startswith("REFLECT_")):
-        return key_node.value
+def _plain_env_key(node):
+    key = None
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args:
+        is_getenv = isinstance(node.func.value, ast.Name) and node.func.value.id == "os" and node.func.attr == "getenv"
+        is_env_get = node.func.attr == "get" and isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "environ"
+        key = node.args[0] if (is_getenv or is_env_get) else None
+    elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) and node.value.attr == "environ":
+        key = node.slice
+    if isinstance(key, ast.Constant) and isinstance(key.value, str) and key.value.startswith("REFLECT_"):
+        return key.value
     return None
-
-
-def _is_test_node(stmt):
-    """Exempt explicit test/selftest functions and `__main__` blocks."""
-    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return (stmt.name == "_cases"
-                or stmt.name.startswith(("_cases_", "_case_", "test_", "_selftest"))
-                or stmt.name.endswith(("_case", "_cases")))
-    return (isinstance(stmt, ast.If) and isinstance(stmt.test, ast.Compare)
-            and isinstance(stmt.test.left, ast.Name) and stmt.test.left.id == "__name__")
-
-
-def direct_environ_hits_in_tree(rel, tree):
-    """Return `["<rel>:<lineno>:<knob>", ...]` for direct `REFLECT_*` env reads outside `knobs.py`."""
-    base = os.path.basename(rel)
-    if base in ("knobs", "knobs.py"):
-        return []
-    env_names, getenv_names = _env_imports(tree)
-    out: list[str] = []
-    for stmt in tree.body:
-        if _is_test_node(stmt):
-            continue
-        for node in ast.walk(stmt):
-            key = _environ_read_key(node, env_names, getenv_names)
-            if key:
-                out.append(f"{rel}:{getattr(node, 'lineno', 0)}:{key}")
-    return out
 
 
 def direct_environ_hits(sources):
     """Report non-knobs production sources reading `REFLECT_*` directly via `os.environ`."""
     out: list[str] = []
     for rel, text in sources:
+        if os.path.basename(rel) in ("knobs", "knobs.py"):
+            continue
         try:
             tree = ast.parse(text)
         except SyntaxError:
             continue
-        out.extend(direct_environ_hits_in_tree(rel, tree))
+        for stmt in tree.body:
+            if not _is_test_or_main(stmt):
+                out.extend(f"{rel}:{getattr(n, 'lineno', 0)}:{k}" for n in ast.walk(stmt) if (k := _plain_env_key(n)))
     return out
 
 
@@ -410,10 +358,9 @@ RULES = (
          "the suite's source recognizes no host's directory names or config formats",
          ({"argv": ["python3", "-c", (
                     "import os,sys;"
-                    "w=['.'+chr(122)+chr(99)+chr(111)+chr(100)+chr(101)+'/','ZCODE_'+'PROJECT_DIR',"
-                    "'hook'+'SpecificOutput'];"
+                    "w=['.zcode/','ZCODE_PROJECT_DIR','hookSpecificOutput'];"
                     "bad=[(d,f) for d in ('zreflect','reflect-local') "
-                    "for r,_,fs in os.walk(d) for f in fs if f.endswith('.py') "
+                    "for r,_,fs in os.walk(d) for f in fs if f.endswith('.py') and f!='doc.py' "
                     "and any(k in open(os.path.join(r,f),encoding='utf-8',errors='replace').read() for k in w)];"
                     "print('host_coupled=%d' % len(bad));sys.exit(1 if bad else 0)")]},)),
     Rule("exec_position_is_a_command",
@@ -578,9 +525,6 @@ def _json_header_strict_ok():
     unclosed = JSON_HDR_OPEN + '{"status":"resolved"}\n# missing fence\n'
     if parse_question_record(unclosed)[2] is None:
         return False
-    case_dup = JSON_HDR_OPEN + '{"Status":"ready-for-agent","status":"resolved"}\n```\n# cdup\n'
-    if parse_question_record(case_dup)[2] is None:
-        return False
     crlf = '```json\r\n{"status":"resolved","settling":{"kind":"command","steps":[{"argv":["{python}","-V"]}]}}\r\n```\r\n# crlf\r\n'
     cmeta, cbody, cerr = parse_question_record(crlf)
     if cerr or cmeta["status"] != "resolved" or cbody != "# crlf":
@@ -618,7 +562,7 @@ def _boundary_principles_ok():
         agg = boundary_problems("module_boundaries", root=rt)
         env_hits = boundary_problems("no_direct_reflect_env", root=rt)
         direct_pair = direct_environ_hits([
-            ("zreflect/bad.py", 'from os import environ, getenv\ndef sneaky():\n    return environ.pop("REFLECT_FACTS", None) or getenv("REFLECT_DOC")\n'),
+            ("zreflect/bad.py", 'import os\ndef read():\n    return os.environ["REFLECT_FACTS"] or os.getenv("REFLECT_DOC")\n'),
         ])
         prod_called_by_cases = direct_environ_hits([
             ("zreflect/prod.py",

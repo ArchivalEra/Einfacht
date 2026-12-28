@@ -242,7 +242,7 @@ def _workflow_matches(got_val, exp_workflow, exp_ref):
 
 def _attest_cert_probs(cert, exp_repo, exp_wf, exp_ref, target):
     if not isinstance(cert, dict) or not cert:
-        return []
+        return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
     runner = cert.get("RunnerEnvironment")
     if runner and str(runner).lower() != "github-hosted":
         return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
@@ -260,7 +260,7 @@ def _attest_cert_probs(cert, exp_repo, exp_wf, exp_ref, target):
 
 def _attest_stmt_probs(stmt, seal_sha256, target):
     if not isinstance(stmt, dict) or not stmt:
-        return []
+        return [M("approval.hash_mismatch", target=target)]
     ptype = stmt.get("predicateType")
     if ptype and not str(ptype).startswith("https://slsa.dev/provenance/"):
         return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
@@ -286,22 +286,20 @@ def _parse_json_lines(text):
 
 
 def parse_attest_entries(raw):
-    """Normalize JSON / JSONL `gh attestation verify` output into a list of entry dicts."""
-    if isinstance(raw, bytes):
-        raw = raw.decode("utf-8", errors="replace")
+    """Normalize JSON array / JSONL text or list of entry dicts."""
+    if isinstance(raw, list):
+        return [x for x in raw if isinstance(x, dict)]
     if isinstance(raw, str):
         stripped = raw.strip()
         if not stripped:
             return []
         try:
-            return parse_attest_entries(json.loads(stripped))
+            data = json.loads(stripped)
         except ValueError:
             return _parse_json_lines(stripped)
-    if isinstance(raw, list):
-        return [x for x in raw if isinstance(x, dict)]
-    if isinstance(raw, dict):
-        items = raw.get("entries") if isinstance(raw.get("entries"), list) else raw.get("attestations")
-        return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else [raw]
+        if isinstance(data, list):
+            return [x for x in data if isinstance(x, dict)]
+        return [data] if isinstance(data, dict) else []
     return []
 
 
@@ -467,8 +465,6 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
     if local_scripts is not None and not _is_valid_hash_map(local_scripts):
         return None, [M("approval.anchors_broken")]
     ls_merged = _merged_local_scripts(raw, local_scripts)
-    if not _is_valid_hash_map(ls_merged):
-        return None, [M("approval.anchors_broken")]
     out = {
         "schema": ANCHOR_SCHEMA,
         "repo": raw["repo"],
@@ -600,14 +596,11 @@ def _eval_questions_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoke
                            pq_pub=None, now=None):
     h_q = head_anc.get("questions", {})
     c_q = cur_anc.get("questions", {})
-    if not _is_valid_hash_map(h_q) or not _is_valid_hash_map(c_q):
+    if not isinstance(h_q, dict) or not isinstance(c_q, dict):
         return [M("approval.anchors_broken")]
-    probs = []
-    for rel in sorted(set(h_q) | set(c_q)):
-        probs += eval_question_entry(
-            rel, h_q.get(rel), c_q.get(rel), receipt=receipt, repo_name=repo_name,
-            pub=pub, pq_pub=pq_pub, revoked=revoked, now=now, verify_sig_fn=verify_sig_fn)
-    return probs
+    return eval_hash_map(
+        h_q, c_q, receipt=receipt, repo_name=repo_name, pub_b64=pub, pq_pub=pq_pub,
+        revoked_ids=revoked, now=now, verify_sig_fn=verify_sig_fn)
 
 
 def anchor_keys_digest(anc):
@@ -840,10 +833,14 @@ def _selftest_suite_attestation_checks(tree):
     bad_runner = lambda _s, _c, _b: (True, [_fake_gh_entry(runner="self-hosted")])  # noqa: E731
     bad_wf = lambda _s, _c, _b: (True, [_fake_gh_entry(wf="attacker/repo/.github/workflows/evil.yml")])  # noqa: E731
     bad_ref = lambda _s, _c, _b: (True, [_fake_gh_entry(ref="refs/heads/feature")])  # noqa: E731
+    no_cert = lambda _s, _c, _b: (True, [{"verificationResult": {"statement": _fake_gh_entry()["verificationResult"]["statement"]}}])  # noqa: E731
+    no_stmt = lambda _s, _c, _b: (True, [{"verificationResult": {"signature": _fake_gh_entry()["verificationResult"]["signature"]}}])  # noqa: E731
     return (
         [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=bad_runner, seal_sha256="sealsha")] == ["approval.scope_mismatch"]
         and [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=bad_wf, seal_sha256="sealsha")] == ["approval.scope_mismatch"]
         and [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=bad_ref, seal_sha256="sealsha")] == ["approval.scope_mismatch"]
+        and [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=no_cert, seal_sha256="sealsha")] == ["approval.scope_mismatch"]
+        and [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=no_stmt, seal_sha256="sealsha")] == ["approval.hash_mismatch"]
         and [p.code for p in verify_suite_attestation(seal_d, contract, verify_attest_fn=lambda *_a: (False, "attestation_missing"))] == ["approval.receipt_required"]
     )
 

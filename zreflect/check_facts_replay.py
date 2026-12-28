@@ -39,10 +39,6 @@ def quote(s, n=60):
     return repr(s if len(s) <= n else s[:n] + "...")
 
 
-def _suite_roots():
-    return (gate.zdir(), os.path.join(repo(), knobs.dir_name("REFLECT_LOCAL_DIR")))
-
-
 def _is_fail_hit(kind, ln):
     return kind in ("fatal", "fail", "down") or (
         kind == "machine_summary" and int(ln.split()[4]) > 0
@@ -187,7 +183,7 @@ def replay_all(ledger, runner=None, *, include_principles=False):
     """Replay ledger entries and optionally active rules via unified owner pool."""
     f, rule_keys = ledger_mod.facts_with_principles(ledger, include_principles=include_principles)
     if runner is None:
-        depth = steps_mod.trusted_replay_depth(_suite_roots())
+        depth = steps_mod.trusted_replay_depth()
         if depth < 0 or depth >= _MAX_DEPTH:
             return {"problems": [M("replay.too_deep", depth=depth, limit=_MAX_DEPTH)],
                     "ok": 0, "attempts": 0, "ran": 0}

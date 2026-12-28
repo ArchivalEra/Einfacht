@@ -155,10 +155,6 @@ def finish(name, problems, ok):
         print(i18n.M("gate.problems_header", name=name, count=len(problems)), file=sys.stderr)
         for p in problems:
             print("  · " + p, file=sys.stderr)
-            forged = getattr(p, "forged", ())
-            if forged:
-                print("  " + i18n.M("gate.forged_row_neutralised", count=len(forged)),
-                      file=sys.stderr)
         return 1
     print(ok)
     return 0

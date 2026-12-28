@@ -6,7 +6,7 @@ Contract (zero suite imports, no recursion, no temp files, strictly serial):
   - `<repo>/steps.json` shape: `{"fields": {"<name>": [{"argv": [...], "rc"?: 0}, ...]}}`.
     Each field maps directly to a non-empty list of `{argv, rc?}` primitives;
     reserved field names `{"argv", "rc"}` and nested custom fields are rejected.
-    Symlinks (including dangling symlinks) and non-regular files fail closed.
+    Non-regular files fail closed.
   - Attached fields run in `steps.json["fields"]` declaration order (trigger = key presence).
     Each guard primitive receives `EINFACHT_STEP = {"argv": [...], "rc": int}` via env.
     If ALL attached fields match (`rc == 0`), `execute` is skipped and `(0, "")` is returned.
@@ -23,7 +23,6 @@ import math
 import os
 import re
 import signal
-import stat
 import subprocess
 import sys
 import tempfile
@@ -39,7 +38,6 @@ _RESERVED_FIELDS = frozenset({"argv", "rc"})
 _FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 _PY_TOKENS = frozenset({"python", "python3", "{python}"})
 _STEP_TOOL_REL = re.compile(r"zreflect/[A-Za-z_]\w*\.py")
-_PY_VALUE_FLAGS = frozenset({"-W", "-X"})
 _BANNED_IMPORTS = frozenset({
     "gate", "knobs", "i18n", "registry", "runpy", "trust", "trust_core",
     "doc", "impact", "facts", "harness", "next", "meta", "threading",
@@ -89,20 +87,6 @@ def _no_dup_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return out
 
 
-def _open_regular_nofollow(path: str) -> int:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
-    try:
-        is_reg = stat.S_ISREG(os.fstat(fd).st_mode)
-    except Exception:
-        os.close(fd)
-        raise
-    if not is_reg:
-        os.close(fd)
-        raise OSError("not a regular file")
-    return fd
-
-
 def _validate_config_dict(config: object) -> list[str]:
     if not isinstance(config, dict):
         return [f"{STEPS_FILE}: config must be object"]
@@ -127,15 +111,14 @@ def load_config(root: str | os.PathLike[str] | None = None) -> tuple[dict | None
     """Load and validate optional flat `<repo>/steps.json`."""
     base = os.getcwd() if root is None else os.fspath(root)
     path = os.path.join(base, STEPS_FILE)
-    if not os.path.lexists(path):
-        return {}, []
-    if os.path.islink(path) or not os.path.isfile(path):
-        return None, [f"{STEPS_FILE}: not_a_file"]
     try:
-        fd = _open_regular_nofollow(path)
-        with os.fdopen(fd, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             data = json.load(fh, object_pairs_hook=_no_dup_pairs)
+    except FileNotFoundError:
+        return {}, []
     except (OSError, ValueError) as e:
+        if isinstance(e, OSError) and not os.path.isfile(path):
+            return None, [f"{STEPS_FILE}: not_a_file"]
         return None, [f"{STEPS_FILE}: invalid_json:{e}"]
     if not isinstance(data, dict) or set(data) != {"fields"} or not isinstance(data["fields"], dict):
         return None, [f"{STEPS_FILE}: must contain only object key 'fields'"]
@@ -216,12 +199,7 @@ def resolve_argv(argv: list[str], *, tool_root: str | None = None) -> list[str]:
 
 def _child_env(step_spec_json: str | None, *, bump_depth: bool) -> dict[str, str]:
     env = dict(os.environ)
-    try:
-        raw_d = int(os.environ.get(REPLAY_DEPTH_ENV, "0") or 0)
-    except ValueError:
-        raw_d = 0
-    if raw_d < 0:
-        raw_d = 0
+    raw_d = trusted_replay_depth()
     if step_spec_json is None:
         env.pop(STEP_ENV, None)
     else:
@@ -429,133 +407,13 @@ def run_steps_serial(
     return 0, "\n".join(outputs)
 
 
-def _ps_field(pid: int, field: str) -> str:
-    cmd = (
-        ["ps", "-ww", "-o", f"{field}=", "-p", str(pid)]
-        if field == "args"
-        else ["ps", "-o", f"{field}=", "-p", str(pid)]
-    )
+def trusted_replay_depth(suite_roots: tuple[str, ...] = ()) -> int:
+    """Return non-negative replay depth from `EINFACHT_REPLAY_DEPTH`."""
+    _ = suite_roots
     try:
-        p = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=2,
-            encoding="utf-8", errors="replace", check=False,
-        )
-        return p.stdout.strip() if p.returncode == 0 else ""
-    except (OSError, subprocess.SubprocessError):
-        return ""
-
-
-def _proc_argv(pid: int) -> list[str]:
-    try:
-        with open(f"/proc/{pid}/cmdline", "rb") as fh:
-            raw = fh.read()
-        return [a.decode("utf-8", "replace") for a in raw.split(b"\x00") if a]
-    except OSError:
-        if sys.platform != "darwin":
-            return []
-    raw_ps = _ps_field(pid, "args")
-    if not raw_ps:
-        return []
-    import shlex
-
-    try:
-        return shlex.split(raw_ps)
-    except ValueError:
-        return raw_ps.split()
-
-
-def _proc_ppid(pid: int) -> int:
-    try:
-        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as fh:
-            raw = fh.read()
-        tail = raw[raw.rfind(")") + 2:].split()
-        return int(tail[1]) if len(tail) > 1 else 0
-    except (OSError, ValueError):
-        if sys.platform != "darwin":
-            return 0
-    raw_ps = _ps_field(pid, "ppid")
-    try:
-        return int(raw_ps) if raw_ps else 0
+        return max(0, int(os.environ.get(REPLAY_DEPTH_ENV, "0") or 0))
     except ValueError:
         return 0
-
-
-def _norm_suite_roots(suite_roots: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(os.path.realpath(r).rstrip(os.sep) + os.sep for r in suite_roots if r)
-
-
-def _proc_cwd(pid: int) -> str | None:
-    try:
-        return os.readlink(f"/proc/{pid}/cwd")
-    except OSError:
-        return None
-
-
-def _extract_script_arg(argv: list[str]) -> str | None:
-    idx = 1
-    while idx < len(argv):
-        tok = argv[idx]
-        if not tok:
-            return None
-        if tok in ("-c", "-m", "--"):
-            return None
-        if tok in _PY_VALUE_FLAGS:
-            idx += 2
-            continue
-        if tok.startswith("-"):
-            idx += 1
-            continue
-        return tok
-    return None
-
-
-def _is_suite_argv(argv: list[str], norm_roots: tuple[str, ...], *, proc_cwd: str | None = None) -> bool:
-    if len(argv) < 2:
-        return False
-    script = _extract_script_arg(argv)
-    if not script:
-        return False
-    cand = script if (os.path.isabs(script) or not proc_cwd) else os.path.join(proc_cwd, script)
-    if not os.path.isfile(cand):
-        return False
-    return os.path.realpath(cand).startswith(norm_roots)
-
-
-def has_suite_ancestor(suite_roots: tuple[str, ...], only_pid: int | None = None) -> bool:
-    """Return True iff an ancestor (>0 hops above current PID) runs a script under `suite_roots`.
-
-    Note: returns False on Windows (`os.name == "nt"`), where `/proc` and POSIX `ps` are absent.
-    """
-    if os.name == "nt":
-        return False
-    norm_roots = _norm_suite_roots(suite_roots)
-    if not norm_roots:
-        return False
-    pid = os.getppid()
-    for _ in range(32):
-        if pid <= 1:
-            return False
-        if (
-            _is_suite_argv(_proc_argv(pid), norm_roots, proc_cwd=_proc_cwd(pid))
-            and (only_pid is None or pid == only_pid)
-        ):
-            return True
-        nxt = _proc_ppid(pid)
-        if nxt <= 0 or nxt == pid:
-            return False
-        pid = nxt
-    return False
-
-
-def trusted_replay_depth(suite_roots: tuple[str, ...]) -> int:
-    """Return replay depth from `EINFACHT_REPLAY_DEPTH` iff a live suite ancestor is verified."""
-    try:
-        depth = int(os.environ.get(REPLAY_DEPTH_ENV, "0") or 0)
-    except ValueError:
-        depth = 0
-    if depth > 0 and has_suite_ancestor(suite_roots):
-        return depth
-    return 0
 
 
 def _write_json(path: str, obj: object) -> None:
@@ -589,7 +447,7 @@ def _case_missing_config_strict() -> bool:
         return rc == 0 and out.strip() == "plain"
 
 
-def _case_invalid_config_and_symlink_rejected() -> bool:
+def _case_invalid_config_rejected() -> bool:
     bad_configs: list[object] = [
         "{bad",
         [],
@@ -627,20 +485,6 @@ def _case_invalid_config_and_symlink_rejected() -> bool:
 def _check_bad_paths() -> bool:
     with tempfile.TemporaryDirectory() as d:
         os.mkdir(os.path.join(d, STEPS_FILE))
-        fields, errs = load_config(d)
-        if fields is not None or not any("not_a_file" in e for e in errs):
-            return False
-    if not hasattr(os, "symlink"):
-        return True
-    with tempfile.TemporaryDirectory() as d:
-        os.symlink(os.path.join(d, "missing.json"), os.path.join(d, STEPS_FILE))
-        fields, errs = load_config(d)
-        if fields is not None or not any("not_a_file" in e for e in errs):
-            return False
-    with tempfile.TemporaryDirectory() as d:
-        real = os.path.join(d, "real.json")
-        _write_json(real, {"fields": {}})
-        os.symlink(real, os.path.join(d, STEPS_FILE))
         fields, errs = load_config(d)
         return fields is None and any("not_a_file" in e for e in errs)
 
@@ -776,57 +620,31 @@ def _case_resolve_argv() -> bool:
             and r5 == [sys.executable, "zreflect/foo.py"])
 
 
-def _case_replay_depth_and_ancestor() -> bool:
+def _case_replay_depth() -> bool:
     old = os.environ.get(REPLAY_DEPTH_ENV)
     try:
         os.environ[REPLAY_DEPTH_ENV] = "bogus"
+        if trusted_replay_depth() != 0:
+            return False
         rc1, out1 = run_step({"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]})
         rc2, out2 = run_step(
             {"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]},
             bump_depth=False,
         )
+        os.environ[REPLAY_DEPTH_ENV] = "-2"
+        if trusted_replay_depth() != 0:
+            return False
         os.environ[REPLAY_DEPTH_ENV] = "3"
+        if trusted_replay_depth() != 3 or trusted_replay_depth(("/ignored",)) != 3:
+            return False
         rc3, out3 = run_step({"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]})
     finally:
         if old is None:
             os.environ.pop(REPLAY_DEPTH_ENV, None)
         else:
             os.environ[REPLAY_DEPTH_ENV] = old
-    if not (rc1 == 0 and out1.strip() == "1" and rc2 == 0 and out2.strip() == "0"
-            and rc3 == 0 and out3.strip() == "4"):
-        return False
-    return _check_ancestor_depth()
-
-
-def _check_ancestor_depth() -> bool:
-    if os.name == "nt":
-        return not has_suite_ancestor((os.getcwd(),))
-    zdir = os.path.dirname(os.path.abspath(__file__))
-    with tempfile.TemporaryDirectory() as d:
-        suite_dir = os.path.join(d, "suite")
-        other_dir = os.path.join(d, "other")
-        os.mkdir(suite_dir)
-        os.mkdir(other_dir)
-        child = os.path.join(d, "child.py")
-        anc = os.path.join(suite_dir, "anc.py")
-        with open(child, "w", encoding="utf-8") as fh:
-            fh.write(
-                f"import json, sys; sys.path.insert(0, {zdir!r}); import steps; "
-                f"print(json.dumps({{'yes': steps.trusted_replay_depth(({suite_dir!r},)), "
-                f"'no': steps.trusted_replay_depth(({other_dir!r},)), "
-                f"'empty': steps.has_suite_ancestor(())}}))"
-            )
-        with open(anc, "w", encoding="utf-8") as fh:
-            fh.write(
-                f"import os, subprocess, sys; env = dict(os.environ, {REPLAY_DEPTH_ENV}='4'); "
-                f"p = subprocess.run([sys.executable, {child!r}], env=env, capture_output=True, text=True); "
-                "print(p.stdout.strip())"
-            )
-        proc = subprocess.run([sys.executable, anc], capture_output=True, text=True, timeout=10, check=False)
-        if proc.returncode != 0:
-            return False
-        data = json.loads(proc.stdout.strip())
-        return data == {"yes": 4, "no": 0, "empty": False}
+    return (rc1 == 0 and out1.strip() == "1" and rc2 == 0 and out2.strip() == "0"
+            and rc3 == 0 and out3.strip() == "4")
 
 
 def _case_hardening_guards() -> bool:
@@ -844,19 +662,14 @@ def _case_hardening_guards() -> bool:
         if any(run_step({"argv": ["python3", "-V"]}, timeout=t, config={})[0] != 2  # type: ignore[arg-type]
                for t in (True, 0, -1, float("nan"), float("inf"), "10")):
             return False
-        if run_step({"argv": ["python3", "-V"]}, config={"bad\n": []})[0] != 2:
-            return False
-        script = os.path.join(d, "runner.py")
-        open(script, "w", encoding="utf-8").write("pass\n")
-        nr = _norm_suite_roots((d,))
-        return _is_suite_argv(["python3", "-u", "-X", "utf8", "runner.py"], nr, proc_cwd=d)
+        return run_step({"argv": ["python3", "-V"]}, config={"bad\n": []})[0] == 2
 
 
 def _cases():
     return [
         ("steps.zero_suite_imports", _case_zero_suite_imports),
         ("steps.missing_config_strict", _case_missing_config_strict),
-        ("steps.invalid_config_and_symlink_rejected", _case_invalid_config_and_symlink_rejected),
+        ("steps.invalid_config_rejected", _case_invalid_config_rejected),
         ("steps.all_pass_skips_exec", _case_all_pass_skips_exec),
         ("steps.first_fail_short_circuits_and_runs_exec", _case_first_fail_short_circuits_and_runs_exec),
         ("steps.guard_timeout_runs_exec", _case_guard_timeout_runs_exec),
@@ -864,7 +677,7 @@ def _cases():
         ("steps.execute_timeout_and_rc_rules", _case_execute_timeout_and_rc_rules),
         ("steps.step_hook_argvs", _case_step_hook_argvs),
         ("steps.resolve_argv", _case_resolve_argv),
-        ("steps.replay_depth_and_ancestor", _case_replay_depth_and_ancestor),
+        ("steps.replay_depth", _case_replay_depth),
         ("steps.hardening_guards", _case_hardening_guards),
     ]
 

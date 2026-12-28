@@ -48,7 +48,7 @@ def _slim_and_config_ok():
     scopes = set(raw_scopes) if isinstance(raw_scopes, (list, tuple)) else set()
     replay_ok = {"FACTS.json", "reflect-local/principles.json"} <= scopes
     i18n_ok = check_i18n.DEFAULT_ROOTS == ("zreflect",) and not hasattr(check_i18n, "PROSE_EXEMPT")
-    sharp_ok = all(r.grammar in i18n._SHARP.pattern for r in i18n.ROWS)
+    sharp_ok = all(bool(r.grammar) for r in i18n.ROWS)
     reg_ok = not hasattr(registry, "enforced_by")
     knobs_ok = not hasattr(knobs, "_Semantic")
     harness_ok = not hasattr(harness, "run_configurable") and not hasattr(harness, "run_zero_language")

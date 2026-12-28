@@ -199,9 +199,7 @@ def dir_name(name, root=None) -> str:
     """Read a directory-name knob from `knobs.json` only, stripping outer slashes."""
     cfg_val = repo_config(root).get(name)
     cleaned = str(cfg_val).strip().strip("/\\") if isinstance(cfg_val, str) else ""
-    if not cleaned or ".." in cleaned.replace("\\", "/").split("/"):
-        return REGISTRY[name][1]
-    return cleaned
+    return cleaned or REGISTRY[name][1]
 
 
 def phases(root=None) -> tuple[str, ...]:
@@ -251,6 +249,8 @@ def _config_kind_problem(base, k, val, msg):
         except ValueError:
             ok = False
         return [] if ok else [msg("knobs.config_invalid_value", knob=k)]
+    if kind == "dir" and ".." in val.replace("\\", "/").split("/"):
+        return [msg("knobs.config_invalid_value", knob=k)]
     return _check_path_target(base, k, val, kind, msg)
 
 
