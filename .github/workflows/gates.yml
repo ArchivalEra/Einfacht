@@ -1,7 +1,7 @@
 # 事实新鲜度与全部闸门的正面 CI 落点（issue #4 ②）。
 #
-# reflect-local/hook.py 生成的 pre-commit / pre-push 只装在跑过 hook.py --chain 的机器上，且可被
-# `git push --no-verify` 跳过 —— 只在自己方便时生效的闸门 = 本仓最擅长的那种
+# reflect-local/hook.py 生成的 pre-commit 只装在跑过 hook.py --chain 的机器上，且可被
+# `git commit --no-verify` 跳过 —— 只在自己方便时生效的闸门 = 本仓最擅长的那种
 # 「从未跑过的闸门」。这里正面执行与本地 hook 同一条判据。
 #
 # 四档静态检查的**分界**（别混）：
@@ -74,8 +74,8 @@ jobs:
           python zreflect/registry.py --gates
           python zreflect/registry.py --selftest-modules
           # 执行面唯一产地（C1）：runs_at="commit" 与 "start-of-work" 的闸门，聚合 ran/off/failed
-          python zreflect/registry.py --run commit --all
-          python zreflect/registry.py --run start-of-work --all
+          python zreflect/registry.py --run commit
+          python zreflect/registry.py --run start-of-work
 
       # ── 第二档：ruff（判据在 ruff.toml，唯一产地）──
       - name: 静态机器检查（ruff，判据在 ruff.toml）

@@ -27,10 +27,9 @@ def _msg_fn():
 
 REGISTRY = {
     "REFLECT_FACTS": ("file", "FACTS.json", "knobs.sem.reflect_facts"),
-    "REFLECT_DOC": ("file", "STATE.md", "knobs.sem.reflect_doc"),
     "REFLECT_DOCS": ("list", "AGENTS.md,README.md", "knobs.sem.reflect_docs"),
-    "REFLECT_HISTORY_SECS": ("value", "", "knobs.sem.reflect_history_secs"),
-    "REFLECT_RETIRED": ("value", "", "knobs.sem.reflect_retired"),
+    "REFLECT_HISTORY_SECS": ("list", "", "knobs.sem.reflect_history_secs"),
+    "REFLECT_RETIRED": ("list", "", "knobs.sem.reflect_retired"),
     "REFLECT_NAKED_MIN": ("number", "100", "knobs.sem.reflect_naked_min"),
     "REFLECT_REPLAY_TIMEOUT": ("number", "10", "knobs.sem.reflect_replay_timeout"),
     "REFLECT_READMES": ("list", "README.md", "knobs.sem.reflect_readmes"),
@@ -41,7 +40,7 @@ REGISTRY = {
     "REFLECT_DOCTOR_TIMEOUT": ("number", "2", "knobs.sem.reflect_doctor_timeout"),
     "REFLECT_LOCAL_DIR": ("dir", "reflect-local", "knobs.sem.reflect_local_dir"),
     "REFLECT_MEASURE_MODULE": ("value", "", "knobs.sem.reflect_measure_module"),
-    "REFLECT_PHASES": ("value", "", "knobs.sem.reflect_phases"),
+    "REFLECT_PHASES": ("list", "", "knobs.sem.reflect_phases"),
     "REFLECT_LANG": ("value", "", "knobs.sem.reflect_lang"),
     "REFLECT_LANGS": ("list", "", "knobs.sem.reflect_langs"),
     "REFLECT_I18N": ("dir", "", "knobs.sem.reflect_i18n"),
@@ -56,7 +55,15 @@ CONFIG_NAME = "knobs.json"
 PARALLEL_KNOB = "REFLECT_PARALLEL"
 RUNTIME_ENV_KNOBS = frozenset({"REFLECT_LANG"})
 BUILTIN_PHASES = ("commit", "start-of-work")
-OPTIONAL_EMPTY_KNOBS = frozenset({"REFLECT_READMES", "REFLECT_HISTORY"})
+OPTIONAL_EMPTY_KNOBS = frozenset({
+    "REFLECT_READMES",
+    "REFLECT_HISTORY",
+    "REFLECT_RETIRED",
+    "REFLECT_HISTORY_SECS",
+    "REFLECT_PHASES",
+    "REFLECT_LANGS",
+    "REFLECT_OFF_GATES",
+})
 
 
 def _tool_root():
@@ -107,15 +114,19 @@ def load_json_dict(path):
     return data, None
 
 
-def repo_config(root=None):
-    """Read optional `<repo>/knobs.json` string entries (skips strict-bool `REFLECT_PARALLEL`)."""
+def _config_data(root=None):
     path = os.path.join(repo_root(root), CONFIG_NAME)
     if not os.path.isfile(path):
         return {}
     data, err = load_json_dict(path)
     if err is not None or data is None:
         return {}
-    return {k: v.strip() for k, v in data.items()
+    return data
+
+
+def repo_config(root=None):
+    """Read optional `<repo>/knobs.json` string entries (skips strict-bool `REFLECT_PARALLEL`)."""
+    return {k: v.strip() for k, v in _config_data(root).items()
             if isinstance(k, str) and k != PARALLEL_KNOB and isinstance(v, str)}
 
 
@@ -175,18 +186,32 @@ def positive_number(name, root=None) -> tuple[float, str | None]:
     return num, None
 
 
-def get_list(name, root=None, *, empty_means_off=False, overrides=None) -> list[str]:
-    """Read a comma-separated list knob; optionally treat explicit empty string as `[]`."""
-    val = overrides.get(name) if overrides is not None else raw(name, root)
-    if val is None:
-        s = REGISTRY[name][1]
+def _parse_list_val(val, fallback, empty_means_off) -> list[str]:
+    if isinstance(val, list):
+        if any(not isinstance(item, str) for item in val):
+            return fallback
+        items = [item.strip() for item in val if item.strip()]
+    elif isinstance(val, str):
+        items = [item.strip() for item in val.split(",") if item.strip()]
     else:
-        s = str(val).strip()
-        if not s:
-            if empty_means_off:
-                return []
-            s = REGISTRY[name][1]
-    return [item.strip() for item in s.split(",") if item.strip()]
+        return fallback
+    if not items:
+        return [] if empty_means_off else fallback
+    return items
+
+
+def get_list(name, root=None, *, empty_means_off=False, overrides=None) -> list[str]:
+    """Read a comma-separated string or JSON string-array list knob; optionally treat empty as `[]`."""
+    if overrides is not None:
+        val = overrides.get(name)
+    elif name in RUNTIME_ENV_KNOBS and name in os.environ:
+        val = os.environ[name]
+    else:
+        val = _config_data(root).get(name)
+    fallback = [item.strip() for item in REGISTRY[name][1].split(",") if item.strip()]
+    if val is None:
+        return fallback
+    return _parse_list_val(val, fallback, empty_means_off)
 
 
 def get_optional(name, root=None, *, overrides=None) -> str:
@@ -244,10 +269,14 @@ def _config_kind_problem(base, k, val, msg):
     import math  # noqa: PLC0415
     kind = REGISTRY[k][0]
     if kind == "number":
-        try:
-            ok = math.isfinite(float(val))
-        except ValueError:
-            ok = False
+        if k == "REFLECT_NAKED_MIN":
+            ok = val.isascii() and val.isdigit() and int(val) > 0
+        else:
+            try:
+                num = float(val)
+                ok = math.isfinite(num) and num > 0
+            except ValueError:
+                ok = False
         return [] if ok else [msg("knobs.config_invalid_value", knob=k)]
     if kind == "dir" and ".." in val.replace("\\", "/").split("/"):
         return [msg("knobs.config_invalid_value", knob=k)]
@@ -259,6 +288,12 @@ def _config_entry_problems(base, k, v, msg):
         return [msg("knobs.phantom_token", token=k)]
     if k == PARALLEL_KNOB:
         return [] if isinstance(v, bool) else [msg("knobs.config_invalid_bool", knob=k)]
+    if REGISTRY[k][0] == "list" and isinstance(v, list):
+        if any(not isinstance(item, str) or not item.strip() for item in v):
+            return [msg("knobs.config_invalid_value", knob=k)]
+        if not v:
+            return [] if k in OPTIONAL_EMPTY_KNOBS else [msg("knobs.config_invalid_value", knob=k)]
+        return []
     if not isinstance(v, str):
         return [msg("knobs.config_invalid_value", knob=k)]
     val = v.strip()
@@ -306,20 +341,60 @@ def _docs_follow_case():
             os.environ["REFLECT_DOCS"] = prev
 
 
+def _config_number_cases_ok(d, p):
+    for knob, vals in (
+        ("REFLECT_NAKED_MIN", ("0", "-1", "100.0", "1e2", "1_000", "nan", "inf")),
+        ("REFLECT_REPLAY_TIMEOUT", ("0", "-1", "nan", "inf")),
+    ):
+        for bad in vals:
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({knob: bad}) + "\n")
+            if [x.code for x in config_problems(d)] != ["knobs.config_invalid_value"]:
+                return False
+    return True
+
+
+def _config_list_cases_ok(d, p):
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"REFLECT_DOCS": ["a.md", "b.md"], "REFLECT_RETIRED": []}) + "\n")
+    if (config_problems(d) != []
+            or get_list("REFLECT_DOCS", d) != ["a.md", "b.md"]
+            or get_list("REFLECT_RETIRED", d, empty_means_off=True) != []):
+        return False
+    bad_lists: tuple[dict[str, object], ...] = (
+        {"REFLECT_DOCS": []},
+        {"REFLECT_DOCS": ["a.md", 1]},
+        {"REFLECT_DOCS": ["a.md", " "]},
+    )
+    for bad_list in bad_lists:
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(bad_list) + "\n")
+        if [x.code for x in config_problems(d)] != ["knobs.config_invalid_value"]:
+            return False
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({PARALLEL_KNOB: ["true"]}) + "\n")
+    return [x.code for x in config_problems(d)] == ["knobs.config_invalid_bool"]
+
+
 def _config_problems_case():
     import tempfile  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as d:
         if config_problems(d) != []:
             return False
         p = os.path.join(d, CONFIG_NAME)
-        open(p, "w", encoding="utf-8").write("{broken")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("{broken")
         if [x.code for x in config_problems(d)] != ["knobs.config_corrupt"]:
             return False
-        open(p, "w", encoding="utf-8").write('{"REFLECT_HISTORY": "", "REFLECT_READMES": ""}\n')
-        if config_problems(d) != []:
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(dict.fromkeys(OPTIONAL_EMPTY_KNOBS, "")) + "\n")
+        if (config_problems(d) != []
+                or not _config_number_cases_ok(d, p)
+                or not _config_list_cases_ok(d, p)):
             return False
         ghost = "REFLECT_" + "GHOST"
-        open(p, "w", encoding="utf-8").write('{"%s": "1", "REFLECT_FACTS": "missing.json"}\n' % ghost)
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write('{"%s": "1", "REFLECT_FACTS": "missing.json"}\n' % ghost)
         return [x.code for x in config_problems(d)] == [
             "knobs.config_missing_target", "knobs.phantom_token"]
 

@@ -139,7 +139,7 @@ def _prepare(repo):
 
 
 def _run_repo_gates(target_repo):
-    for ph_name in ("commit", "start-of-work"):
+    for ph_name in knobs.BUILTIN_PHASES:
         p = subprocess.run(
             [sys.executable, "-u", os.path.join(target_repo, "zreflect", "registry.py"),
              "--run", ph_name], cwd=target_repo, stdout=sys.stderr, stderr=sys.stderr)

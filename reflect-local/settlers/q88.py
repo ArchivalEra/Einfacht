@@ -8,6 +8,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "zreflect"))
 import doc  # noqa: E402
 import knobs  # noqa: E402
+import registry  # noqa: E402
 import trust_core  # noqa: E402
 
 RETIRED_PATHS = (
@@ -71,7 +72,24 @@ def _run_ok(*args):
 def main():
     paths_gone = all(not (ROOT / p).exists() for p in RETIRED_PATHS)
     knobs_cfg = json.loads((ROOT / "knobs.json").read_text(encoding="utf-8"))
-    off_ok = knobs_cfg.get("REFLECT_OFF_GATES") == "doctor.py"
+    raw_off = knobs_cfg.get("REFLECT_OFF_GATES", "")
+    off_set = (
+        {pathlib.Path(x.strip()).name for x in raw_off if isinstance(x, str) and x.strip()}
+        if isinstance(raw_off, list)
+        else {pathlib.Path(x.strip()).name for x in str(raw_off).split(",") if x.strip()}
+    )
+    local_dir = str(ROOT / knobs.dir_name("REFLECT_LOCAL_DIR", str(ROOT)))
+    core_required = {
+        pathlib.Path(g["file"]).name
+        for g in registry.gates(str(ROOT / "zreflect"), local_dir=local_dir)[0]
+        if not g.get("optional")
+    } | {
+        "check_facts.py",
+        "check_facts_replay.py",
+        "check_questions.py",
+        "check_secrets.py",
+    }
+    off_ok = not (core_required & off_set)
     no_retired_knobs = (
         not (set(RETIRED_KNOBS) & set(knobs.REGISTRY))
         and not (set(RETIRED_KNOBS) & set(trust_core.POLICY_KNOBS))
@@ -81,10 +99,9 @@ def main():
     rules_ok = not ({"no_middle_layers", "comments_earn_their_place"} & rules_ids)
     principles = json.loads((ROOT / "reflect-local/principles.json").read_text(encoding="utf-8"))
     principles_ok = all(item.get("id") != "sig_updates_skill" for item in principles)
-    kept_ok = (ROOT / "zreflect/next.py").is_file() and (ROOT / "zreflect/impact.py").is_file()
+    kept_ok = (ROOT / "zreflect/next.py").is_file()
     checks_ok = all(_run_ok(*cmd) for cmd in (
         ("zreflect/next.py", "--selftest"),
-        ("zreflect/impact.py", "--selftest"),
         ("zreflect/check_i18n.py",),
         ("reflect-local/settlers/q85.py",),
         ("reflect-local/settlers/q70.py",),

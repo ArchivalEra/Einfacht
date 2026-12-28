@@ -9,9 +9,10 @@ Migrated and generalized from Octave-Full-Wasm's `.githooks/check-handoff.py`
 fed by each repo's own ledger and retired list):
 
   **R1 provenance of sha assertions**
-  In living-state text, a hex string near the words sha / hash / checksum /
-  fingerprint must either match a 64-char sha fact in the ledger (full string
-  or prefix) or cite a ledger fact (`[[key]]`). Delivery-package records and
+  In living-state text, a hex string near the words sha / hash / commit /
+  digest / checksum / fingerprint (or their Chinese equivalents) must either
+  match a 64-char sha fact in the ledger (full string or prefix) or cite a
+  ledger fact (`[[key]]`). Delivery-package records and
   backticked commit shas matching `DATED_RECORD` are stripped before scanning;
   prose history markers do NOT exempt an unsourced sha token (only declared
   `REFLECT_HISTORY_SECS` sections fall outside living state).
@@ -25,7 +26,7 @@ fed by each repo's own ledger and retired list):
   -- sections whose numbers do not match still count as living state.
 
 Usage:
-  python3 zreflect/check_stale.py            # nonzero on violations (pre-commit / pre-push)
+  python3 zreflect/check_stale.py            # nonzero on violations (pre-commit)
   python3 zreflect/check_stale.py --selftest
 """
 import os
@@ -40,16 +41,7 @@ from facts import facts_of, load_or_fatal, value_of  # noqa: E402
 from gate import fatal, finish, guard_nonempty, main_selftest_or, repo  # noqa: E402
 from i18n import M  # noqa: E402
 
-
-def _retired():
-    """The retired-name list (`REFLECT_RETIRED`; unset or empty => empty)."""
-    raw = knobs.raw("REFLECT_RETIRED")
-    if not raw:
-        return ()
-    return tuple(s.strip() for s in raw.split(",") if s.strip())
-
-
-SHA_NEAR = re.compile(r"sha|hash|commit|digest|checksum|校验|指纹", re.I)
+SHA_NEAR = re.compile(r"sha|hash|commit|digest|checksum|fingerprint|校验|指纹", re.I)
 SHA_TOKEN = re.compile(r"(?<![0-9A-Fa-f`])([0-9A-Fa-f]{8,64})(?![0-9A-Fa-f`])")
 
 
@@ -137,10 +129,13 @@ def _problem_layers(f, docs, hist_secs, retired):
     """The two criterion layers in report order: R1 sha provenance, R2 retired
     names. One layer = one function, concatenated.
 
-    `hist_secs=None` => `tuple(knobs.get_list("REFLECT_HISTORY_SECS"))`; `retired=()` => off (`_UNSET` => `_retired()`).
+    `hist_secs=None` => `tuple(knobs.get_list("REFLECT_HISTORY_SECS"))`; `retired=()` => off (`_UNSET` => `REFLECT_RETIRED`).
     """
     hist = tuple(knobs.get_list("REFLECT_HISTORY_SECS")) if hist_secs is None else hist_secs
-    retired_names = _retired() if retired is _UNSET else retired
+    retired_names = (
+        knobs.get_list("REFLECT_RETIRED", empty_means_off=True)
+        if retired is _UNSET else retired
+    )
     return (_sha_assertion_problems(f, docs, hist)
             + _retired_name_problems(docs, hist, retired_names))
 
@@ -152,7 +147,8 @@ def _load_docs(names):
     for name in names:
         p = repo(name)
         if os.path.exists(p):
-            docs[name] = open(p, encoding="utf-8", errors="replace").read()
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                docs[name] = fh.read()
     return docs
 
 
@@ -164,15 +160,13 @@ def run(argv):
     facts_name = knobs.get("REFLECT_FACTS")
     facts_path = repo(facts_name)
     has_collector = bool((knobs.raw("REFLECT_MEASURE_MODULE") or "").strip())
+    retired = knobs.get_list("REFLECT_RETIRED", empty_means_off=True)
     if not os.path.exists(facts_path):
         if has_collector:
             return fatal(M("stale.ledger_missing", name=facts_name))
-        retired_names = _retired()
-        probs = _retired_name_problems(docs, tuple(knobs.get_list("REFLECT_HISTORY_SECS")), retired_names)
-        retired = retired_names
+        probs = _retired_name_problems(docs, tuple(knobs.get_list("REFLECT_HISTORY_SECS")), retired)
     else:
-        probs = problems(load_or_fatal(facts_path), docs)
-        retired = _retired()
+        probs = problems(load_or_fatal(facts_path), docs, retired=retired)
     if not probs and not retired:
         print(M("stale.retired_rule_off"), file=sys.stderr)
     return finish(M("stale.title"), probs,
@@ -232,6 +226,16 @@ def _cases_sha(fx):
          led_plain, {"A.md": "## 5 history\n" + bare}, hist_secs=(""),
          retired=())
      ] == ["stale.sha_no_facts"]),
+    ("★ stale.sha_near_keywords",
+     lambda: [p.code for p in problems(
+         led_plain, {"A.md": "fingerprint deadbeefdeadbeef00cafe00\n"},
+         retired=())] == ["stale.sha_no_facts"]
+     and [p.code for p in problems(
+         led_plain, {"A.md": chr(0x6821) + chr(0x9A8C) + " deadbeefdeadbeef00cafe00\n"},
+         retired=())] == ["stale.sha_no_facts"]
+     and [p.code for p in problems(
+         led_plain, {"A.md": chr(0x6307) + chr(0x7EB9) + " deadbeefdeadbeef00cafe00\n"},
+         retired=())] == ["stale.sha_no_facts"]),
     ]
 
 
@@ -292,8 +296,7 @@ def _cases():
 GATE = {
     "knobs": ("REFLECT_DOCS", "REFLECT_FACTS", "REFLECT_HISTORY_SECS",
               "REFLECT_RETIRED"),
-    "scopes": ("FACTS.json", "AGENTS.md", "README*.md"),
 }
 
 if __name__ == "__main__":
-    sys.exit(main_selftest_or(sys.argv[1:], "check_stale", _cases, run))
+    sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.stale"), _cases, run))

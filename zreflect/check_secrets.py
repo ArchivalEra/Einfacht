@@ -107,9 +107,11 @@ def _uncovered_tracked_problems(root, spec, tracked=None):
 def _ignore_entry_bad(entry):
     if not isinstance(entry, dict):
         return True
-    path = str(entry.get("path") or "").strip()
-    why = str(entry.get("reason") or entry.get("why") or "").strip()
-    return not path or not why
+    path, why = entry.get("path"), entry.get("reason")
+    return (
+        not isinstance(path, str) or not path.strip()
+        or not isinstance(why, str) or not why.strip()
+    )
 
 
 def spec_problems(spec):
@@ -136,12 +138,14 @@ def spec_problems(spec):
 def _allow_problems(entry, seen):
     if not isinstance(entry, dict):
         return [M("secrets.allow_not_object", entry=entry)]
-    path = str(entry.get("path") or "").replace(os.sep, "/").strip()
-    rule = str(entry.get("rule") or "").strip()
-    why = str(entry.get("reason") or entry.get("why") or "").strip()
-    out = []
-    if not path or not rule or not why:
+    raw_path, raw_rule, raw_why = entry.get("path"), entry.get("rule"), entry.get("reason")
+    if (not isinstance(raw_path, str) or not raw_path.strip()
+            or not isinstance(raw_rule, str) or not raw_rule.strip()
+            or not isinstance(raw_why, str) or not raw_why.strip()):
         return [M("secrets.allow_fields", entry=entry)]
+    path = raw_path.replace(os.sep, "/").strip()
+    rule = raw_rule.strip()
+    out = []
     if rule not in RULE_NAMES:
         out.append(M("secrets.allow_unknown_rule", rule=rule))
     key = (path, rule)
@@ -402,10 +406,9 @@ def _empty_tree_case(tempfile):
 
 GATE = {
     "knobs": ("REFLECT_SECRETS",),
-    "scopes": ("*",),
     "optional": True,
 }
 
 
 if __name__ == "__main__":
-    sys.exit(main_selftest_or(sys.argv[1:], "check_secrets", _cases, run))
+    sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.secrets"), _cases, run))

@@ -398,7 +398,6 @@ def _cases():
 
 GATE = {
     "knobs": ("REFLECT_SNAPSHOT_ROOT",),
-    "scopes": ("*.py",),
 }
 
 if __name__ == "__main__":

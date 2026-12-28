@@ -44,9 +44,21 @@ def _boundaries_catch_violations():
 def _slim_and_config_ok():
     removed_examples = ("doc", "examples", "gate", "harness", "trust", "trust_core")
     shell_gone = all(not pathlib.Path("examples", n).exists() for n in removed_examples)
-    raw_scopes = check_facts_replay.GATE["scopes"]
-    scopes = set(raw_scopes) if isinstance(raw_scopes, (list, tuple)) else set()
-    replay_ok = {"FACTS.json", "reflect-local/principles.json"} <= scopes
+    replay_led = {"facts": {"n": {"value": 1, "steps": [{"argv": ["c"]}]}}}
+    rule_entries = doc.facts_of_rules()
+    local_ids = {f"principle.{r.id}" for r in doc.local_rules()}
+    replay_res = check_facts_replay.replay_all(
+        replay_led,
+        runner=lambda _c: (0, "1"),
+        include_principles=True,
+    )
+    replay_ok = (
+        "scopes" not in check_facts_replay.GATE
+        and not replay_res["problems"]
+        and replay_res["ok"] == 1 + len(rule_entries)
+        and bool(local_ids)
+        and local_ids <= set(rule_entries)
+    )
     i18n_ok = check_i18n.DEFAULT_ROOTS == ("zreflect",) and not hasattr(check_i18n, "PROSE_EXEMPT")
     sharp_ok = all(bool(r.grammar) for r in i18n.ROWS)
     reg_ok = not hasattr(registry, "enforced_by")

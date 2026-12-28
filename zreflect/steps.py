@@ -40,7 +40,7 @@ _PY_TOKENS = frozenset({"python", "python3", "{python}"})
 _STEP_TOOL_REL = re.compile(r"zreflect/[A-Za-z_]\w*\.py")
 _BANNED_IMPORTS = frozenset({
     "gate", "knobs", "i18n", "registry", "runpy", "trust", "trust_core",
-    "doc", "impact", "facts", "harness", "next", "meta", "threading",
+    "doc", "facts", "harness", "next", "meta", "threading",
 })
 
 
@@ -407,9 +407,8 @@ def run_steps_serial(
     return 0, "\n".join(outputs)
 
 
-def trusted_replay_depth(suite_roots: tuple[str, ...] = ()) -> int:
+def trusted_replay_depth() -> int:
     """Return non-negative replay depth from `EINFACHT_REPLAY_DEPTH`."""
-    _ = suite_roots
     try:
         return max(0, int(os.environ.get(REPLAY_DEPTH_ENV, "0") or 0))
     except ValueError:
@@ -440,8 +439,8 @@ def _case_missing_config_strict() -> bool:
         fields, errs = load_config(d)
         if fields != {} or errs:
             return False
-        prob = step_shape_problems([{"argv": ["python3", "-V"], "impact": True}], root=d)
-        if not any("unknown_field:impact" in e for e in prob):
+        prob = step_shape_problems([{"argv": ["python3", "-V"], "bogus": True}], root=d)
+        if not any("unknown_field:bogus" in e for e in prob):
             return False
         rc, out = run_step({"argv": ["python3", "-c", "print('plain')"]}, root=d)
         return rc == 0 and out.strip() == "plain"
@@ -635,7 +634,7 @@ def _case_replay_depth() -> bool:
         if trusted_replay_depth() != 0:
             return False
         os.environ[REPLAY_DEPTH_ENV] = "3"
-        if trusted_replay_depth() != 3 or trusted_replay_depth(("/ignored",)) != 3:
+        if trusted_replay_depth() != 3:
             return False
         rc3, out3 = run_step({"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]})
     finally:

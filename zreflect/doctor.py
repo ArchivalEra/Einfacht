@@ -451,9 +451,12 @@ def _cases_docker():
      lambda: [p.code for p in spec_problems(
          [{"kind": "docker"}])] == ["doctor.docker_missing_container"]),
     ("★ doctor.docker_invalid_state",
-     lambda: spec_problems([{"kind": "docker", "container": "c", "state": "running"}]) == []
+     lambda: spec_problems([{"kind": "docker", "container": "c"}]) == []
+     and spec_problems([{"kind": "docker", "container": "c", "state": "running"}]) == []
      and [p.code for p in spec_problems(
-         [{"kind": "docker", "container": "c", "state": "paused"}])] == ["doctor.docker_invalid_state"]),
+         [{"kind": "docker", "container": "c", "state": "paused"}])] == ["doctor.docker_invalid_state"]
+     and [p.code for p in spec_problems(
+         [{"kind": "docker", "container": "c", "state": ""}])] == ["doctor.docker_invalid_state"]),
     ]
 
 

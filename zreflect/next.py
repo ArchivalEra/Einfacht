@@ -181,9 +181,8 @@ def collect(repo):
 def _open_question_names(repo):
     """Unresolved open-question filenames from `questions/` (sorted by name, at most `MAX_LISTED`).
 
-    Directory unreadable => return an empty list (not an error): that is the
-    normal shape of "this repo does not use open questions"; `inject-state.py`
-    will say "unreadable" explicitly.
+    Directory missing or unreadable => return an empty list (not an error): that
+    is the normal shape of a repo that does not use open questions.
     """
     d = knobs.repo_path("REFLECT_QUESTIONS", repo)
     if not os.path.isdir(d):

@@ -17,7 +17,8 @@ deliberately strict: **every push must update all copies in the same batch**
     must exist, be non-empty, and contain all the trio's file names (the
     language switcher must point at every language: a broken switcher is a
     broken entry point).
-    A single-entry list (`REFLECT_READMES=maintenance.md`) => the cross-link
+    A single-entry list (`"REFLECT_READMES": "maintenance.md"` in `knobs.json`)
+    => the cross-link
     criterion **degrades**: with only one language, "must point at every
     language" holds vacuously and self-reference is a degenerate requirement
     (issue #8) -- the cross-links are then not checked, with run() saying
@@ -26,8 +27,7 @@ deliberately strict: **every push must update all copies in the same batch**
   - `--changed <file|->`: the **push-set criterion** -- read the file paths
     changed in this push from a file (or `-` = stdin, one per line); **every
     README must be in the change set**, reporting one miss per missing copy.
-    An empty change set => must report (empty is not a pass). pre-push and
-    CI use this mode.
+    An empty change set => must report (empty is not a pass). CI uses this mode.
     Warning: the push-set criterion does **not** degrade: with a single
     entry, "every push must update it" remains a real criterion.
 
@@ -35,8 +35,8 @@ Zero-value guards: `REFLECT_READMES` empty => report (judging the "README
 group" against an empty list is empty talk); push mode receiving an empty
 change set => report.
 
-Warning, the honest boundary: pre-push can be skipped with
-`git push --no-verify` -- that is git's native escape and no hook can stop
+Warning, the honest boundary: local commit hooks can be skipped with
+`git commit --no-verify` -- that is git's native escape and no hook can stop
 it. So CI (`.github/workflows/readme-sync.yml`) runs **the same criterion**:
 the local hook is the first pain, CI is the commitment's front line.
 """
@@ -152,7 +152,8 @@ def _push_mode(argv, langs):
     elif not os.path.exists(src):
         return fatal(M("readme.changed_file_missing", name=src))
     else:
-        lines = open(src, encoding="utf-8", errors="replace").read().splitlines()
+        with open(src, encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().splitlines()
     changed = {
         (s[2:] if s.startswith("./") else s)
         for l in lines if (s := l.strip().strip('"'))
@@ -177,7 +178,8 @@ def run(argv):
     for name in langs:
         p = repo(name)
         if os.path.exists(p):
-            files[name] = open(p, encoding="utf-8", errors="replace").read()
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                files[name] = fh.read()
     if len(langs) == 1:
         # The degraded cross-link criterion must be said out loud (issue #8)
         # -- same style as other gates declaring themselves "off": with a
@@ -287,8 +289,8 @@ def _cases_knob():
         import tempfile  # noqa: PLC0415
         with tempfile.TemporaryDirectory() as d:
             if value is not None:
-                open(os.path.join(d, "knobs.json"), "w", encoding="utf-8").write(
-                    json.dumps({"REFLECT_READMES": value}) + "\n")
+                with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"REFLECT_READMES": value}) + "\n")
             return knobs.get_list("REFLECT_READMES", d, empty_means_off=True)
 
     return [
@@ -311,9 +313,8 @@ def _cases():
 
 GATE = {
     "knobs": ("REFLECT_READMES",),
-    "scopes": (".github/workflows/readme-sync.yml",),
     "optional": True,
 }
 
 if __name__ == "__main__":
-    sys.exit(main_selftest_or(sys.argv[1:], "check_readme_sync", _cases, run))
+    sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.readme_sync"), _cases, run))

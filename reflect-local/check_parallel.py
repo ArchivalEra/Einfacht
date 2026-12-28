@@ -244,7 +244,6 @@ def _cases():
 
 GATE = {
     "knobs": ("REFLECT_FACTS", "REFLECT_LOCAL_DIR"),
-    "scopes": ("zreflect/doc.py", "FACTS.json", "reflect-local/principles.json"),
 }
 
 if __name__ == "__main__":

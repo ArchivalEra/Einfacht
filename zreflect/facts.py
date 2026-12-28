@@ -102,13 +102,10 @@ def _validate_fact_args(steps):
         fatal_exit(M("ledger.shape_incomplete", name="steps"))
 
 
-def fact(value, kind="value", *, steps=None):
+def fact(value, *, steps=None):
     """Build a ledger fact dict with `value` and structured `steps`."""
     _validate_fact_args(steps)
-    d = {"value": value, "steps": [dict(s) for s in steps]}
-    if kind != "value":
-        d["kind"] = kind
-    return d
+    return {"value": value, "steps": [dict(s) for s in steps]}
 
 
 def _git_ignored_flag(path):
@@ -178,10 +175,10 @@ def decide(old_facts, new_facts, accepted=False, allow_drop=False):
     return "write", [], notes
 
 
-def _display_replay(entry, *, escape_pipe=False):
+def _display_replay(entry):
     steps = entry.get("steps")
     if isinstance(steps, list) and not doc.steps_shape_problems(steps):
-        return doc.format_steps_display(steps, escape_pipe=escape_pipe)
+        return doc.format_steps_display(steps)
     return "?"
 
 
@@ -207,8 +204,9 @@ def count_lines(root, suffix):
             if not name.endswith(suffix):
                 continue
             try:
-                total += sum(1 for _ in open(os.path.join(dirpath, name),
-                                             encoding="utf-8", errors="replace"))
+                with open(os.path.join(dirpath, name),
+                          encoding="utf-8", errors="replace") as fh:
+                    total += sum(1 for _ in fh)
             except OSError:
                 continue
     return total
@@ -389,7 +387,8 @@ def _create_missing(root, files):
         p = os.path.join(root, name)
         (kept if os.path.exists(p) else created).append(name)
         if not os.path.exists(p):
-            open(p, "w", encoding="utf-8").write(body)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(body)
     return created, kept
 
 
@@ -399,7 +398,7 @@ def _init_questions_dir(root):
         return
     if not os.path.isdir(qdir):
         os.makedirs(qdir, exist_ok=True)
-        print(str(M("facts.init_created", name="questions/")))
+        print(str(M("facts.init_created", name=knobs.dir_name("REFLECT_QUESTIONS", root) + "/")))
     if [n for n in os.listdir(qdir) if n.endswith(".md")]:
         return
     with open(os.path.join(qdir, "01-example.md"), "w", encoding="utf-8") as fh:
@@ -424,7 +423,7 @@ def _init_anchors_if_configured(root, trust):
             print(str(M("facts.init_created", name=trust.ANCHORS_FILE)))
         return
     sys_pub = os.path.join(trust.default_system_pub_dir(), "signing_pub.pem")
-    print(f"note: {trust.ANCHORS_FILE} skipped (no {sys_pub}); run `python3 zreflect/trust.py --init --pub <path>` to anchor an approver key")
+    print(str(M("facts.init_anchors_skipped", anchors=trust.ANCHORS_FILE, pub=sys_pub)))
 
 
 def cmd_init(argv):

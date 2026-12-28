@@ -12,7 +12,6 @@ import doc  # noqa: E402
 import doctor  # noqa: E402
 import facts  # noqa: E402
 import i18n  # noqa: E402
-import impact  # noqa: E402
 import next as next_mod  # noqa: E402
 import trust_core  # noqa: E402
 
@@ -41,10 +40,8 @@ def _slimmed_gates_ok():
         and not hasattr(check_stale, "_has_ledger_citation")
         and not hasattr(check_stale, "_is_sourced")
         and "--list" not in stale_txt
-        and tuple(check_stale.GATE.get("scopes", ())) != ("*",)
         and snap_ok
         and callable(getattr(next_mod, "collect", None))
-        and callable(getattr(impact, "affected_plan", None))
     )
 
 

@@ -11,7 +11,6 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate  # noqa: E402
 import i18n  # noqa: E402
-import impact  # noqa: E402
 import knobs  # noqa: E402
 import meta  # noqa: E402
 import trust  # noqa: E402
@@ -56,12 +55,6 @@ def gates(zdir=None, *, local_dir=None):
     """Discover literal `GATE = {...}` declarations in `zreflect/` and local dir; return `(gates, missing)`."""
     res = _discover_all(zdir, local_dir=local_dir)
     return res["gs"], res["missing"]
-
-
-def runnable(phase="commit", zdir=None):
-    """Return discovered gates whose `runs_at` matches `phase`."""
-    gs, _missing = gates(zdir)
-    return [g for g in gs if g.get("runs_at", "commit") == phase]
 
 
 def _gate_problems(gs, missing):
@@ -112,6 +105,15 @@ def _has_selftest_code(text):
         return meta.has_selftest_ast(ast.parse(text))
     except SyntaxError:
         return False
+
+
+def gates_without_selftest():
+    """Return declared gate files that lack an AST-verified `--selftest` dispatch."""
+    gs, _ = gates()
+    return [
+        g["file"] for g in gs
+        if not meta.has_selftest_ast(meta.parse_file(repo(g["file"]), g["file"])[2])
+    ]
 
 
 def plugins(hooks_dir=None):
@@ -190,17 +192,6 @@ def _off_policy_error(off_list, pluggable=None):
     return None
 
 
-def _select_affected(gs, argv):
-    if "--all" in argv:
-        return gs
-    plan = impact.affected_plan(impact.git_changed_files(), gs)
-    print(M("registry.affected_plan", selected=len(plan["selected"]),
-            total=plan["total"], reason=plan["reason"]), flush=True)
-    if not plan["selected"]:
-        print(M("registry.affected_none"), flush=True)
-    return plan["selected"]
-
-
 def _emit_run_result(phase, res):
     print(M("registry.phase_summary", phase=phase, ran=res["ran"], off=res["off"],
             failed=res["failed"], fatal=res.get("fatal", 0), error=res.get("error", 0)))
@@ -222,19 +213,11 @@ def _emit_run_result(phase, res):
     return 1 if (res["failed"] or res.get("fatal") or res.get("error")) else 0
 
 
-def default_runner(f, repo_root=None, *, env_extra=None):
+def default_runner(f, repo_root=None):
     """Execute gate file `f` in `repo_root or GATE_REPO` as a plain subprocess."""
     root = repo_root or gate.GATE_REPO
-    env = None
-    if env_extra is not None:
-        env = dict(os.environ)
-        for k, v in env_extra.items():
-            if v is None:
-                env.pop(k, None)
-            else:
-                env[k] = v
     p = subprocess.run([sys.executable, f], capture_output=True, text=True,
-                       cwd=root, env=env, encoding="utf-8", errors="replace")
+                       cwd=root, encoding="utf-8", errors="replace")
     return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 
@@ -317,46 +300,7 @@ def _main_run(argv):
     phase_gs = [g for g in gs if g.get("runs_at", "commit") == phase]
     if not phase_gs:
         return fatal(M("registry.empty_phase", phase=phase))
-    selected = _select_affected(phase_gs, argv)
-    if not selected:
-        return 0
-    return _emit_run_result(
-        phase,
-        run_phase(
-            phase,
-            selected,
-            runner=lambda f: default_runner(
-                f, env_extra={"EINFACHT_AFFECTED": None if "--all" in argv else "1"}
-            ),
-        ),
-    )
-
-
-def _main_affected_plan():
-    plan = impact.affected_plan(impact.git_changed_files(), runnable("commit"))
-    print(M("registry.affected_plan", selected=len(plan["selected"]),
-            total=plan["total"], reason=plan["reason"]))
-    for g in plan["selected"]:
-        print("  · %s" % g["file"])
-    return 0
-
-
-def cli_selftest_missing_lines(missing):
-    """Format CLI lines for modules missing `--selftest`."""
-    return [M("registry.selftest_no_entry_cli", file=m) for m in missing]
-
-
-def _main_lists(argv):
-    simple = {
-        "--runnable": lambda: [print(g["file"]) for g in runnable(_arg_after(argv, "--runnable"))],
-        "--all-runnable": lambda: [print(g["file"]) for g in gates()[0]],
-        "--plugins": lambda: print("\n".join(plugins())),
-    }
-    for flag, fn in simple.items():
-        if flag in argv:
-            fn()
-            return 0
-    return None
+    return _emit_run_result(phase, run_phase(phase, phase_gs))
 
 
 def _main_gates():
@@ -377,8 +321,8 @@ def _main_gates():
 
 def _main_selftest_mods():
     mods, missing = selftest_modules()
-    for line in cli_selftest_missing_lines(missing):
-        print(line, file=sys.stderr)
+    for m in missing:
+        print(M("registry.selftest_no_entry_cli", file=m), file=sys.stderr)
     if missing:
         return 1
     print("\n".join(mods))
@@ -386,8 +330,7 @@ def _main_selftest_mods():
 
 
 _KNOWN_FLAGS = frozenset({
-    "--runnable", "--all-runnable", "--plugins", "--affected-plan",
-    "--run", "--affected", "--all", "--selftest-modules", "--gates", "--selftest",
+    "--run", "--selftest-modules", "--gates", "--selftest",
 })
 
 
@@ -402,11 +345,6 @@ def main(argv):
     bad = _unknown_flag(argv)
     if bad is not None:
         return fatal(M("registry.unknown_flag", flag=bad))
-    rc = _main_lists(argv)
-    if rc is not None:
-        return rc
-    if "--affected-plan" in argv:
-        return _main_affected_plan()
     if "--run" in argv:
         return _main_run(argv)
     if "--selftest-modules" in argv:
@@ -420,7 +358,7 @@ def main(argv):
 def _cases():
     gs, missing = gates()
     fake_g = [{"file": "zreflect/check_x.py", "name": "check_x", "desc": "d",
-               "knobs": ("REFLECT_DOCTOR",), "scopes": (),
+               "knobs": ("REFLECT_DOCTOR",),
                "runs_at": "commit", "optional": False, "parallel": None}]
     return [
         ("registry.real_gates_clean", lambda: len(gs) > 0 and problems(gs, missing) == []),
@@ -445,14 +383,14 @@ def _cases():
                      for p in problems(gs, missing, mods=["m.py"], mods_missing=[],
                                        knob_problems=[], undeclared=["zreflect/stray.py"]))),
         ("registry.plugins_discovered",
-         lambda: "reflect-local/hook.py" in plugins()
+         lambda: f"{knobs.dir_name('REFLECT_LOCAL_DIR')}/hook.py" in plugins()
          and any(g["file"] == "zreflect/doctor.py" for g in gs)),
         ("registry.emit_multi_bullets_bounded", lambda: _emit_bullets_ok()),
         ("★ registry.custom_phase_isolated_from_commit", lambda: _custom_phase_ok()),
         ("★ registry.off_policy_rejects_core_and_undeclared", lambda: _off_policy_ok()),
         ("★ registry.phase_tiers_and_local_parallel", lambda: _phase_tiers_and_local_parallel_ok()),
         ("★ registry.bad_flags_and_missing_run_phase_fail",
-         lambda: main(["--run"]) == 2 and main(["--runnable", "--badflag"]) == 2),
+         lambda: main(["--run"]) == 2 and main(["--run", "--badflag"]) == 2),
     ]
 
 

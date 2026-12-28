@@ -24,16 +24,6 @@ from i18n import Catalog, M, bind, load_pack  # noqa: E402
 _MAX_DEPTH = 3
 
 
-def timeout_with_status():
-    """Return `(seconds, raw_bad_value_or_None)` from `REFLECT_REPLAY_TIMEOUT`."""
-    return knobs.positive_number("REFLECT_REPLAY_TIMEOUT")
-
-
-def default_timeout():
-    """Return float replay timeout in seconds (defaults to 10.0)."""
-    return timeout_with_status()[0]
-
-
 def quote(s, n=60):
     """Truncate and repr-quote command output for diagnostics."""
     return repr(s if len(s) <= n else s[:n] + "...")
@@ -159,7 +149,7 @@ def _replay_body(f, rule_keys, run, *, runner_is_mock=False, default_parallel=No
         "ok": 0, "attempts": 0, "ran": 0, "problems": [],
     }
     out: list[i18n.Message] = []
-    seconds = default_timeout()
+    seconds = knobs.positive_number("REFLECT_REPLAY_TIMEOUT")[0]
     base_par = (False if runner_is_mock else knobs.parallel_default()) if default_parallel is None else default_parallel
     items = [(k, f[k]) for k in sorted(f)]
     results = gate.run_owners(
@@ -197,7 +187,7 @@ def replay_all(ledger, runner=None, *, include_principles=False):
 
 def run(argv):
     _ = argv
-    _seconds, bad_timeout = timeout_with_status()
+    _seconds, bad_timeout = knobs.positive_number("REFLECT_REPLAY_TIMEOUT")
     if bad_timeout is not None:
         return fatal(M("replay.bad_timeout", value=bad_timeout))
     name = knobs.get("REFLECT_FACTS")
@@ -351,8 +341,7 @@ def _bad_timeout_fatals_ok():
 
 
 GATE = {
-    "knobs": ("REFLECT_FACTS", "REFLECT_QUESTIONS", "REFLECT_REPLAY_TIMEOUT"),
-    "scopes": ("FACTS.json", "reflect-local/principles.json"),
+    "knobs": ("REFLECT_FACTS", "REFLECT_REPLAY_TIMEOUT"),
     "optional": True,
     "parallel": False,
 }

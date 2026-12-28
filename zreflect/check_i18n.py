@@ -23,7 +23,7 @@ PINNED_MARK = "PINNED:"
 _EXEMPT_CALLS = ("Rule", "compile",
                  "startswith", "endswith", "match", "search", "fullmatch", "find")
 _SEM_RE = re.compile(r'"(knobs\.sem\.[a-z0-9_.]+)"')
-_SELFTEST_CODE_PREFIXES = ("probe.", "gate.off.body")
+_SELFTEST_CODE_PREFIXES = ("probe.",)
 _PH = re.compile(r"%\(([A-Za-z_][A-Za-z0-9_]*)\)"
                  r"(?:[#0\-+ ]*)(?:\d+)?(?:\.\d+)?[hlL]?([diouxXeEfFgGcrsa])")
 _PLACEHOLDER_RE = re.compile(r"%\((\w+)\)")
@@ -249,7 +249,7 @@ def _load_tables(langs, load):
     return tables, None
 
 
-def _load_served_tables(loader=None, discovery=None, *, missing_count=1, missing_as_unreadable=False):
+def _load_served_tables(loader=None, discovery=None):
     load = loader if loader is not None else i18n.load_pack
     try:
         langs = list((discovery or i18n.installed_langs)())
@@ -259,10 +259,7 @@ def _load_served_tables(loader=None, discovery=None, *, missing_count=1, missing
     if served:
         missing_srv = sorted(l for l in served if l not in langs)
         if missing_srv:
-            if missing_as_unreadable:
-                return None, [M("knobs.pack_unreadable", lang=missing_srv[0], error="missing")]
-            return None, [M("knobs.pack_missing_code", lang=l, count=missing_count, codes="*")
-                          for l in missing_srv]
+            return None, [M("knobs.pack_missing_served", lang=lang) for lang in missing_srv]
         langs = [l for l in langs if l in served]
     if not langs:
         return {}, None
@@ -273,7 +270,7 @@ def pack_coverage_problems(codes=None, loader=None, discovery=None, *, tables=No
     """Ensure every code used by core source exists in every served/installed pack."""
     codes = used_codes() if codes is None else set(codes)
     if tables is None:
-        tables, load_err = _load_served_tables(loader, discovery, missing_count=len(codes) or 1)
+        tables, load_err = _load_served_tables(loader, discovery)
         if load_err is not None:
             return load_err
     if not codes or not tables:
@@ -291,7 +288,7 @@ def pack_orphan_problems(refs=None, loader=None, discovery=None, *, tables=None)
     """Ensure every key in every served/installed pack is referenced by a source literal."""
     refs = used_literals() if refs is None else set(refs)
     if tables is None:
-        tables, load_err = _load_served_tables(loader, discovery, missing_count=1)
+        tables, load_err = _load_served_tables(loader, discovery)
         if load_err is not None:
             return load_err
     if not tables:
@@ -308,7 +305,7 @@ def pack_orphan_problems(refs=None, loader=None, discovery=None, *, tables=None)
 def pack_sync_problems(loader=None, discovery=None, *, tables=None):
     """Verify installed language packs agree on key sets, percent formatting, and placeholders."""
     if tables is None:
-        tables, err = _load_served_tables(loader, discovery, missing_as_unreadable=True)
+        tables, err = _load_served_tables(loader, discovery)
         if err is not None:
             return err
     if not tables:
@@ -366,7 +363,7 @@ def run(argv=None):
             return fatal(M("i18n_cover.scan_empty_dir", root=", ".join(roots)))
     probs, codes, refs = _audit_paths(paths)
     if not configured:
-        tables, load_err = _load_served_tables(missing_as_unreadable=True)
+        tables, load_err = _load_served_tables()
         if load_err is not None:
             probs += load_err
         else:
@@ -420,6 +417,25 @@ def _real_packs_in_sync_ok():
         gate.GATE_REPO = d
         try:
             return pack_sync_problems() == [] and pack_coverage_problems() == [] and pack_orphan_problems() == []
+        finally:
+            gate.GATE_REPO = old_repo
+
+
+def _missing_served_all_reported_ok():
+    import tempfile  # noqa: PLC0415
+    from unittest.mock import patch  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"REFLECT_LANGS": ["en", "fr", "es"]}\n')
+        old_repo = gate.GATE_REPO
+        gate.GATE_REPO = d
+        try:
+            with patch.object(i18n, "installed_langs", return_value=("en",)):
+                tables, errs = _load_served_tables()
+            return (tables is None
+                    and errs is not None
+                    and [(e.code, e.params.get("lang")) for e in errs]
+                    == [("knobs.pack_missing_served", "es"), ("knobs.pack_missing_served", "fr")])
         finally:
             gate.GATE_REPO = old_repo
 
@@ -481,11 +497,11 @@ def _cases():
              refs={"a.b"}, discovery=lambda: ("en",),
              loader=lambda _l: {"a.b": "used", "c.orphan": "unused"})]
          == ["knobs.pack_orphan_keys"]),
+        ("★ knobs.pack_missing_served_all_reported", _missing_served_all_reported_ok),
     ]
 
 
-GATE = {"knobs": ("REFLECT_I18N_ROOT", "REFLECT_I18N", "REFLECT_LANGS"),
-        "scopes": ("zreflect/*.py", "zreflect/lang/*.json")}
+GATE = {"knobs": ("REFLECT_I18N_ROOT", "REFLECT_I18N", "REFLECT_LANGS")}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.i18n_cover"), _cases, run))

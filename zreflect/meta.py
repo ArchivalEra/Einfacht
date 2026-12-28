@@ -8,11 +8,11 @@ import sys
 
 MODULE = {"selftest": True}
 
-_GATE_KEYS = frozenset({"runs_at", "knobs", "scopes", "optional", "parallel"})
+_GATE_KEYS = frozenset({"runs_at", "knobs", "optional", "parallel"})
 _MODULE_KEYS = frozenset({"selftest"})
 _FORBIDDEN_IMPORTS = frozenset({
     "gate", "knobs", "i18n", "registry", "trust", "trust_core",
-    "doc", "impact", "facts", "harness", "next", "steps", "runpy", "threading",
+    "doc", "facts", "harness", "next", "steps", "runpy", "threading",
 })
 
 
@@ -84,9 +84,6 @@ def _validate_gate(
     knobs_val, err = _parse_str_seq(data.get("knobs", ()), "knobs")
     if err:
         return None, err
-    scopes_val, err = _parse_str_seq(data.get("scopes", ()), "scopes")
-    if err:
-        return None, err
     optional, err = _parse_optional_bool(data, "optional", False)
     if err:
         return None, f"GATE.{err}"
@@ -99,7 +96,6 @@ def _validate_gate(
         "desc": desc,
         "runs_at": runs_at,
         "knobs": knobs_val,
-        "scopes": scopes_val,
         "optional": optional,
         "parallel": parallel,
     }, None
@@ -189,14 +185,36 @@ def _parse_file_diag(
     return gate_decl, mod_decl, tree, errors
 
 
+def _expr_has_selftest_flag(expr: ast.expr) -> bool:
+    if isinstance(expr, ast.Constant) and expr.value == "--selftest":
+        return True
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
+        return any(isinstance(elt, ast.Constant) and elt.value == "--selftest" for elt in expr.elts)
+    return False
+
+
+def _is_selftest_call(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id in ("main_selftest_or", "_selftest")
+    if isinstance(func, ast.Attribute):
+        return func.attr in ("main_selftest_or", "_selftest")
+    return False
+
+
 def has_selftest_ast(tree: ast.Module | None) -> bool:
-    """Return True when `tree` references `--selftest`, `main_selftest_or`, or `_selftest`."""
+    """Return True when `tree` dispatches `--selftest` via a compare branch or calls `main_selftest_or`/`_selftest`."""
     if tree is None:
         return False
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and node.value == "--selftest":
+        if _is_selftest_call(node):
             return True
-        if isinstance(node, ast.Name) and node.id in ("main_selftest_or", "_selftest"):
+        if isinstance(node, ast.Compare) and (
+            _expr_has_selftest_flag(node.left)
+            or any(_expr_has_selftest_flag(comp) for comp in node.comparators)
+        ):
             return True
     return False
 
@@ -301,7 +319,7 @@ def _test_valid_gates(tmp: str) -> bool:
     p_full = _write(
         tmp,
         "check_full.py",
-        'GATE = {"runs_at": "start-of-work", "knobs": ["K"], "scopes": ["*.py"], '
+        'GATE = {"runs_at": "start-of-work", "knobs": ["K"], '
         '"optional": True, "parallel": False}\n',
     )
     g_full, _, _ = parse_file(p_full, "zreflect/check_full.py")
@@ -313,7 +331,6 @@ def _test_valid_gates(tmp: str) -> bool:
             "desc": "Minimal gate doc",
             "runs_at": "commit",
             "knobs": (),
-            "scopes": (),
             "optional": False,
             "parallel": None,
         }
@@ -323,7 +340,6 @@ def _test_valid_gates(tmp: str) -> bool:
             "desc": "",
             "runs_at": "start-of-work",
             "knobs": ("K",),
-            "scopes": ("*.py",),
             "optional": True,
             "parallel": False,
         }
@@ -343,6 +359,7 @@ def _test_invalid_gates(tmp: str) -> bool:
         'GATE = {"runs_at": "   "}\n',
         'GATE = {"knobs": "K"}\n',
         'GATE = {"knobs": [""]}\n',
+        'GATE = {"knobs": [1]}\n',
         'GATE = {"scopes": [1]}\n',
         'GATE = {"optional": FLAG}\n',
         'GATE = {"optional": True, "optional": False}\n',
@@ -391,7 +408,8 @@ def _test_discover_and_all(tmp: str) -> bool:
     _write(zdir, "check_bad.py", 'GATE = {"optional": 1}\n')
     _write(zdir, "check_bare.py", "")
     _write(zdir, "doctor.py", "")
-    _write(zdir, "mod_ok.py", 'MODULE = {"selftest": True}\nFLAG = "--selftest"\n')
+    _write(zdir, "mod_ok.py", 'MODULE = {"selftest": True}\nimport sys\nif "--selftest" in sys.argv:\n    pass\n')
+    _write(zdir, "mod_dead.py", 'MODULE = {"selftest": True}\nFLAG = "--selftest"\n')
     _write(zdir, "mod_miss.py", 'MODULE = {"selftest": True}\n')
     _write(zdir, "mod_off.py", 'MODULE = {"selftest": False}\n')
     _write(zdir, "stray.py", "")
@@ -402,12 +420,13 @@ def _test_discover_and_all(tmp: str) -> bool:
         [g["file"] for g in res["gs"]] == ["zreflect/check_ok.py", "reflect-local/check_local.py"]
         and res["missing"] == ["zreflect/check_bad.py", "zreflect/check_bare.py", "zreflect/doctor.py"]
         and [m["file"] for m in res["mods"]] == [
+            "zreflect/mod_dead.py",
             "zreflect/mod_miss.py",
             "zreflect/mod_off.py",
             "zreflect/mod_ok.py",
         ]
         and res["st_ok"] == ["zreflect/mod_ok.py"]
-        and res["st_miss"] == ["zreflect/mod_miss.py"]
+        and res["st_miss"] == ["zreflect/mod_dead.py", "zreflect/mod_miss.py"]
         and res["undecl"] == [
             "zreflect/_helper.py",
             "zreflect/check_bad.py",

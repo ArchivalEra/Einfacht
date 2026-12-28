@@ -258,7 +258,7 @@ def _resolved_targets_to_verify(files, depth=0, parsed=None, steps_cfg=_UNSET):
     return {k for k in targets if not _record_is_reentrant(records[k][0], records[k][2], cfg=cfg_fields)}
 
 
-def _check_all_questions(files, qdir, depth, *, affected=False, parsed=None):
+def _check_all_questions(files, qdir, depth, *, parsed=None):
     import trust  # noqa: PLC0415
     probs = trust.check_questions_against_anchor(files, qdir=qdir)
     records = _parse_all(files) if parsed is None else parsed
@@ -268,28 +268,19 @@ def _check_all_questions(files, qdir, depth, *, affected=False, parsed=None):
     if probs:
         return probs
     targets = _resolved_targets_to_verify(files, depth=depth, parsed=records, steps_cfg=steps_cfg)
-    if affected:
-        import impact  # noqa: PLC0415
-        picked = impact.affected_questions(impact.git_changed_files(), files)
-        if picked is not None:
-            targets = {k for k in targets if k in picked}
     return problems(files, verify_resolved=targets, parsed=records, steps_cfg=steps_cfg) if targets else []
 
 
 def run(argv):
-    depth = steps_mod.trusted_replay_depth((gate.zdir(), os.path.join(gate.GATE_REPO, knobs.dir_name("REFLECT_LOCAL_DIR"))))
+    depth = steps_mod.trusted_replay_depth()
     if depth < 0 or depth >= 3:
         return fatal(M("replay.too_deep", depth=depth, limit=3))
-    affected = ("--affected" in argv) or (
-        os.environ.pop("EINFACHT_AFFECTED", None) == "1" and "--all" not in argv
-    )
-    pos = [a for a in argv if a not in ("--affected", "--all")]
-    qdir = pos[0] if pos else knobs.get("REFLECT_QUESTIONS")
-    files = doc.collect_questions(pos[0] if pos else None)
+    qdir = argv[0] if argv else knobs.get("REFLECT_QUESTIONS")
+    files = doc.collect_questions(argv[0] if argv else None)
     if not files:
         return fatal(M("questions.guard_empty", count=0))
     parsed = _parse_all(files)
-    probs = _check_all_questions(files, qdir, depth, affected=affected, parsed=parsed)
+    probs = _check_all_questions(files, qdir, depth, parsed=parsed)
     n_open = sum(1 for (meta, _b, err) in parsed.values() if _status_of_meta(meta, err) not in doc.CLOSED_STATUS)
     return finish(M("questions.title"), probs,
                   M("questions.ok", count=len(files), open=n_open))
@@ -460,7 +451,6 @@ def _anchor_before_exec_case():
 
 GATE = {
     "knobs": ("REFLECT_QUESTIONS",),
-    "scopes": ("ANCHORS.json", "reflect-local/settlers/*.py"),
     "parallel": False,
 }
 

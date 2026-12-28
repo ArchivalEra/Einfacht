@@ -166,11 +166,8 @@ def load_pack(lang):
 
 
 def _looks_like_pack(path):
-    try:
-        data = json.load(open(path, encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not isinstance(data, dict) or not data:
+    data, err = knobs.load_json_dict(path)
+    if err is not None or not data:
         return False
     dotted = sum(1 for k in data if isinstance(k, str) and "." in k)
     return dotted >= max(1, len(data) // 2)

@@ -2,8 +2,7 @@
 """Gate selftest harness: **discovers** every gate and first proves it can go red.
 
 All of its text goes through `M()`, under the same zero-language regime as
-every other gate; only `einfacht-env.sh` remains shell, and its summary-line
-shape is checked by actually running it in `run_plugins()`.
+every other gate.
 
 ## Why "discovery" and not a "roster"
 
@@ -16,12 +15,12 @@ is the other way around: **registration is discovered**, not remembered
 ## Three sections of duty
 
     gates        discover and run every gate → must be able to red + must emit a machine summary line
-    plugins      pluggable plugins (those in reflect-local/*.sh carrying the selftest marker + named specials)
+    plugins      pluggable plugins (those in reflect-local/*.py carrying the selftest marker)
     modules      platform modules' selftests (set difference: gates' selftests already ran in the gates section)
 
 ## Honest boundary
 
-  · The plugins section runs **the user's** `.sh` -- their output is not
+  · The plugins section runs **the user's** `.py` scripts -- their output is not
     subject to the zero-language regime (user-made scripts are their own
     business); only their rc and machine summary line are judged here.
 """
@@ -40,7 +39,7 @@ from i18n import M  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Machine summary line: the criterion lives in `machine.is_summary()` (single
+# Machine summary line: the criterion lives in `i18n.is_summary()` (single
 # source of truth).
 
 
@@ -88,12 +87,6 @@ def _derive_gates(repo):
     """Discover gate dicts and missing declarations across `zreflect/` and local dir."""
     import registry  # noqa: PLC0415
     return registry.gates(os.path.join(repo, "zreflect"), local_dir=_local_dir(repo))
-
-
-def _derive_listing(repo):
-    """Derive the gate listing from `registry.gates` (in-process, discovered)."""
-    gs, missing = _derive_gates(repo)
-    return [g["file"] for g in gs], missing
 
 
 def _derive_plugins(repo, gate_files=None):
@@ -229,20 +222,6 @@ def _section(heading, runner):
     return 0 if ok else 1
 
 
-def _run_affected_gates(repo):
-    import impact  # noqa: PLC0415
-    gs, _ = _derive_gates(repo)
-    plan = impact.affected_plan(impact.git_changed_files(repo), gs)
-    print(str(M("registry.affected_plan", selected=len(plan["selected"]),
-                total=plan["total"], reason=plan["reason"])))
-    if not plan["selected"]:
-        print(str(M("registry.affected_none")))
-        return 0, False
-    listing = [g["file"] for g in plan["selected"]]
-    rc = _section("harness.heading", lambda: run_gates(repo, listing=listing))
-    return rc, bool(plan["full_fallback"])
-
-
 def _prepare_module_targets(repo, *, lang_smoke=False):
     import registry  # noqa: PLC0415
     z = os.path.join(repo, "zreflect")
@@ -334,12 +313,6 @@ def main(argv):
         return _selftest()
     if "--lang-smoke" in argv:
         return _run_all_sections(repo, lang_smoke=True)
-    if "--affected" in argv:
-        rc, full = _run_affected_gates(repo)
-        if not full:
-            return rc
-        rc = rc or _section("harness.plugins_heading", lambda: run_plugins(repo))
-        return rc or _section("harness.modules_heading", lambda: run_modules(repo))
     return _run_all_sections(repo, lang_smoke=False)
 
 
@@ -380,51 +353,26 @@ def _cases():
               'import sys\nprint("=== 1 PASS / 1 FAIL ===")\n'
               'sys.exit(1 if "--selftest" in sys.argv else 0)\n'},
              listing=["zreflect/check_bad.py"])[0]),
-        ("★ harness.gate_without_summary_is_red",
-         lambda: not _fixture(
-             {"zreflect/check_nosummary.py": 'import sys\nsys.exit(0)\n'},
-             listing=["zreflect/check_nosummary.py"])[0]),
+        ("★ harness.gate_without_summary_is_red", _nosummary_is_red),
         ("★ harness.missing_file_is_red",
          lambda: not _fixture({}, listing=["zreflect/check_gone.py"])[0]),
         # (3) empty input must be reported -- zero-value guard
         ("★ harness.no_gates_at_all_is_red",
          lambda: not _fixture({}, listing=[])[0]),
-        # The summary-line criterion itself has teeth (criterion lives in machine.is_summary)
+        # The summary-line criterion itself has teeth (criterion lives in i18n.is_summary)
         ("★ harness.summary_shape_can_red", lambda: _summary_shape_ok()),
         ("★ harness.undeclared_module_reported_cleanly", _undeclared_module_ok),
-        ("★ harness.affected_uses_impact_plan", lambda: _affected_plan_wired_ok()),
     ]
 
 
-def _affected_plan_wired_ok():
-    import contextlib  # noqa: PLC0415
-    import io  # noqa: PLC0415
-    from unittest.mock import patch  # noqa: PLC0415
-
-    import impact  # noqa: PLC0415
-    import registry  # noqa: PLC0415
-
-    g_list = [{"file": "zreflect/check_demo.py", "knobs": (), "scopes": ("*.py",)}]
-    ok_tuple: tuple[bool, int, int, list[str]] = (True, 1, 0, [])
-    mod = sys.modules[__name__]
-    with (patch.object(registry, "gates", return_value=(g_list, [])),
-          patch.object(impact, "git_changed_files", return_value=["app.py"]),
-          patch.object(mod, "run_gates", return_value=ok_tuple) as rg,
-          patch.object(mod, "run_modules", return_value=ok_tuple) as rm,
-          contextlib.redirect_stdout(io.StringIO())):
-        rc_sel = main(["--affected"])
-    sel_ok = (rc_sel == 0 and rg.call_count == 1
-              and rg.call_args.kwargs.get("listing") == ["zreflect/check_demo.py"]
-              and rm.call_count == 0)
-    with (patch.object(registry, "gates", return_value=(g_list, [])),
-          patch.object(impact, "git_changed_files", return_value=["zreflect/gate.py"]),
-          patch.object(mod, "run_gates", return_value=ok_tuple) as rg2,
-          patch.object(mod, "run_plugins", return_value=ok_tuple) as rp2,
-          patch.object(mod, "run_modules", return_value=ok_tuple) as rm2,
-          contextlib.redirect_stdout(io.StringIO())):
-        rc_fb = main(["--affected"])
-    fb_ok = (rc_fb == 0 and rg2.call_count == 1 and rp2.call_count == 1 and rm2.call_count == 1)
-    return sel_ok and fb_ok
+def _nosummary_is_red():
+    ok, _n, _bad, lines = _fixture(
+        {"zreflect/check_nosummary.py":
+         'import sys\nsys.exit(0 if "--selftest" in sys.argv else 0)\n'},
+        listing=["zreflect/check_nosummary.py"],
+    )
+    want = str(M("harness.no_machine_summary", file="zreflect/check_nosummary.py"))
+    return not ok and any(want in ln for ln in lines)
 
 
 def _undeclared_module_ok():

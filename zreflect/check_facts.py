@@ -26,14 +26,18 @@ _SHAPE_PATTERNS = (
 )
 
 
+def _default_doc():
+    return knobs.get_list("REFLECT_DOCS")[0]
+
+
 def _bare_min():
-    val = (knobs.raw("REFLECT_NAKED_MIN") or "").strip()
-    if not val:
+    raw_val = knobs.raw("REFLECT_NAKED_MIN")
+    if raw_val is None or not str(raw_val).strip():
         return _DEFAULT_NAKED_MIN
-    try:
-        return int(val)
-    except ValueError:
-        raise SystemExit(fatal(M("facts.bad_bare_min", value=val))) from None
+    s = str(raw_val).strip()
+    if not (s.isascii() and s.isdigit() and int(s) > 0):
+        raise SystemExit(fatal(M("facts.bad_bare_min", value=s))) from None
+    return int(s)
 
 
 def _number_lines(doc_text):
@@ -46,7 +50,7 @@ def _strip_inline_code(line):
 
 
 def _line_unaccounted(line, lineno, bm, known, strip_re, doc_name=None):
-    name = knobs.get("REFLECT_DOC") if doc_name is None else doc_name
+    name = _default_doc() if doc_name is None else doc_name
     cleaned = strip_re.sub(" ", line)
     out = []
     for tok in re.findall(r"(?<![\w.])\d+\b", cleaned):
@@ -58,7 +62,7 @@ def _line_unaccounted(line, lineno, bm, known, strip_re, doc_name=None):
 
 
 def _unaccounted_numbers(f, bm, nlines, doc_name=None):
-    name = knobs.get("REFLECT_DOC") if doc_name is None else doc_name
+    name = _default_doc() if doc_name is None else doc_name
     known = {v for e in f.values() if isinstance((v := ledger.value_of(e)), int) and not isinstance(v, bool)}
     strip_re = re.compile("|".join(_SHAPE_PATTERNS))
     out = []
@@ -69,7 +73,7 @@ def _unaccounted_numbers(f, bm, nlines, doc_name=None):
 
 
 def _cite_problems(doc_or_nlines, f, doc_name=None):
-    name = knobs.get("REFLECT_DOC") if doc_name is None else doc_name
+    name = _default_doc() if doc_name is None else doc_name
     nlines = _number_lines(doc_or_nlines) if isinstance(doc_or_nlines, str) else doc_or_nlines
     return [M("facts.missing_key_cite", file=name, line=i, key=k)
             for i, line in nlines
@@ -77,7 +81,7 @@ def _cite_problems(doc_or_nlines, f, doc_name=None):
 
 
 def _copied_fact_problems(f, nlines, bm, doc_name=None):
-    name = knobs.get("REFLECT_DOC") if doc_name is None else doc_name
+    name = _default_doc() if doc_name is None else doc_name
     out = []
     for k, entry in sorted(f.items()):
         v = ledger.value_of(entry)
@@ -92,7 +96,7 @@ def _copied_fact_problems(f, nlines, bm, doc_name=None):
 
 def problems(led, doc_text, bare_min=None, doc_name=None):
     """Check `[[key]]` citations, copied numbers, and unaccounted numbers."""
-    name = knobs.get("REFLECT_DOC") if doc_name is None else doc_name
+    name = _default_doc() if doc_name is None else doc_name
     bm = _bare_min() if bare_min is None else bare_min
     f = ledger.facts_of(led)
     if not f:
@@ -115,13 +119,46 @@ def _scan_doc_item(doc_name, argv, f, single_doc):
         if single_doc and argv:
             return None, None, fatal(M("facts.doc_missing", path=p))
         return [], None, None
-    text = open(p, encoding="utf-8").read()
+    with open(p, encoding="utf-8") as fh:
+        text = fh.read()
     bm = _bare_min()
     nlines = _number_lines(text)
     probs = (_cite_problems(nlines, f, doc_name)
              + _copied_fact_problems(f, nlines, bm, doc_name)
              + _unaccounted_numbers(f, bm, nlines, doc_name))
     return probs, text, None
+
+
+def _scan_absent_ledger(docs, argv):
+    import trust  # noqa: PLC0415
+    probs = []
+    for doc_name in docs:
+        p = gate.repo_path(doc_name)
+        if not os.path.exists(p):
+            if len(docs) == 1 and argv:
+                return None, fatal(M("facts.doc_missing", path=p))
+            probs.append(M("facts.doc_missing", path=doc_name))
+            continue
+        with open(p, encoding="utf-8") as fh:
+            probs += _cite_problems(fh.read(), {}, doc_name)
+    probs += trust.check_knobs_anchor(repo())
+    return probs, None
+
+
+def _scan_present_ledger(docs, argv, f):
+    import trust  # noqa: PLC0415
+    if not f:
+        return [M("facts.empty_ledger")] + trust.check_knobs_anchor(repo()), None
+    probs = []
+    for doc_name in docs:
+        dprobs, text, err_rc = _scan_doc_item(doc_name, argv, f, len(docs) == 1)
+        if err_rc is not None:
+            return None, err_rc
+        if text is None:
+            probs.append(M("facts.doc_missing", path=doc_name))
+            continue
+        probs += dprobs
+    return probs + trust.check_knobs_anchor(repo()), None
 
 
 def run(argv):
@@ -134,20 +171,14 @@ def run(argv):
     if not os.path.exists(led_path):
         if (knobs.raw("REFLECT_MEASURE_MODULE") or "").strip():
             return fatal(M("facts.ledger_missing", name=facts_name))
-        return finish(M("facts.title"), [], M("facts.ok", count=len(docs)))
-    led = ledger.load_or_fatal(led_path)
-    f = ledger.facts_of(led)
-    probs = []
-    for doc_name in docs:
-        dprobs, text, err_rc = _scan_doc_item(doc_name, argv, f, len(docs) == 1)
+        probs, err_rc = _scan_absent_ledger(docs, argv)
         if err_rc is not None:
             return err_rc
-        if text is None:
-            probs.append(M("facts.doc_missing", path=doc_name))
-            continue
-        probs += dprobs
-    import trust  # noqa: PLC0415
-    probs += trust.check_knobs_anchor(repo())
+        return finish(M("facts.title"), probs, M("facts.ok_no_ledger", count=len(docs)))
+    f = ledger.facts_of(ledger.load_or_fatal(led_path))
+    probs, err_rc = _scan_present_ledger(docs, argv, f)
+    if err_rc is not None:
+        return err_rc
     return finish(M("facts.title"), probs, M("facts.ok", count=len(f)))
 
 
@@ -207,7 +238,67 @@ def _cases():
          or "line" in i18n.load_pack(i18n.a_pack_lang()).get("facts.bare_number_unaccounted", "")),
         ("★ facts.bad_naked_min_fatals", lambda: _bad_naked_min_fatals_ok()),
         ("★ facts.missing_doc_reported", lambda: _missing_doc_reported_ok()),
+        ("★ facts.absent_ledger_scan", lambda: _absent_ledger_scan_ok()),
+        ("★ facts.run_empty_ledger_reported", lambda: _run_empty_ledger_ok()),
     ]
+
+
+def _absent_ledger_scan_ok():
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+    from unittest.mock import patch  # noqa: PLC0415
+
+    import trust  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as td:
+        clean_p = os.path.join(td, "CLEAN.md")
+        dangling_p = os.path.join(td, "DANGLING.md")
+        with open(clean_p, "w", encoding="utf-8") as fh:
+            fh.write("all clean 12345\n")
+        with open(dangling_p, "w", encoding="utf-8") as fh:
+            fh.write("see [[nope]]\n")
+        with patch.object(gate, "GATE_REPO", td):
+            with patch.object(trust, "check_knobs_anchor", return_value=[]):
+                ok_probs, ok_rc = _scan_absent_ledger(["CLEAN.md"], [])
+                dang_probs, dang_rc = _scan_absent_ledger(["DANGLING.md"], [])
+                miss_probs, miss_rc = _scan_absent_ledger(["MISSING.md", "CLEAN.md"], [])
+                with contextlib.redirect_stderr(io.StringIO()):
+                    fatal_probs, fatal_rc = _scan_absent_ledger(["MISSING.md"], ["MISSING.md"])
+                out_buf = io.StringIO()
+                with (patch.object(knobs, "get_list", return_value=["CLEAN.md"]),
+                      contextlib.redirect_stdout(out_buf)):
+                    run_rc = run([])
+            with open(os.path.join(td, trust.ANCHORS_FILE), "w", encoding="utf-8") as fh:
+                fh.write("{corrupt")
+            anchor_probs, _ = _scan_absent_ledger(["CLEAN.md"], [])
+        return (ok_probs == [] and ok_rc is None
+                and [p.code for p in dang_probs] == ["facts.missing_key_cite"] and dang_rc is None
+                and [p.code for p in miss_probs] == ["facts.doc_missing"] and miss_rc is None
+                and fatal_probs is None and fatal_rc == 2
+                and run_rc == 0 and str(M("facts.ok_no_ledger", count=1)) in out_buf.getvalue()
+                and any(p.code == "approval.anchors_broken" for p in anchor_probs))
+
+
+def _run_empty_ledger_ok():
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+    from unittest.mock import patch  # noqa: PLC0415
+
+    import trust  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as td:
+        with open(os.path.join(td, knobs.default("REFLECT_FACTS")), "w", encoding="utf-8") as fh:
+            fh.write('{"facts": {}}\n')
+        with open(os.path.join(td, "DOC.md"), "w", encoding="utf-8") as fh:
+            fh.write("number 99999\n")
+        buf = io.StringIO()
+        with (patch.object(gate, "GATE_REPO", td),
+              patch.object(knobs, "get_list", return_value=["DOC.md"]),
+              patch.object(trust, "check_knobs_anchor", return_value=[]),
+              contextlib.redirect_stderr(buf)):
+            rc = run([])
+        err = buf.getvalue()
+        return rc == 1 and str(M("facts.empty_ledger")) in err and "99999" not in err
 
 
 def _missing_doc_reported_ok():
@@ -247,21 +338,26 @@ def _bad_naked_min_fatals_ok():
     import tempfile  # noqa: PLC0415
     old_repo = gate.GATE_REPO
     with tempfile.TemporaryDirectory() as d:
-        open(os.path.join(d, "knobs.json"), "w", encoding="utf-8").write('{"REFLECT_NAKED_MIN": "abc"}\n')
         gate.GATE_REPO = d
         try:
-            with contextlib.redirect_stderr(io.StringIO()):
-                try:
-                    _bare_min()
-                    return False
-                except SystemExit as exc:
-                    return exc.code == 2
+            for bad in ("abc", "0", "-1", "100.0", "1e2", "1_000"):
+                with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
+                    fh.write(f'{{"REFLECT_NAKED_MIN": "{bad}"}}\n')
+                with contextlib.redirect_stderr(io.StringIO()):
+                    try:
+                        _bare_min()
+                        return False
+                    except SystemExit as exc:
+                        if exc.code != 2:
+                            return False
+            with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
+                fh.write('{"REFLECT_NAKED_MIN": "42"}\n')
+            return _bare_min() == 42
         finally:
             gate.GATE_REPO = old_repo
 
 
-GATE = {"knobs": ("REFLECT_DOCS", "REFLECT_FACTS",
-                  "REFLECT_NAKED_MIN", "REFLECT_QUESTIONS")}
+GATE = {"knobs": ("REFLECT_DOCS", "REFLECT_FACTS", "REFLECT_NAKED_MIN")}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.facts"), _cases, run))

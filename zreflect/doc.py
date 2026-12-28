@@ -110,7 +110,7 @@ def question_sort_key(name):
 
 def collect_questions(d=None, root=None):
     """Read `{rel_path: content}` for all `*.md` files under the configured questions dir."""
-    rel_dir = d or knobs.get("REFLECT_QUESTIONS", root).strip().rstrip("/") or "questions"
+    rel_dir = d or knobs.get("REFLECT_QUESTIONS", root).strip().rstrip("/") or knobs.default("REFLECT_QUESTIONS")
     base = os.path.join(root or gate.GATE_REPO, rel_dir)
     files: dict[str, str] = {}
     if os.path.isdir(base):
@@ -131,7 +131,7 @@ def _display_arg(arg):
     return shlex.quote(arg)
 
 
-def format_steps_display(steps, *, escape_pipe=False):
+def format_steps_display(steps):
     """One-way human display string for structured `steps` (never parsed back to execute)."""
     parts = []
     for step in steps:
@@ -139,8 +139,7 @@ def format_steps_display(steps, *, escape_pipe=False):
         shown = ["python3" if i == 0 and a == "{python}" else a for i, a in enumerate(argv)]
         txt = " ".join(_display_arg(a) for a in shown).replace("\r", " ").replace("\n", " ")
         parts.append(txt)
-    joined = " && ".join(parts)
-    return joined.replace("|", "\\|") if escape_pipe else joined
+    return " && ".join(parts)
 
 
 class Rule(NamedTuple):
@@ -184,7 +183,7 @@ def all_exec_position_problems(root=None):
 
 _LAYER_RANK = {
     "knobs": 0, "steps": 0, "meta": 0, "i18n": 1, "gate": 2,
-    "trust_core": 3, "impact": 3, "doc": 4,
+    "trust_core": 3, "doc": 4,
     "trust": 5, "next": 5, "registry": 6, "facts": 7,
     "harness": 8,
 }
@@ -343,8 +342,11 @@ RULES = (
                     "print('shape_problems=%d' % len(p));"
                     "sys.exit(1 if p else 0)")]},)),
     Rule("falsifiable",
-         "claims must be falsifiable: every declared gate carries a runnable --selftest",
-         ({"argv": ["python3", "zreflect/registry.py", "--all-runnable"]},)),
+         "claims must be falsifiable: every declared gate dispatches --selftest (executed by harness.py)",
+         ({"argv": ["python3", "-c", (
+                    "import sys;sys.path.insert(0,'zreflect');import registry;"
+                    "bad=registry.gates_without_selftest();"
+                    "print('gates_without_selftest=%d' % len(bad));sys.exit(1 if bad else 0)")]},)),
     Rule("declared_not_globbed",
          "predicates are declarations, not filenames: the execution surface reads registry --run <phase>",
          ({"argv": ["python3", "zreflect/registry.py", "--gates"]},)),
@@ -357,11 +359,17 @@ RULES = (
     Rule("host_agnostic",
          "the suite's source recognizes no host's directory names or config formats",
          ({"argv": ["python3", "-c", (
-                    "import os,sys;"
-                    "w=['.zcode/','ZCODE_PROJECT_DIR','hookSpecificOutput'];"
-                    "bad=[(d,f) for d in ('zreflect','reflect-local') "
-                    "for r,_,fs in os.walk(d) for f in fs if f.endswith('.py') and f!='doc.py' "
-                    "and any(k in open(os.path.join(r,f),encoding='utf-8',errors='replace').read() for k in w)];"
+                    "import os,sys;sys.path.insert(0,'zreflect');import knobs\n"
+                    "w=['.zcode/','ZCODE_PROJECT_DIR','hookSpecificOutput']\n"
+                    "skip=os.path.normpath(os.path.join('zreflect','doc.py'))\n"
+                    "bad=[]\n"
+                    "for d in ('zreflect',knobs.dir_name('REFLECT_LOCAL_DIR')):\n"
+                    " for r,_,fs in (os.walk(d) if os.path.isdir(d) else ()):\n"
+                    "  for f in fs:\n"
+                    "   p=os.path.normpath(os.path.join(r,f))\n"
+                    "   if f.endswith(('.py','.tmpl')) and p!=skip:\n"
+                    "    with open(p,encoding='utf-8',errors='replace') as fh:\n"
+                    "     if any(k in fh.read() for k in w): bad.append(p)\n"
                     "print('host_coupled=%d' % len(bad));sys.exit(1 if bad else 0)")]},)),
     Rule("exec_position_is_a_command",
          "every execution position (Settling / evidence) must hold a runnable command",
@@ -414,8 +422,9 @@ def _validate_local_entry(item, seen, *, root=None):
     return (None, f"rule {rid!r} steps invalid") if _cmd_shape_problems([rule_obj], root=root) else (rule_obj, None)
 
 
-def parse_local_rules(data, rel="reflect-local/principles.json", *, root=None):
+def parse_local_rules(data, rel=None, *, root=None):
     """Validate optional consumer `principles.json`; return `(tuple[Rule, ...], list[Message])`."""
+    rel = _local_rules_rel(root) if rel is None else rel
     raw_list = data.get("rules") if isinstance(data, dict) else data
     if not isinstance(raw_list, list):
         return (), [i18n.M("doc.corrupt_json", path=rel, error="expected array or {rules: [...]}")]

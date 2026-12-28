@@ -11,14 +11,23 @@ import registry  # noqa: E402
 
 def main() -> int:
     cfg = json.loads(pathlib.Path("knobs.json").read_text(encoding="utf-8"))
-    off_list = [x.strip() for x in str(cfg.get("REFLECT_OFF_GATES", "")).split(",") if x.strip()]
+    raw_off = cfg.get("REFLECT_OFF_GATES", "")
+    off_set = (
+        {pathlib.Path(x.strip()).name for x in raw_off if isinstance(x, str) and x.strip()}
+        if isinstance(raw_off, list)
+        else {pathlib.Path(x.strip()).name for x in str(raw_off).split(",") if x.strip()}
+    )
     core_required = {
+        pathlib.Path(g["file"]).name
+        for g in registry.gates()[0]
+        if not g.get("optional")
+    } | {
         "check_facts.py",
         "check_facts_replay.py",
         "check_questions.py",
         "check_secrets.py",
     }
-    off_ok = not (core_required & set(off_list)) and off_list == ["doctor.py"]
+    off_ok = not (core_required & off_set)
     ph = registry.run_phase(
         "commit",
         ["s.py"],
