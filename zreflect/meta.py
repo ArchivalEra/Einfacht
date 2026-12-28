@@ -1,0 +1,494 @@
+#!/usr/bin/env python3
+"""Pure rank-0 AST declaration parser and directory discovery for `GATE` and `MODULE`."""
+from __future__ import annotations
+
+import ast
+import os
+import sys
+
+MODULE = {"selftest": True}
+
+_GATE_KEYS = frozenset({"runs_at", "knobs", "scopes", "optional", "parallel"})
+_MODULE_KEYS = frozenset({"selftest"})
+_FORBIDDEN_IMPORTS = frozenset({
+    "gate", "knobs", "i18n", "registry", "trust", "trust_core",
+    "doc", "impact", "facts", "harness", "next", "steps", "runpy", "threading",
+})
+
+
+def _stem_and_desc(rel: str, tree: ast.Module) -> tuple[str, str]:
+    stem = os.path.splitext(os.path.basename(rel))[0]
+    doc = ast.get_docstring(tree) or ""
+    first = next((line.strip() for line in doc.splitlines() if line.strip()), "")
+    return stem, first
+
+
+def _eval_literal_dict(node: ast.expr, attr: str) -> tuple[dict[str, object] | None, str | None]:
+    if not isinstance(node, ast.Dict):
+        return None, f"{attr} must be a literal dict"
+    keys: list[str] = []
+    seen: set[str] = set()
+    for key_node in node.keys:
+        if not (isinstance(key_node, ast.Constant) and isinstance(key_node.value, str)):
+            return None, f"{attr} keys must be literal strings"
+        if key_node.value in seen:
+            return None, f"{attr} has duplicate key {key_node.value!r}"
+        seen.add(key_node.value)
+        keys.append(key_node.value)
+    try:
+        data = ast.literal_eval(node)
+    except (ValueError, TypeError, SyntaxError):
+        return None, f"{attr} values must be Python literals"
+    if not isinstance(data, dict):
+        return None, f"{attr} must be a literal dict"
+    return {k: data[k] for k in keys}, None
+
+
+def _parse_str_seq(val: object, key: str) -> tuple[tuple[str, ...] | None, str | None]:
+    if not isinstance(val, (tuple, list)):
+        return None, f"GATE.{key} must be a tuple or list of non-empty strings"
+    items: list[str] = []
+    for item in val:
+        if not isinstance(item, str) or not item.strip():
+            return None, f"GATE.{key} entries must be non-empty strings"
+        items.append(item)
+    return tuple(items), None
+
+
+def _check_keys(data: dict[str, object], allowed: frozenset[str], attr: str) -> str | None:
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        return f"{attr} has unknown keys: {', '.join(unknown)}"
+    return None
+
+
+def _parse_optional_bool(data: dict[str, object], key: str, default: bool) -> tuple[bool | None, str | None]:
+    val = data.get(key, default)
+    if not isinstance(val, bool):
+        return None, f"{key} must be a strict bool"
+    return val, None
+
+
+def _validate_gate(
+    data: dict[str, object],
+    rel: str,
+    stem: str,
+    desc: str,
+) -> tuple[dict[str, object] | None, str | None]:
+    err = _check_keys(data, _GATE_KEYS, "GATE")
+    if err:
+        return None, err
+    runs_at = data.get("runs_at", "commit")
+    if not isinstance(runs_at, str) or not runs_at.strip():
+        return None, "GATE.runs_at must be a non-empty string"
+    knobs_val, err = _parse_str_seq(data.get("knobs", ()), "knobs")
+    if err:
+        return None, err
+    scopes_val, err = _parse_str_seq(data.get("scopes", ()), "scopes")
+    if err:
+        return None, err
+    optional, err = _parse_optional_bool(data, "optional", False)
+    if err:
+        return None, f"GATE.{err}"
+    parallel = data.get("parallel")
+    if parallel is not None and not isinstance(parallel, bool):
+        return None, "GATE.parallel must be a strict bool or None"
+    return {
+        "file": rel,
+        "name": stem,
+        "desc": desc,
+        "runs_at": runs_at,
+        "knobs": knobs_val,
+        "scopes": scopes_val,
+        "optional": optional,
+        "parallel": parallel,
+    }, None
+
+
+def _validate_module(
+    data: dict[str, object],
+    rel: str,
+    stem: str,
+    desc: str,
+) -> tuple[dict[str, object] | None, str | None]:
+    err = _check_keys(data, _MODULE_KEYS, "MODULE")
+    if err:
+        return None, err
+    selftest, err = _parse_optional_bool(data, "selftest", True)
+    if err:
+        return None, f"MODULE.{err}"
+    return {"file": rel, "name": stem, "desc": desc, "selftest": selftest}, None
+
+
+def _decl_match(node: ast.stmt, attr: str) -> tuple[ast.expr | None, str | None]:
+    if isinstance(node, ast.Assign) and any(
+        isinstance(t, ast.Name) and t.id == attr for t in node.targets
+    ):
+        if len(node.targets) != 1:
+            return None, f"{attr} must be a single-target assignment"
+        return node.value, None
+    if (
+        isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == attr
+    ):
+        return None, f"{attr} must be a plain literal dict assignment"
+    return None, None
+
+
+def _find_decl_value(tree: ast.Module, attr: str) -> tuple[ast.expr | None, str | None]:
+    found: list[ast.expr] = []
+    for node in tree.body:
+        val, err = _decl_match(node, attr)
+        if err:
+            return None, err
+        if val is not None:
+            found.append(val)
+    if not found:
+        return None, None
+    if len(found) > 1:
+        return None, f"duplicate {attr} declaration"
+    return found[0], None
+
+
+def _parse_decl(
+    tree: ast.Module,
+    attr: str,
+    rel: str,
+    stem: str,
+    desc: str,
+) -> tuple[dict[str, object] | None, str | None]:
+    val_node, err = _find_decl_value(tree, attr)
+    if err or val_node is None:
+        return None, err
+    data, err = _eval_literal_dict(val_node, attr)
+    if err or data is None:
+        return None, err
+    if attr == "GATE":
+        return _validate_gate(data, rel, stem, desc)
+    return _validate_module(data, rel, stem, desc)
+
+
+def _parse_file_diag(
+    path: str,
+    rel: str,
+) -> tuple[dict[str, object] | None, dict[str, object] | None, ast.Module | None, list[str]]:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read(), filename=path)
+    except (OSError, SyntaxError, ValueError) as exc:
+        return None, None, None, [f"{rel}: {type(exc).__name__}: {exc}"]
+    stem, desc = _stem_and_desc(rel, tree)
+    errors: list[str] = []
+    gate_decl, g_err = _parse_decl(tree, "GATE", rel, stem, desc)
+    if g_err:
+        errors.append(f"{rel}: {g_err}")
+    mod_decl, m_err = _parse_decl(tree, "MODULE", rel, stem, desc)
+    if m_err:
+        errors.append(f"{rel}: {m_err}")
+    return gate_decl, mod_decl, tree, errors
+
+
+def has_selftest_ast(tree: ast.Module | None) -> bool:
+    """Return True when `tree` references `--selftest`, `main_selftest_or`, or `_selftest`."""
+    if tree is None:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and node.value == "--selftest":
+            return True
+        if isinstance(node, ast.Name) and node.id in ("main_selftest_or", "_selftest"):
+            return True
+    return False
+
+
+def parse_file(
+    path: str,
+    rel: str,
+) -> tuple[dict[str, object] | None, dict[str, object] | None, ast.Module | None]:
+    """Parse `GATE` and `MODULE` literal dicts from `path`; return `(gate_decl, mod_decl, tree)`."""
+    gate_decl, mod_decl, tree, _errors = _parse_file_diag(path, rel)
+    return gate_decl, mod_decl, tree
+
+
+def is_gate_file(path: str) -> bool:
+    """Return True when `path` declares a valid top-level literal `GATE = {...}` dict."""
+    gate_decl, _mod_decl, _tree = parse_file(path, os.path.basename(path))
+    return gate_decl is not None
+
+
+def _is_gate_candidate(filename: str) -> bool:
+    return filename.startswith("check_") or filename == "doctor.py"
+
+
+def _record_module(
+    m_decl: dict[str, object] | None,
+    g_decl: dict[str, object] | None,
+    rel: str,
+    tree: ast.Module | None,
+    res: dict[str, list],
+) -> None:
+    if m_decl is not None:
+        res["mods"].append(m_decl)
+        if m_decl.get("selftest"):
+            target = "st_ok" if has_selftest_ast(tree) else "st_miss"
+            res[target].append(rel)
+    elif g_decl is None:
+        res["undecl"].append(rel)
+
+
+def discover_dir(dir_path: str, prefix: str, *, check_modules: bool = False) -> dict[str, list]:
+    """Discover gates and modules under `dir_path`, sorted deterministically by filename.
+
+    Returns dict with keys `gs`, `missing`, `mods`, `st_ok`, `st_miss`, `undecl`, and `errors`.
+    Files not ending in `.py` or equal to `__init__.py` are skipped.
+    Invalid `GATE` / `MODULE` declarations fail closed (omitted from `gs`/`mods`) and record
+    diagnostics in `errors`; gate candidates (`check_*.py`, `doctor.py`) without a valid
+    `GATE` land in `missing`.
+    """
+    res: dict[str, list] = {
+        "gs": [],
+        "missing": [],
+        "mods": [],
+        "st_ok": [],
+        "st_miss": [],
+        "undecl": [],
+        "errors": [],
+    }
+    try:
+        names = sorted(os.listdir(dir_path))
+    except OSError:
+        return res
+    for fn in names:
+        if not fn.endswith(".py") or fn == "__init__.py":
+            continue
+        rel = f"{prefix}/{fn}"
+        g_decl, m_decl, tree, errors = _parse_file_diag(os.path.join(dir_path, fn), rel)
+        res["errors"].extend(errors)
+        if g_decl is not None:
+            res["gs"].append(g_decl)
+        elif _is_gate_candidate(fn):
+            res["missing"].append(rel)
+        if check_modules and not fn.startswith("measure_"):
+            _record_module(m_decl, g_decl, rel, tree, res)
+    return res
+
+
+def discover_all(
+    zdir: str,
+    local_dir: str | None = None,
+    local_prefix: str = "reflect-local",
+) -> dict[str, list]:
+    """Combine `discover_dir(zdir, 'zreflect', check_modules=True)` with optional `local_dir`."""
+    res = discover_dir(zdir, "zreflect", check_modules=True)
+    if local_dir is not None and os.path.isdir(local_dir):
+        local_res = discover_dir(local_dir, local_prefix, check_modules=False)
+        res["gs"].extend(local_res["gs"])
+        res["missing"].extend(local_res["missing"])
+        res["errors"].extend(local_res["errors"])
+    return res
+
+
+def _write(base: str, name: str, text: str) -> str:
+    path = os.path.join(base, name)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
+def _test_valid_gates(tmp: str) -> bool:
+    p_min = _write(tmp, "check_min.py", '"""\n  Minimal gate doc  \n\nBody.\n"""\nGATE = {}\n')
+    g_min, m_min, _ = parse_file(p_min, "zreflect/check_min.py")
+    p_full = _write(
+        tmp,
+        "check_full.py",
+        'GATE = {"runs_at": "start-of-work", "knobs": ["K"], "scopes": ["*.py"], '
+        '"optional": True, "parallel": False}\n',
+    )
+    g_full, _, _ = parse_file(p_full, "zreflect/check_full.py")
+    return (
+        m_min is None
+        and g_min == {
+            "file": "zreflect/check_min.py",
+            "name": "check_min",
+            "desc": "Minimal gate doc",
+            "runs_at": "commit",
+            "knobs": (),
+            "scopes": (),
+            "optional": False,
+            "parallel": None,
+        }
+        and g_full == {
+            "file": "zreflect/check_full.py",
+            "name": "check_full",
+            "desc": "",
+            "runs_at": "start-of-work",
+            "knobs": ("K",),
+            "scopes": ("*.py",),
+            "optional": True,
+            "parallel": False,
+        }
+    )
+
+
+def _test_invalid_gates(tmp: str) -> bool:
+    bad_sources = [
+        'GATE = meta("a", "b")\n',
+        'GATE = {"off_reason": "legacy"}\n',
+        'GATE = {"name_dependent": True}\n',
+        'GATE = {"name": "override"}\n',
+        'GATE = {"desc": "override"}\n',
+        'GATE = {"parallel": "true"}\n',
+        'GATE = {"optional": 1}\n',
+        'GATE = {"runs_at": ""}\n',
+        'GATE = {"runs_at": "   "}\n',
+        'GATE = {"knobs": "K"}\n',
+        'GATE = {"knobs": [""]}\n',
+        'GATE = {"scopes": [1]}\n',
+        'GATE = {"optional": FLAG}\n',
+        'GATE = {"optional": True, "optional": False}\n',
+        "GATE = {}\nGATE = {}\n",
+        "GATE: dict = {}\n",
+    ]
+    for idx, src in enumerate(bad_sources):
+        path = _write(tmp, f"check_bad_{idx}.py", src)
+        g_decl, _, _, errs = _parse_file_diag(path, f"zreflect/check_bad_{idx}.py")
+        if g_decl is not None or not errs:
+            return False
+    return True
+
+
+def _test_module_decls(tmp: str) -> bool:
+    p_ok = _write(tmp, "mod_ok.py", '"""Mod desc."""\nMODULE = {"selftest": True}\n')
+    p_def = _write(tmp, "mod_def.py", "MODULE = {}\n")
+    _, m_ok, _ = parse_file(p_ok, "zreflect/mod_ok.py")
+    _, m_def, _ = parse_file(p_def, "zreflect/mod_def.py")
+    bad_mods = [
+        'MODULE = module_meta("a", "b")\n',
+        'MODULE = {"name": "x"}\n',
+        'MODULE = {"selftest": 1}\n',
+        'MODULE = {"selftest": "true"}\n',
+    ]
+    bad_ok = all(
+        parse_file(_write(tmp, f"m_bad_{i}.py", src), f"zreflect/m_bad_{i}.py")[1] is None
+        for i, src in enumerate(bad_mods)
+    )
+    return (
+        m_ok == {"file": "zreflect/mod_ok.py", "name": "mod_ok", "desc": "Mod desc.", "selftest": True}
+        and m_def == {"file": "zreflect/mod_def.py", "name": "mod_def", "desc": "", "selftest": True}
+        and bad_ok
+    )
+
+
+def _test_discover_and_all(tmp: str) -> bool:
+    zdir = os.path.join(tmp, "zreflect")
+    ldir = os.path.join(tmp, "reflect-local")
+    os.makedirs(zdir)
+    os.makedirs(ldir)
+    _write(zdir, "__init__.py", "")
+    _write(zdir, "_helper.py", "")
+    _write(zdir, "measure_skip.py", "")
+    _write(zdir, "check_ok.py", "GATE = {}\n")
+    _write(zdir, "check_bad.py", 'GATE = {"optional": 1}\n')
+    _write(zdir, "check_bare.py", "")
+    _write(zdir, "doctor.py", "")
+    _write(zdir, "mod_ok.py", 'MODULE = {"selftest": True}\nFLAG = "--selftest"\n')
+    _write(zdir, "mod_miss.py", 'MODULE = {"selftest": True}\n')
+    _write(zdir, "mod_off.py", 'MODULE = {"selftest": False}\n')
+    _write(zdir, "stray.py", "")
+    _write(ldir, "check_local.py", "GATE = {}\n")
+    _write(ldir, "local_helper.py", "")
+    res = discover_all(zdir, ldir)
+    return (
+        [g["file"] for g in res["gs"]] == ["zreflect/check_ok.py", "reflect-local/check_local.py"]
+        and res["missing"] == ["zreflect/check_bad.py", "zreflect/check_bare.py", "zreflect/doctor.py"]
+        and [m["file"] for m in res["mods"]] == [
+            "zreflect/mod_miss.py",
+            "zreflect/mod_off.py",
+            "zreflect/mod_ok.py",
+        ]
+        and res["st_ok"] == ["zreflect/mod_ok.py"]
+        and res["st_miss"] == ["zreflect/mod_miss.py"]
+        and res["undecl"] == [
+            "zreflect/_helper.py",
+            "zreflect/check_bad.py",
+            "zreflect/check_bare.py",
+            "zreflect/doctor.py",
+            "zreflect/stray.py",
+        ]
+        and len(res["errors"]) == 1
+        and "zreflect/check_bad.py" in str(res["errors"][0])
+    )
+
+
+def _test_is_gate_file(tmp: str) -> bool:
+    p_yes = _write(tmp, "yes.py", "GATE = {}\n")
+    p_no = _write(tmp, "no.py", "MODULE = {}\n")
+    p_call = _write(tmp, "call.py", 'GATE = meta("a", "b")\n')
+    p_bad = _write(tmp, "bad.py", 'GATE = {"parallel": "true"}\n')
+    p_nul = os.path.join(tmp, "nul.py")
+    p_bin = os.path.join(tmp, "bin.py")
+    open(p_nul, "wb").write(b"GATE = {}\x00\n")
+    open(p_bin, "wb").write(b"\xff\xfe\xfd")
+    return (
+        is_gate_file(p_yes)
+        and not is_gate_file(p_no)
+        and not is_gate_file(p_call)
+        and not is_gate_file(p_bad)
+        and not is_gate_file(p_nul)
+        and not is_gate_file(p_bin)
+        and not is_gate_file(os.path.join(tmp, "missing.py"))
+    )
+
+
+def _test_zero_suite_imports() -> bool:
+    with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            if any(a.name.split(".")[0] in _FORBIDDEN_IMPORTS for a in node.names):
+                return False
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.split(".")[0] in _FORBIDDEN_IMPORTS
+        ):
+            return False
+    return True
+
+
+def _selftest() -> int:
+    import tempfile  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory() as tmp:
+        cases = [
+            ("meta.valid_gates_and_docline", _test_valid_gates(tmp)),
+            ("meta.reject_invalid_gates", _test_invalid_gates(tmp)),
+            ("meta.module_decl_validation", _test_module_decls(tmp)),
+            ("meta.discover_dir_and_all", _test_discover_and_all(tmp)),
+            ("meta.is_gate_file_semantics", _test_is_gate_file(tmp)),
+            ("meta.zero_suite_imports", _test_zero_suite_imports()),
+        ]
+    passed = 0
+    failed = 0
+    for name, ok in cases:
+        if ok:
+            print(f"PASS | {name}")
+            passed += 1
+        else:
+            print(f"fail | {name}")
+            failed += 1
+    print(f"=== {passed} PASS / {failed} FAIL ===")
+    return 0 if failed == 0 else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entry point supporting `--selftest`."""
+    args = sys.argv[1:] if argv is None else argv
+    if args == ["--selftest"]:
+        return _selftest()
+    print("usage: meta.py --selftest", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

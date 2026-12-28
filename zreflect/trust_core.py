@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import sys
 from datetime import datetime, timezone
 
-from gate import fatal, main_selftest_or, module_meta
+from gate import fatal, main_selftest_or
 from i18n import M
 
-MODULE = module_meta("trust_core", "Pure trust algebra: receipt verification, seal checks, and 4-law anchor migration")
+MODULE = {"selftest": True}
 
 ANCHOR_SCHEMA = 2
 ANCHORS_FILE = "ANCHORS.json"
@@ -27,7 +26,7 @@ ACTIVE_RECEIPT_ACTIONS = frozenset({
     SUITE_SWITCH_ACTION,
 })
 _NON_DELEGABLE_ACTIONS = (KEY_ROTATE_ACTION, SUITE_SWITCH_ACTION)
-CONTROLLED_FILES = frozenset({"PRINCIPLES.md", _KNOBS_JSON, "steps.json", "ruff.toml"})
+CONTROLLED_FILES = frozenset({_KNOBS_JSON, "steps.json", "ruff.toml"})
 POLICY_KNOBS = ("REFLECT_SECRETS", "REFLECT_DOCTOR")
 
 
@@ -92,32 +91,6 @@ def parse_iso(ts):
         return None
 
 
-_NOT_EXISTS = "".join(chr(c) for c in (0x4E0D, 0x5B58, 0x5728))
-NONE_LIKE = (_NOT_EXISTS, "none", "None", "n/a", "N/A")
-_NONE_RE = re.compile(r"(?i)^(?:%s)(?:\s|$|--|—)" % "|".join(re.escape(w) for w in NONE_LIKE))
-
-
-def is_none_like(val):
-    """True when `Settling:` value is empty, matches `NONE_LIKE`, or is JSON `kind: 'none'`."""
-    if isinstance(val, dict):
-        return val.get("kind") == "none"
-    if not isinstance(val, str):
-        return val is None
-    s = val.strip()
-    if s.startswith("{"):
-        try:
-            obj = json.loads(s)
-            return isinstance(obj, dict) and obj.get("kind") == "none"
-        except ValueError:
-            return False
-    return not s or bool(_NONE_RE.match(s))
-
-
-def question_snapshot(text):
-    """Return the canonical whole-file SHA-256 string for a question file."""
-    return sha256_text(text)
-
-
 def _receipt_items(receipt):
     if isinstance(receipt, dict) and isinstance(receipt.get("receipts"), list):
         return True, receipt["receipts"]
@@ -164,11 +137,17 @@ def upstream_static_contract(anchors, *, default_repo=TRUSTED_UPSTREAM_REPO,
     return up_repo, up_workflow, up_ref
 
 
+def _is_valid_revoked_ids(val):
+    return val is None or (isinstance(val, list) and all(isinstance(x, str) for x in val))
+
+
 def is_revoked(body, revoked_ids):
     """Return revoked `id` or `delegation_id` matched in `revoked_ids`, else `None`."""
     rid = str(body.get("id") or body.get("receipt_id") or "")
     did = str(body.get("delegation_id") or "")
-    rev_set = set(revoked_ids or ())
+    if isinstance(revoked_ids, (str, bytes)) or not isinstance(revoked_ids, (list, tuple, set, frozenset)):
+        return None
+    rev_set = {x for x in revoked_ids if isinstance(x, str)}
     if (rid and rid in rev_set) or (did and did in rev_set):
         return did or rid
     return None
@@ -447,8 +426,23 @@ def _copy_optional_anchor_fields(raw, out, pf, up_tuple):
 
 def _clean_question_entry(val):
     if isinstance(val, dict):
-        return val.get("sha256", "")
-    return val
+        sha = val.get("sha256")
+        return sha if isinstance(sha, str) and sha else None
+    return val if isinstance(val, str) and val else None
+
+
+def _migrate_questions(raw_questions):
+    if raw_questions is None:
+        return {}, []
+    if not isinstance(raw_questions, dict):
+        return None, [M("approval.anchors_broken")]
+    out = {}
+    for k, v in sorted(raw_questions.items()):
+        cleaned = _clean_question_entry(v)
+        if not isinstance(k, str) or not k or cleaned is None:
+            return None, [M("approval.anchors_broken")]
+        out[k] = cleaned
+    return out, []
 
 
 def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=None,
@@ -461,20 +455,31 @@ def migrate_anchors(raw, *, local_scripts=None, suite_seq=None, suite_tree_sha=N
     pf = raw.get("policy_files")
     if "policy_files" in raw and pf is not None and not _is_valid_hash_map(pf):
         return None, [M("approval.anchors_broken")]
+    raw_ls = raw.get("local_scripts")
+    if "local_scripts" in raw and raw_ls is not None and not _is_valid_hash_map(raw_ls):
+        return None, [M("approval.anchors_broken")]
+    rev = raw.get("revoked_ids")
+    if "revoked_ids" in raw and not _is_valid_revoked_ids(rev):
+        return None, [M("approval.anchors_broken")]
+    questions, q_probs = _migrate_questions(raw.get("questions"))
+    if q_probs or questions is None:
+        return None, q_probs
+    if local_scripts is not None and not _is_valid_hash_map(local_scripts):
+        return None, [M("approval.anchors_broken")]
+    ls_merged = _merged_local_scripts(raw, local_scripts)
+    if not _is_valid_hash_map(ls_merged):
+        return None, [M("approval.anchors_broken")]
     out = {
         "schema": ANCHOR_SCHEMA,
         "repo": raw["repo"],
         "approver_pub": raw.get("approver_pub"),
-        "revoked_ids": list(raw.get("revoked_ids") or []),
+        "revoked_ids": list(rev or ()),
         "suite_seq": new_seq,
         "suite_tree_sha256": suite_tree_sha if suite_tree_sha is not None else raw.get("suite_tree_sha256", ""),
         "knobs_sha256": raw.get("knobs_sha256", "NONE"),
-        "local_scripts": _merged_local_scripts(raw, local_scripts),
-        "questions": {k: _clean_question_entry(v) for k, v in sorted((raw.get("questions") or {}).items())},
+        "local_scripts": ls_merged,
+        "questions": questions,
     }
-    pr = raw.get("principles") if isinstance(raw.get("principles"), dict) else {}
-    if pr.get("principles_md_sha256"):
-        out["principles"] = {"principles_md_sha256": pr["principles_md_sha256"]}
     up_tuple = _migrated_upstream_fields(raw, upstream_repo, upstream_workflow, upstream_ref, allow_switch)
     _copy_optional_anchor_fields(raw, out, pf, up_tuple)
     return out, []
@@ -501,83 +506,65 @@ def eval_seal_files(expected_files, actual_hashes, expected_tree_sha=None):
     return probs
 
 
-def eval_local_scripts(expected_map, actual_map, *, receipt, repo_name,
-                       pub_b64, pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
-    """Verify `reflect-local/*.py` (including `hook.py`, `measure_*.py`, custom `check_*.py`)."""
-    exp = expected_map or {}
-    act = actual_map or {}
-    out = []
-    for rel in sorted(set(exp) | set(act)):
-        if exp.get(rel) != act.get(rel):
-            out += verify_receipt(
-                receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=rel,
-                prev_sha256=exp.get(rel, "NONE"), target_sha256=act.get(rel, "DELETED"),
-                pub_b64=pub_b64, pq_pub=pq_pub, revoked_ids=revoked_ids, now=now, verify_sig_fn=verify_sig_fn,
-            )
-    return out
+def _transition_target_contract(target_obj, h_contract, target_workflow, target_ref, *, is_seal=False):
+    h_repo, h_wf, h_ref = h_contract
+    if is_seal:
+        t_repo = target_obj.get("upstream_repo") or h_repo
+        same_repo = t_repo == h_repo
+        wf = target_workflow or target_obj.get("upstream_workflow") or (h_wf if same_repo else None)
+        ref = target_ref or target_obj.get("upstream_ref") or (h_ref if same_repo else None)
+    else:
+        t_repo = target_obj.get("upstream_repo") or TRUSTED_UPSTREAM_REPO
+        wf = target_workflow or target_obj.get("upstream_workflow")
+        ref = target_ref or target_obj.get("upstream_ref")
+    return upstream_static_contract({
+        "upstream_repo": t_repo, "upstream_workflow": wf, "upstream_ref": ref,
+    })
 
 
-def _local_map(anc):
-    if "local_scripts" in anc:
-        return anc.get("local_scripts") or {}
-    return None
-
-
-def _eval_principles_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoked, verify_sig_fn,
-                            pq_pub=None):
-    h_pr = head_anc.get("principles") or {}
-    c_pr = cur_anc.get("principles") or {}
-    if not h_pr:
-        return []
-    h_sha = h_pr.get("principles_md_sha256") or ""
-    c_sha = c_pr.get("principles_md_sha256") or ""
-    if c_sha != h_sha:
-        return verify_receipt(
-            receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target="PRINCIPLES.md",
-            prev_sha256=h_sha, target_sha256=c_sha or "DELETED",
-            pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
-    return []
-
-
-def is_suite_upgraded(head_anchors, cur_anchors):
-    """True iff `cur_anchors` switched `suite_seq` or upstream contract relative to `head_anchors`."""
-    if not isinstance(head_anchors, dict) or not isinstance(cur_anchors, dict):
-        return False
-    old_seq = safe_int(head_anchors.get("suite_seq"), 0)
-    new_seq = safe_int(cur_anchors.get("suite_seq"), 0)
-    if old_seq is None or new_seq is None:
-        return False
-    return new_seq != old_seq or upstream_static_contract(head_anchors) != upstream_static_contract(cur_anchors)
-
-
-def _q_sha(entry):
-    if entry is None:
+def classify_suite_transition(head_anc, target_obj, *, target_workflow=None, target_ref=None, is_seal: bool = False):
+    """Classify suite transition between `head_anc` and `target_obj` (`SEAL.json` when `is_seal=True`, else `ANCHORS.json`)."""
+    if not isinstance(head_anc, dict) or not isinstance(target_obj, dict):
         return None
-    if isinstance(entry, str) and entry:
-        return entry
-    if isinstance(entry, dict) and isinstance(entry.get("sha256"), str) and entry["sha256"]:
-        return entry["sha256"]
-    return None
+    old_seq = safe_int(head_anc.get("suite_seq"), 0)
+    new_seq = safe_int(target_obj.get("suite_seq"), 0)
+    if old_seq is None or new_seq is None:
+        return None
+    h_contract = upstream_static_contract(head_anc)
+    t_contract = _transition_target_contract(target_obj, h_contract, target_workflow, target_ref, is_seal=is_seal)
+    old_tree = head_anc.get("suite_tree_sha256") or ""
+    new_tree = (target_obj.get("tree_sha256") if is_seal else target_obj.get("suite_tree_sha256")) or ""
+    has_tree = bool(old_tree or (safe_int(head_anc.get("schema"), 1) or 1) >= ANCHOR_SCHEMA)
+    tree_changed = bool(has_tree and new_tree != old_tree)
+    h_repo, h_wf, h_ref = h_contract
+    t_repo, t_wf, t_ref = t_contract
+    prev_sw = suite_switch_digest(h_repo, old_seq, old_tree, h_wf, h_ref)
+    cur_sw = suite_switch_digest(t_repo, new_seq, new_tree, t_wf, t_ref)
+    if t_contract != h_contract:
+        kind = "switch"
+    elif new_seq < old_seq:
+        kind = "downgrade"
+    elif new_seq > old_seq:
+        kind = "upgrade"
+    else:
+        kind = "same"
+    tag = "suite.switch" if kind in ("switch", "downgrade") else f"suite.{kind}"
+    return {
+        "kind": kind,
+        "h_contract": h_contract,
+        "t_contract": t_contract,
+        "old_seq": old_seq,
+        "new_seq": new_seq,
+        "prev_sw": prev_sw,
+        "cur_sw": cur_sw,
+        "tree_changed": tree_changed,
+        "label": f"{tag} {h_repo}#{old_seq} -> {t_repo}#{new_seq}",
+    }
 
 
-def eval_question_entry(rel, prev, cur, *, receipt, repo_name, pub, revoked, verify_sig_fn,
-                        pq_pub=None, disk_snap=None, head_q=None, suite_upgraded=False):
-    """Authorize a change between two question sha256 anchors (accepts legacy `{sha256, ...}` dicts)."""
-    _ = (disk_snap, head_q, suite_upgraded)
-    if (prev is not None and _q_sha(prev) is None) or (cur is not None and _q_sha(cur) is None):
-        return [M("approval.anchors_broken")]
-    p_sha, c_sha = _q_sha(prev), _q_sha(cur)
-    if p_sha == c_sha:
-        return []
-    return verify_receipt(
-        receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=rel,
-        prev_sha256=p_sha or "NONE", target_sha256=c_sha or "DELETED",
-        pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
-
-
-def eval_policy_files(expected_map, actual_map, *, receipt, repo_name, pub_b64,
-                      pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
-    """Verify active policy JSONs (`secrets.json`, `doctor.json`, etc.) against `ANCHORS.json`."""
+def eval_hash_map(expected_map, actual_map, *, receipt, repo_name, pub_b64,
+                  pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
+    """Verify a `{relpath: sha256}` anchor map strictly (rejects non-str/empty/dict values)."""
     exp = {} if expected_map is None else expected_map
     act = {} if actual_map is None else actual_map
     if not _is_valid_hash_map(exp) or not _is_valid_hash_map(act):
@@ -594,19 +581,32 @@ def eval_policy_files(expected_map, actual_map, *, receipt, repo_name, pub_b64,
     return out
 
 
-def _eval_questions_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoked, verify_sig_fn,
-                           pq_pub=None, disk_questions=None):
-    h_q = head_anc.get("questions") or {}
-    c_q = cur_anc.get("questions") or {}
-    if not isinstance(h_q, dict) or not isinstance(c_q, dict):
+def eval_question_entry(rel, prev, cur, *, receipt, repo_name, pub, revoked, verify_sig_fn,
+                        pq_pub=None, now=None):
+    """Authorize a change between two flat question sha256 string anchors."""
+    if (prev is not None and not (isinstance(prev, str) and prev)) or (
+        cur is not None and not (isinstance(cur, str) and cur)
+    ):
         return [M("approval.anchors_broken")]
-    suite_upgraded = is_suite_upgraded(head_anc, cur_anc)
+    if prev == cur:
+        return []
+    return verify_receipt(
+        receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=rel,
+        prev_sha256=prev or "NONE", target_sha256=cur or "DELETED",
+        pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, now=now, verify_sig_fn=verify_sig_fn)
+
+
+def _eval_questions_anchor(head_anc, cur_anc, *, receipt, repo_name, pub, revoked, verify_sig_fn,
+                           pq_pub=None, now=None):
+    h_q = head_anc.get("questions", {})
+    c_q = cur_anc.get("questions", {})
+    if not _is_valid_hash_map(h_q) or not _is_valid_hash_map(c_q):
+        return [M("approval.anchors_broken")]
     probs = []
     for rel in sorted(set(h_q) | set(c_q)):
         probs += eval_question_entry(
             rel, h_q.get(rel), c_q.get(rel), receipt=receipt, repo_name=repo_name,
-            pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
-            disk_snap=(disk_questions or {}).get(rel), suite_upgraded=suite_upgraded)
+            pub=pub, pq_pub=pq_pub, revoked=revoked, now=now, verify_sig_fn=verify_sig_fn)
     return probs
 
 
@@ -622,10 +622,20 @@ def anchor_keys_digest(anc):
 def _anchors_header_probs(head_anchors, cur_anchors):
     if not isinstance(head_anchors, dict) or not isinstance(cur_anchors, dict):
         return [M("approval.anchors_broken")]
+    h_schema = head_anchors.get("schema", 1)
+    c_schema = cur_anchors.get("schema", 1)
+    if (isinstance(h_schema, bool) or not isinstance(h_schema, int)
+            or isinstance(c_schema, bool) or not isinstance(c_schema, int)
+            or h_schema < 1 or c_schema < 1 or c_schema < h_schema):
+        return [M("approval.anchors_broken")]
+    h_rev = head_anchors.get("revoked_ids")
+    c_rev = cur_anchors.get("revoked_ids")
+    if not _is_valid_revoked_ids(h_rev) or not _is_valid_revoked_ids(c_rev):
+        return [M("approval.anchors_broken")]
     same_repo = (cur_anchors.get("repo") or "") == (head_anchors.get("repo") or "")
     ap = cur_anchors.get("approver_pub")
     has_pub = isinstance(ap, str) and bool(ap.strip())
-    rev_ok = not (set(head_anchors.get("revoked_ids") or ()) - set(cur_anchors.get("revoked_ids") or ()))
+    rev_ok = not (set(h_rev or ()) - set(c_rev or ()))
     old_seq = safe_int(head_anchors.get("suite_seq"), 0)
     new_seq = safe_int(cur_anchors.get("suite_seq"), 0)
     if not (same_repo and has_pub and rev_ok) or old_seq is None or new_seq is None:
@@ -634,29 +644,22 @@ def _anchors_header_probs(head_anchors, cur_anchors):
 
 
 def _eval_suite_switch_anchor(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
-                              verify_sig_fn):
-    old_seq = safe_int(head_anchors.get("suite_seq"), 0)
-    new_seq = safe_int(cur_anchors.get("suite_seq"), 0)
-    if old_seq is None or new_seq is None:
+                              verify_sig_fn, now=None):
+    tr = classify_suite_transition(head_anchors, cur_anchors, is_seal=False)
+    if tr is None:
         return [M("approval.anchors_broken")]
-    h_repo, h_wf, h_ref = upstream_static_contract(head_anchors)
-    c_repo, c_wf, c_ref = upstream_static_contract(cur_anchors)
-    prev_sw = suite_switch_digest(h_repo, old_seq, head_anchors.get("suite_tree_sha256"), h_wf, h_ref)
-    cur_sw = suite_switch_digest(c_repo, new_seq, cur_anchors.get("suite_tree_sha256"), c_wf, c_ref)
-    contract_changed = (h_repo, h_wf, h_ref) != (c_repo, c_wf, c_ref)
-    switched = (new_seq < old_seq) or contract_changed
-    if not switched or prev_sw == cur_sw:
+    if tr["kind"] not in ("switch", "downgrade") or tr["prev_sw"] == tr["cur_sw"]:
         return []
     return verify_receipt(
         receipt, repo_name=repo_name, action=SUITE_SWITCH_ACTION, target=_SEAL_TARGET,
-        prev_sha256=prev_sw, target_sha256=cur_sw, pub_b64=pub, pq_pub=pq_pub,
-        revoked_ids=revoked, verify_sig_fn=verify_sig_fn,
+        prev_sha256=tr["prev_sw"], target_sha256=tr["cur_sw"], pub_b64=pub, pq_pub=pq_pub,
+        revoked_ids=revoked, now=now, verify_sig_fn=verify_sig_fn,
     )
 
 
 def eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
-                      verify_sig_fn):
-    """Require an owner-signed `key.rotate` receipt when trust roots or upstream contract change."""
+                      verify_sig_fn, now=None):
+    """Require an owner-signed `key.rotate` receipt when trust roots change."""
     prev_k = anchor_keys_digest(head_anchors)
     cur_k = anchor_keys_digest(cur_anchors)
     if prev_k == cur_k:
@@ -664,56 +667,59 @@ def eval_key_rotation(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_
     return verify_receipt(
         receipt, repo_name=repo_name, action=KEY_ROTATE_ACTION, target=ANCHORS_FILE,
         prev_sha256=prev_k, target_sha256=cur_k, pub_b64=pub, pq_pub=pq_pub,
-        revoked_ids=revoked, verify_sig_fn=verify_sig_fn,
+        revoked_ids=revoked, now=now, verify_sig_fn=verify_sig_fn,
     )
 
 
-def _eval_local_anchor(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked, verify_sig_fn):
-    hl, cl = _local_map(head_anchors), _local_map(cur_anchors)
-    if hl is None:
-        return []
-    return eval_local_scripts(hl, cl or {}, receipt=receipt, repo_name=repo_name,
-                              pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
+def _eval_local_anchor(head_anchors, cur_anchors, *, receipt, repo_name, pub, pq_pub, revoked,
+                       verify_sig_fn, now=None):
+    if "local_scripts" not in head_anchors:
+        if "local_scripts" not in cur_anchors or _is_valid_hash_map(cur_anchors.get("local_scripts")):
+            return []
+        return [M("approval.anchors_broken")]
+    return eval_hash_map(
+        head_anchors.get("local_scripts"), cur_anchors.get("local_scripts"),
+        receipt=receipt, repo_name=repo_name, pub_b64=pub, pq_pub=pq_pub,
+        revoked_ids=revoked, now=now, verify_sig_fn=verify_sig_fn)
 
 
-def eval_anchors_integrity(head_anchors, cur_anchors, *, receipt, repo_name, verify_sig_fn=None,
-                           disk_questions=None):
-    """Verify `ANCHORS.json` was not weakened relative to `HEAD:ANCHORS.json`."""
-    if head_anchors is None:
+def _eval_knobs_and_policy(head_anc, cur_anc, *, receipt, repo_name, pub, pq_pub, revoked,
+                           verify_sig_fn, now=None):
+    out = []
+    if cur_anc.get("knobs_sha256", "NONE") != head_anc.get("knobs_sha256", "NONE"):
+        out += verify_receipt(
+            receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=_KNOBS_JSON,
+            prev_sha256=head_anc.get("knobs_sha256", "NONE"),
+            target_sha256=cur_anc.get("knobs_sha256", "NONE"),
+            pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, now=now, verify_sig_fn=verify_sig_fn)
+    if "policy_files" in head_anc or "policy_files" in cur_anc:
+        out += eval_hash_map(
+            head_anc.get("policy_files"), cur_anc.get("policy_files"),
+            receipt=receipt, repo_name=repo_name, pub_b64=pub, pq_pub=pq_pub,
+            revoked_ids=revoked, now=now, verify_sig_fn=verify_sig_fn)
+    return out
+
+
+def eval_anchors_diff(head_anc, cur_anc, *, receipt, repo_name,
+                      pub_b64=None, pq_pub=None, revoked_ids=(), now=None, verify_sig_fn=None):
+    """Verify `cur_anc` was not weakened relative to `head_anc` (strict schema-2 diff)."""
+    if head_anc is None:
         return []
-    header_probs = _anchors_header_probs(head_anchors, cur_anchors)
+    header_probs = _anchors_header_probs(head_anc, cur_anc)
     if header_probs:
         return header_probs
-    pub = head_anchors.get("approver_pub")
-    pq_pub = head_anchors.get("pq_pub")
-    revoked = head_anchors.get("revoked_ids") or []
-    out = eval_key_rotation(
-        head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
-        pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
+    pub = pub_b64 if pub_b64 is not None else head_anc.get("approver_pub")
+    pq = pq_pub if pq_pub is not None else head_anc.get("pq_pub")
+    revoked = revoked_ids or (head_anc.get("revoked_ids") or ())
+    auth = {"receipt": receipt, "repo_name": repo_name, "pub": pub, "pq_pub": pq,
+            "revoked": revoked, "now": now, "verify_sig_fn": verify_sig_fn}
+    return (
+        eval_key_rotation(head_anc, cur_anc, **auth)
+        + _eval_suite_switch_anchor(head_anc, cur_anc, **auth)
+        + _eval_knobs_and_policy(head_anc, cur_anc, **auth)
+        + _eval_local_anchor(head_anc, cur_anc, **auth)
+        + _eval_questions_anchor(head_anc, cur_anc, **auth)
     )
-    out += _eval_suite_switch_anchor(
-        head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
-        pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
-    )
-    if cur_anchors.get("knobs_sha256", "NONE") != head_anchors.get("knobs_sha256", "NONE"):
-        out += verify_receipt(receipt, repo_name=repo_name, action=FILE_EDIT_ACTION, target=_KNOBS_JSON,
-                              prev_sha256=head_anchors.get("knobs_sha256", "NONE"),
-                              target_sha256=cur_anchors.get("knobs_sha256", "NONE"),
-                              pub_b64=pub, pq_pub=pq_pub, revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
-    out += _eval_local_anchor(
-        head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
-        pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
-    )
-    out += _eval_principles_anchor(head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
-                                   pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn)
-    if "policy_files" in head_anchors or "policy_files" in cur_anchors:
-        out += eval_policy_files(head_anchors.get("policy_files"), cur_anchors.get("policy_files"),
-                                 receipt=receipt, repo_name=repo_name, pub_b64=pub, pq_pub=pq_pub,
-                                 revoked_ids=revoked, verify_sig_fn=verify_sig_fn)
-    out += _eval_questions_anchor(head_anchors, cur_anchors, receipt=receipt, repo_name=repo_name,
-                                  pub=pub, pq_pub=pq_pub, revoked=revoked, verify_sig_fn=verify_sig_fn,
-                                  disk_questions=disk_questions)
-    return out
 
 
 _T_Q = "questions/01.md"
@@ -732,12 +738,13 @@ def _selftest_migration():
         "local_scripts": {"reflect-local/measure_app.py": "bbb"},
         "policy_files": {"secrets.json": "sss"},
         "principles": {"principles_md_sha256": "ddd"},
-        "questions": {_T_Q: "eee"},
+        "questions": {_T_Q: {"sha256": "eee", "status": "ready-for-agent"}},
     }
     m1, p1 = migrate_anchors(v1, local_scripts={"reflect-local/hook.py": "hhh"}, suite_seq=2, suite_tree_sha="ttt")
     if (p1 or not m1 or m1["schema"] != 2 or m1["suite_seq"] != 2
             or m1.get("policy_files") != {"secrets.json": "sss"}
-            or m1.get("principles") != {"principles_md_sha256": "ddd"}
+            or "principles" in m1
+            or m1["questions"] != {_T_Q: "eee"}
             or set(m1["local_scripts"]) != {"reflect-local/measure_app.py", "reflect-local/hook.py"}):
         return False
     m2, p2 = migrate_anchors(m1)
@@ -756,8 +763,17 @@ def _selftest_migration():
             or any(k.startswith("upstream_") and k.endswith("_pub") for k in m_sw)):
         return False
     bad_pf, p_pf = migrate_anchors({"schema": 2, "repo": _T_ORG, "approver_pub": "PUB", "policy_files": ["secrets.json"]})
+    bad_q, p_bq = migrate_anchors({"schema": 1, "repo": _T_ORG, "approver_pub": "PUB", "questions": {_T_Q: 123}})
+    bad_ls, p_ls = migrate_anchors({"schema": 1, "repo": _T_ORG, "approver_pub": "PUB", "local_scripts": ["a.py"]})
+    bad_rev_s, p_rs = migrate_anchors({"schema": 1, "repo": _T_ORG, "approver_pub": "PUB", "revoked_ids": "abc"})
+    bad_rev_i, p_ri = migrate_anchors({"schema": 1, "repo": _T_ORG, "approver_pub": "PUB", "revoked_ids": ["r1", 123]})
     bad, p_bad = migrate_anchors({"schema": 1})
-    return bad is None and bad_pf is None and bool(p_bad) and bool(p_pf) and p_bad[0].code == _T_BROKEN and p_pf[0].code == _T_BROKEN
+    return (bad is None and bad_pf is None and bad_q is None
+            and bad_ls is None and bad_rev_s is None and bad_rev_i is None
+            and bool(p_bad) and bool(p_pf) and bool(p_bq)
+            and bool(p_ls) and bool(p_rs) and bool(p_ri)
+            and p_bad[0].code == _T_BROKEN and p_pf[0].code == _T_BROKEN and p_bq[0].code == _T_BROKEN
+            and p_ls[0].code == _T_BROKEN and p_rs[0].code == _T_BROKEN and p_ri[0].code == _T_BROKEN)
 
 
 def _selftest_receipt_checks(ok_sig):
@@ -845,35 +861,45 @@ def _selftest_seal_and_receipt():
     return _selftest_suite_attestation_checks(tree) and _selftest_receipt_checks(ok_sig)
 
 
+def _selftest_anchors_strict_checks(base, rec, req_code):
+    co_q = dict(base, questions={_T_Q: "tampered"})
+    leg_q = dict(base, questions={_T_Q: {"sha256": "q1", "status": "ready-for-agent"}})
+    bad_q = dict(base, questions={_T_Q: 123})
+    bad_ls = dict(base, local_scripts={"reflect-local/hook.py": None})
+    return (
+        eval_anchors_diff(base, dict(base), receipt=rec, repo_name=_T_ORG) == []
+        and [p.code for p in eval_anchors_diff(base, co_q, receipt=rec, repo_name=_T_ORG)] == [req_code]
+        and [p.code for p in eval_anchors_diff(leg_q, base, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, leg_q, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, bad_q, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, bad_ls, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, dict(base, revoked_ids="r1"), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, dict(base, revoked_ids=["r1", {"x": 1}]), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, dict(base, schema=1), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, dict(base, schema=True), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, dict(base, schema="2"), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and is_revoked({"id": "a"}, "abc") is None
+        and is_revoked({"id": "r1"}, 123) is None
+        and [p.code for p in eval_hash_map({"a.py": {"sha": "x"}}, {}, receipt=rec, repo_name=_T_ORG, pub_b64="PUB")] == [_T_BROKEN]
+        and [p.code for p in eval_hash_map({}, {"a.py": 123}, receipt=rec, repo_name=_T_ORG, pub_b64="PUB")] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(base, dict(base, repo="other/repo"), receipt=rec, repo_name="other/repo")] == [_T_BROKEN]
+        and parse_iso(1e30) is None
+        and safe_int("bad", 0) is None
+        and safe_int(True, 0) is None
+        and safe_int(1.5, 0) is None
+    )
+
+
 def _selftest_anchors_integrity():
     base = {
         "schema": 2, "repo": _T_ORG, "approver_pub": "PUB",
         "revoked_ids": ["r1"], "suite_seq": 1, "knobs_sha256": "k1",
         "local_scripts": {},
-        "principles": {"principles_md_sha256": "p1"},
         "questions": {_T_Q: "q1"},
     }
     rec: dict[str, list[dict[str, object]]] = {"receipts": []}
     req_code = "approval.receipt_required"
-    if eval_anchors_integrity(base, dict(base), receipt=rec, repo_name=_T_ORG) != []:
-        return False
-    co_pr = dict(base, principles={"principles_md_sha256": "tampered"})
-    if [p.code for p in eval_anchors_integrity(base, co_pr, receipt=rec, repo_name=_T_ORG)] != [req_code]:
-        return False
-    co_q = dict(base, questions={_T_Q: "tampered"})
-    if [p.code for p in eval_anchors_integrity(base, co_q, receipt=rec, repo_name=_T_ORG)] != [req_code]:
-        return False
-    # Legacy dict entry with identical sha256 migrates cleanly to flat string
-    leg_q = dict(base, questions={_T_Q: {"sha256": "q1", "status": "ready-for-agent"}})
-    if eval_anchors_integrity(leg_q, base, receipt=rec, repo_name=_T_ORG) != []:
-        return False
-    # Malformed question entry fails closed
-    bad_q = dict(base, questions={_T_Q: 123})
-    if [p.code for p in eval_anchors_integrity(base, bad_q, receipt=rec, repo_name=_T_ORG)] != [_T_BROKEN]:
-        return False
-    if parse_iso(1e30) is not None or safe_int("bad", 0) is not None or safe_int(True, 0) is not None or safe_int(1.5, 0) is not None:
-        return False
-    if [p.code for p in eval_anchors_integrity(base, dict(base, repo="other/repo"), receipt=rec, repo_name="other/repo")] != [_T_BROKEN]:
+    if not _selftest_anchors_strict_checks(base, rec, req_code):
         return False
     shrunk_rev = dict(base, revoked_ids=[])
     pq_base = dict(base, pq_pub="PQ_PUB")
@@ -889,12 +915,12 @@ def _selftest_anchors_integrity():
         "expires_at": "2099-01-01T00:00:00+00:00",
     }
     dual_rot = _hybrid_dual_verify([])
-    rot_ok = eval_anchors_integrity(
+    rot_ok = eval_anchors_diff(
         pq_base, pq_tamper,
         receipt={"payload": rot_pay, "sig": "s1", "pq_sig": "pqs1"},
         repo_name=_T_ORG, verify_sig_fn=dual_rot,
     ) == []
-    rot_deleg = [p.code for p in eval_anchors_integrity(
+    rot_deleg = [p.code for p in eval_anchors_diff(
         pq_base, pq_tamper,
         receipt={"payload": {**rot_pay, "delegation_id": "del-1"}, "sig": "s1", "pq_sig": "pqs1"},
         repo_name=_T_ORG, verify_sig_fn=dual_rot,
@@ -908,19 +934,50 @@ def _selftest_anchors_integrity():
                      "target_sha256": suite_switch_digest("distro/a", 2, "t2", "distro/a/.github/workflows/attest-suite.yml", "refs/tags/v2.0"),
                      "expires_at": "2099-01-01T00:00:00+00:00"}, "sig": "s1"},
     ]
-    sw_ok = eval_anchors_integrity(sw_head, sw_cur, receipt={"receipts": sw_rec}, repo_name=_T_ORG, verify_sig_fn=dual_rot) == []
+    sw_ok = eval_anchors_diff(sw_head, sw_cur, receipt={"receipts": sw_rec}, repo_name=_T_ORG, verify_sig_fn=dual_rot) == []
     return (
         rot_ok
         and rot_deleg
         and sw_ok
-            and [p.code for p in eval_anchors_integrity(base, shrunk_rev, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
-            and [p.code for p in eval_anchors_integrity(pq_base, pq_tamper, receipt=rec, repo_name=_T_ORG)] == [req_code]
-            and [p.code for p in eval_anchors_integrity(pq_base, pq_drop, receipt=rec, repo_name=_T_ORG)] == [req_code]
-            and [p.code for p in eval_anchors_integrity(up_base, up_bad_wf, receipt=rec, repo_name=_T_ORG)] == [req_code]
-            and [p.code for p in eval_anchors_integrity(up_base, up_bad_ref, receipt=rec, repo_name=_T_ORG)] == [req_code]
-            and [p.code for p in eval_anchors_integrity(up_base, up_bad_repo, receipt=rec, repo_name=_T_ORG)] == [req_code]
-            and [p.code for p in eval_anchors_integrity(sw_head, dict(sw_head, suite_seq=2), receipt=rec, repo_name=_T_ORG)] == [req_code]
-            and [p.code for p in eval_anchors_integrity(base, dict(base, approver_pub=""), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN])
+        and [p.code for p in eval_anchors_diff(base, shrunk_rev, receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN]
+        and [p.code for p in eval_anchors_diff(pq_base, pq_tamper, receipt=rec, repo_name=_T_ORG)] == [req_code]
+        and [p.code for p in eval_anchors_diff(pq_base, pq_drop, receipt=rec, repo_name=_T_ORG)] == [req_code]
+        and [p.code for p in eval_anchors_diff(up_base, up_bad_wf, receipt=rec, repo_name=_T_ORG)] == [req_code]
+        and [p.code for p in eval_anchors_diff(up_base, up_bad_ref, receipt=rec, repo_name=_T_ORG)] == [req_code]
+        and [p.code for p in eval_anchors_diff(up_base, up_bad_repo, receipt=rec, repo_name=_T_ORG)] == [req_code]
+        and [p.code for p in eval_anchors_diff(sw_head, dict(sw_head, suite_seq=2), receipt=rec, repo_name=_T_ORG)] == [req_code]
+        and [p.code for p in eval_anchors_diff(base, dict(base, approver_pub=""), receipt=rec, repo_name=_T_ORG)] == [_T_BROKEN])
+
+
+def _selftest_classify_transition():
+    head = {
+        "schema": 2, "suite_seq": 10, "suite_tree_sha256": "t10",
+        "upstream_repo": "fork/a",
+        "upstream_workflow": "fork/a/.github/workflows/rel.yml",
+        "upstream_ref": "refs/heads/release",
+    }
+    seal_same = {"upstream_repo": "fork/a", "suite_seq": 11, "tree_sha256": "t11"}
+    tr_up = classify_suite_transition(head, seal_same, is_seal=True)
+    tr_wf = classify_suite_transition(head, seal_same, target_workflow="fork/a/.github/workflows/evil.yml", is_seal=True)
+    tr_ref = classify_suite_transition(head, seal_same, target_ref="refs/heads/evil", is_seal=True)
+    tr_down = classify_suite_transition(head, {"upstream_repo": "fork/a", "suite_seq": 9, "tree_sha256": "t9"}, is_seal=True)
+    tr_bad = classify_suite_transition(head, {"suite_seq": "nope"}, is_seal=True)
+    anc_spoof = {
+        "schema": 2, "suite_seq": 10, "suite_tree_sha256": "t10",
+        "upstream_repo": "fork/a", "tree_sha256": "",
+    }
+    tr_spoof = classify_suite_transition(head, anc_spoof, is_seal=False)
+    tr_tree_spoof = classify_suite_transition(head, dict(head, suite_tree_sha256="t10_new", tree_sha256="t10"), is_seal=False)
+    return (
+        tr_up is not None and tr_up["kind"] == "upgrade" and tr_up["tree_changed"] is True
+        and tr_up["t_contract"] == tr_up["h_contract"]
+        and tr_wf is not None and tr_wf["kind"] == "switch"
+        and tr_ref is not None and tr_ref["kind"] == "switch"
+        and tr_down is not None and tr_down["kind"] == "downgrade"
+        and tr_spoof is not None and tr_spoof["kind"] == "switch"
+        and tr_tree_spoof is not None and tr_tree_spoof["tree_changed"] is True
+        and tr_bad is None
+    )
 
 
 def _hybrid_dual_verify(seen_pubs):
@@ -1007,13 +1064,8 @@ def _cases():
         ("★ trust_core.seal_and_attestation", _selftest_seal_and_receipt),
         ("★ trust_core.bundle_candidate_selection", _selftest_bundle_candidate_selection),
         ("★ trust_core.anchors_head_integrity", _selftest_anchors_integrity),
+        ("★ trust_core.classify_suite_transition", _selftest_classify_transition),
         ("★ trust_core.hybrid_pq_dual_sig", _selftest_hybrid_pq),
-        ("★ trust_core.none_like_settling",
-         lambda: is_none_like("n/a -- wait")
-         and is_none_like(_NOT_EXISTS + " -- wait")
-         and is_none_like({"kind": "none", "first_deliverable": "x"})
-         and not is_none_like({"kind": "command", "steps": [{"argv": ["python3", "-V"]}]})
-         and not is_none_like("nonexistent.py")),
     ]
 
 

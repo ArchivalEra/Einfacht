@@ -1,37 +1,21 @@
 #!/usr/bin/env python3
-"""Question ledger gate: **every unresolved question must carry a runnable settler.**
+"""Question ledger gate: **every question must carry a byte-0 ```` ```json ```` header and a valid settler.**
 
-A question = `questions/NN-slug.md`, whose header must contain:
+A question = `questions/NN-slug.md`, starting at byte 0 with a fenced JSON object:
 
-    **Status:** ready-for-agent
-    **Settling:** zreflect/facts.py -- rc=0 => guard holds; rc=2 => guard failed to catch it
+    ```json
+    {"status": "ready-for-agent", "settling": {"kind": "command", "steps": [{"argv": ["{python}", "zreflect/facts.py", "--check"]}]}}
+    ```
 
-Rules and rationale:
+Rules:
 
-  - `Settling:` must be a **repo-relative path** or a directly runnable command;
-    never "see some note" -- a settler pointing at prose is no settler at all.
-  - **A `Settling:` must be a command, not a claim** (issue #36): "根目录文件数=18"
-    inside the prose is invisible to this gate -- it judges the first token
-    (a path must exist) and the two-outcome shape, nothing else. Prose
-    describing the expected state is a claim no criterion can verify; the
-    ticket's settler must BE the verifier (rc-decidable).
-  - **A whitelist is not a claim's coverage** (issue #36, four specimen classes
-    of half-a-criterion): (1) a whitelist lists fewer items than the claim --
-    the gate green-lights the delta; (2)/(3) a ported criterion missing its
-    predicate body or its case registration silently half-runs; (4) a filter
-    emptying the input set runs, passes, and checks nothing. If a gate does
-    not cover a claimed surface it must **say so** (off_is_visible: not
-    applicable must be stated, not silent) -- and a coverage declaration
-    itself needs a judgment, or the silence just moved into the declaration.
-  - The two outcomes must yield **different exit codes / distinguishable output**,
-    otherwise the settler can falsify nothing.
-  - **A question whose settler does not exist yet is a legal question** -- in that
-    case the ticket's first deliverable is to build it. Write
-    `Settling: does not exist -- the first deliverable of this ticket`.
-    Honestly saying "does not exist" carries information; inventing a fake path
-    lets the gate stay green while lying.
-  - After closing, set `Status: resolved`; **do not delete the file** --
-    "we decided not to investigate this" is itself a conclusion.
+  - Duplicate keys (including case-insensitive duplicates), unclosed fences, or
+    legacy markdown headers are rejected.
+  - `settling.kind` must be `"command"` (with structured `steps` whose path-like
+    arguments exist) or `"none"` (with a non-empty `first_deliverable`, forbidden
+    when `status` is `"resolved"`).
+  - Optional `parallel` must be a strict JSON boolean.
+  - After closing, set `status` to `"resolved"`; keep the file in place.
 """
 import os
 import sys
@@ -42,7 +26,7 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import knobs  # noqa: E402
 import steps as steps_mod  # noqa: E402
-from gate import fatal, finish, main_selftest_or, meta  # noqa: E402
+from gate import fatal, finish, main_selftest_or  # noqa: E402
 from i18n import M  # noqa: E402
 
 PATHISH = (".py", ".sh", ".mjs", ".js", ".md", "/")
@@ -83,10 +67,33 @@ def _json_parallel_problems(name, meta):
     return []
 
 
-def _json_settling_cmd_problems(name, sv, chk):
+_UNSET = object()
+
+
+def _parse_all(files):
+    return {name: doc.parse_question_record(text) for name, text in files.items()}
+
+
+def _batch_steps_config():
+    return steps_mod.load_config(root=gate.GATE_REPO)
+
+
+def _status_of_meta(meta, err):
+    if err:
+        return ""
+    raw_val = meta.get("status")
+    raw = raw_val.strip().lower() if isinstance(raw_val, str) else ""
+    return raw.split()[0] if raw else ""
+
+
+def _json_settling_cmd_problems(name, sv, chk, steps_cfg=_UNSET):
     out: list = []
     steps = sv.get("steps")
-    s_errs = doc.steps_shape_problems(steps)
+    if steps_cfg is _UNSET:
+        s_errs = doc.steps_shape_problems(steps)
+    else:
+        fields, cfg_errs = steps_cfg
+        s_errs = cfg_errs if (cfg_errs or fields is None) else steps_mod.step_shape_problems(steps, config=fields)
     if s_errs:
         out.append(M("criteria.exec_position_is_prose",
                      where=name, field="settling", value="; ".join(s_errs)[:60]))
@@ -99,50 +106,66 @@ def _json_settling_cmd_problems(name, sv, chk):
     return out
 
 
-def _json_settling_problems(name, meta, st, chk, runner=None, verify_resolved=False):
+def _none_settling_problems(name, st, sv):
+    if st == "resolved":
+        return [M("questions.resolved_cannot_be_none", name=name)]
+    fd = sv.get("first_deliverable")
+    if isinstance(fd, str) and fd.strip():
+        return []
+    return [M("questions.none_without_first_deliverable", name=name)]
+
+
+def _json_settling_problems(name, meta, st, chk, runner=None, verify_resolved=False, steps_cfg=_UNSET):
     sv = meta.get("settling")
     if not isinstance(sv, dict) or not sv.get("kind"):
         return [M("questions.missing_settling", name=name)]
     kind = sv.get("kind")
     if kind == "none":
-        if st == "resolved":
-            return [M("questions.resolved_cannot_be_none", name=name)]
-        fd = sv.get("first_deliverable")
-        if isinstance(fd, str) and fd.strip():
-            return []
-        return [M("questions.none_without_first_deliverable", name=name)]
+        return _none_settling_problems(name, st, sv)
     if kind != "command":
         return [M("questions.bad_header", name=name, error=f"unknown settling.kind: {kind!r}")]
-    out = _json_settling_cmd_problems(name, sv, chk)
+    out = _json_settling_cmd_problems(name, sv, chk, steps_cfg=steps_cfg)
     if out or st != "resolved" or not (verify_resolved or runner is not None):
         return out
     steps = sv["steps"]
     display = doc.format_steps_display(steps)
-    rc, cmd_out = runner(display) if runner is not None else steps_mod.run_steps(steps, cached=True)
+    if runner is not None:
+        rc, cmd_out = runner(display)
+    else:
+        eff_cfg_fields = None if (steps_cfg is _UNSET or steps_cfg[1]) else steps_cfg[0]
+        rc, cmd_out = steps_mod.run_steps_serial(
+            steps,
+            timeout=knobs.positive_number("REFLECT_REPLAY_TIMEOUT")[0],
+            cwd=gate.GATE_REPO,
+            root=gate.GATE_REPO,
+            config=eff_cfg_fields,
+            tool_root=gate.tool_repo(),
+        )
     if rc != 0:
         out.append(_settler_failed(name, display, rc, cmd_out))
     return out
 
 
-def _check_one_json_question(name, meta, err, chk, runner, verify):
+def _check_one_json_question(name, meta, err, chk, runner, verify, steps_cfg=_UNSET):
     if err:
         return [M("questions.bad_header", name=name, error=err)]
     st_probs, st = _json_status_problems(name, meta)
     out = st_probs + _json_parallel_problems(name, meta)
-    return out + _json_settling_problems(name, meta, st, chk, runner=runner, verify_resolved=verify and not out)
+    return out + _json_settling_problems(
+        name, meta, st, chk, runner=runner, verify_resolved=verify and not out, steps_cfg=steps_cfg,
+    )
 
 
-def _check_one_question(name, text, chk, runner, verify):
-    _fmt, meta, _counts, _body, err = doc.parse_question_record(text)
-    return _check_one_json_question(name, meta, err, chk, runner, verify)
+def _parallel_pref_of(meta, err):
+    if err or "parallel" not in meta or not isinstance(meta.get("parallel"), bool):
+        return None
+    return meta["parallel"]
 
 
 def parallel_pref(text):
     """Return tri-state parallel preference (`True`, `False`, or `None` to inherit global)."""
-    _fmt, meta, _counts, _body, err = doc.parse_question_record(text)
-    if err or "parallel" not in meta or not isinstance(meta.get("parallel"), bool):
-        return None
-    return meta["parallel"]
+    meta, _body, err = doc.parse_question_record(text)
+    return _parallel_pref_of(meta, err)
 
 
 def _verify_set(verify_resolved, files):
@@ -158,18 +181,20 @@ def _settler_failed(name, cmd, rc, out):
              cmd=cmd[:60], detail=detail)
 
 
-def _question_is_reentrant(text):
-    _fmt, meta, _counts, _body, err = doc.parse_question_record(text)
+def _record_is_reentrant(meta, err, cfg=_UNSET):
     if err:
         return True
     sv = meta.get("settling")
     if not isinstance(sv, dict) or sv.get("kind") != "command":
         return False
     steps = sv.get("steps")
-    if not isinstance(steps, list) or doc.steps_shape_problems(steps):
-        return True
-    fields, cfg_errs = steps_mod.load_config()
-    if cfg_errs or fields is None:
+    if cfg is _UNSET:
+        fields, cfg_errs = _batch_steps_config()
+        if cfg_errs:
+            return True
+    else:
+        fields = cfg
+    if fields is None or not isinstance(steps, list) or steps_mod.step_shape_problems(steps, config=fields):
         return True
     all_argvs = [st["argv"] for st in steps]
     for st in steps:
@@ -178,76 +203,95 @@ def _question_is_reentrant(text):
     return any(tok in arg for argv in all_argvs for arg in argv for tok in _REENTRANT_SUB)
 
 
-def _problems_inner(files, chk, runner, targets):
+def _question_is_reentrant(text, cfg=_UNSET):
+    meta, _body, err = doc.parse_question_record(text)
+    return _record_is_reentrant(meta, err, cfg=cfg)
+
+
+def _problems_inner(files, chk, runner, targets, parsed=None, steps_cfg=_UNSET):
     ordered = sorted(files.items())
+    records = _parse_all(files) if parsed is None else parsed
+    eff_cfg = _batch_steps_config() if steps_cfg is _UNSET else steps_cfg
+    cfg_fields = None if eff_cfg[1] else eff_cfg[0]
     if not targets or runner is not None:
         out: list = []
-        for name, text in ordered:
-            out += _check_one_question(name, text, chk, runner, name in targets)
+        for name, _text in ordered:
+            meta, _body, err = records[name]
+            out += _check_one_json_question(name, meta, err, chk, runner, name in targets, steps_cfg=eff_cfg)
         return out
 
     def _par_of(item):
-        name, text = item
-        if name not in targets or _question_is_reentrant(text):
+        name = item[0]
+        meta, _body, err = records[name]
+        if name not in targets or _record_is_reentrant(meta, err, cfg=cfg_fields):
             return False
-        return parallel_pref(text)
+        return _parallel_pref_of(meta, err)
 
     results = gate.run_owners(
         ordered,
-        lambda it: _check_one_question(it[0], it[1], chk, None, it[0] in targets),
+        lambda it: _check_one_json_question(
+            it[0], records[it[0]][0], records[it[0]][2], chk, None, it[0] in targets, steps_cfg=eff_cfg,
+        ),
         parallel_of=_par_of,
     )
     return [p for chunk in results for p in chunk]
 
 
-def problems(files, exists=None, runner=None, verify_resolved=False):
+def problems(files, exists=None, runner=None, verify_resolved=False, parsed=None, steps_cfg=_UNSET):
     """Return the problem list (pure function: the selftest needs that)."""
     if not files:
         return [M("questions.empty")]
     chk = exists or (lambda p: os.path.exists(os.path.join(gate.GATE_REPO, p)))
     targets = _verify_set(verify_resolved, files)
-    if runner is None:
-        return gate.with_run_cache(lambda: _problems_inner(files, chk, None, targets))
-    return _problems_inner(files, chk, runner, targets)
+    return _problems_inner(files, chk, runner, targets, parsed=parsed, steps_cfg=steps_cfg)
 
 
 _REENTRANT_SUB = ("check_questions", "registry.py", "harness.py")
 
 
-def _resolved_targets_to_verify(files, depth=0):
-    targets = {k for k, v in files.items() if doc.status_of(v) == "resolved"}
+def _resolved_targets_to_verify(files, depth=0, parsed=None, steps_cfg=_UNSET):
+    records = _parse_all(files) if parsed is None else parsed
+    targets = {k for k, (meta, _b, err) in records.items() if _status_of_meta(meta, err) == "resolved"}
     if depth <= 0:
         return targets
-    return {k for k in targets if not _question_is_reentrant(files[k])}
+    eff_cfg = _batch_steps_config() if steps_cfg is _UNSET else steps_cfg
+    cfg_fields = None if eff_cfg[1] else eff_cfg[0]
+    return {k for k in targets if not _record_is_reentrant(records[k][0], records[k][2], cfg=cfg_fields)}
 
 
-def _check_all_questions(files, qdir, argv, depth):
+def _check_all_questions(files, qdir, depth, *, affected=False, parsed=None):
     import trust  # noqa: PLC0415
     probs = trust.check_questions_against_anchor(files, qdir=qdir)
+    records = _parse_all(files) if parsed is None else parsed
+    steps_cfg = _batch_steps_config()
     if not probs:
-        probs = problems(files, verify_resolved=set())
+        probs = problems(files, verify_resolved=set(), parsed=records, steps_cfg=steps_cfg)
     if probs:
         return probs
-    targets = _resolved_targets_to_verify(files, depth=depth)
-    if "--affected" in argv:
+    targets = _resolved_targets_to_verify(files, depth=depth, parsed=records, steps_cfg=steps_cfg)
+    if affected:
         import impact  # noqa: PLC0415
         picked = impact.affected_questions(impact.git_changed_files(), files)
         if picked is not None:
             targets = {k for k in targets if k in picked}
-    return problems(files, verify_resolved=targets) if targets else []
+    return problems(files, verify_resolved=targets, parsed=records, steps_cfg=steps_cfg) if targets else []
 
 
 def run(argv):
-    depth = gate.trusted_replay_depth()
+    depth = steps_mod.trusted_replay_depth((gate.zdir(), os.path.join(gate.GATE_REPO, knobs.dir_name("REFLECT_LOCAL_DIR"))))
     if depth < 0 or depth >= 3:
         return fatal(M("replay.too_deep", depth=depth, limit=3))
-    pos = [a for a in argv if a != "--affected"]
-    qdir = pos[0] if pos else knobs.questions_dir()
+    affected = ("--affected" in argv) or (
+        os.environ.pop("EINFACHT_AFFECTED", None) == "1" and "--all" not in argv
+    )
+    pos = [a for a in argv if a not in ("--affected", "--all")]
+    qdir = pos[0] if pos else knobs.get("REFLECT_QUESTIONS")
     files = doc.collect_questions(pos[0] if pos else None)
     if not files:
         return fatal(M("questions.guard_empty", count=0))
-    probs = gate.with_run_cache(lambda: _check_all_questions(files, qdir, argv, depth))
-    n_open = sum(1 for t in files.values() if not doc.is_resolved(t))
+    parsed = _parse_all(files)
+    probs = _check_all_questions(files, qdir, depth, affected=affected, parsed=parsed)
+    n_open = sum(1 for (meta, _b, err) in parsed.values() if _status_of_meta(meta, err) not in doc.CLOSED_STATUS)
     return finish(M("questions.title"), probs,
                   M("questions.ok", count=len(files), open=n_open))
 
@@ -418,10 +462,11 @@ def _anchor_before_exec_case():
         shutil.rmtree(rt, True)
 
 
-GATE = meta("Question ledger gate", "an unresolved question must carry a runnable settler",
-            knobs=("REFLECT_QUESTIONS",),
-            scopes=("ANCHORS.json", "reflect-local/settlers/*.py"),
-            name_dependent=True, parallel=False)
+GATE = {
+    "knobs": ("REFLECT_QUESTIONS",),
+    "scopes": ("ANCHORS.json", "reflect-local/settlers/*.py"),
+    "parallel": False,
+}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.questions"),

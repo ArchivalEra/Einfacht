@@ -7,8 +7,8 @@ import tempfile
 sys.path.insert(0, "zreflect")
 import check_history  # noqa: E402
 import check_secrets  # noqa: E402
-import check_snapshots  # noqa: E402
 import check_stale  # noqa: E402
+import doc  # noqa: E402
 import doctor  # noqa: E402
 import facts  # noqa: E402
 import i18n  # noqa: E402
@@ -22,10 +22,10 @@ def _slimmed_gates_ok():
     hist_txt = pathlib.Path("zreflect/check_history.py").read_text(encoding="utf-8")
     stale_txt = pathlib.Path("zreflect/check_stale.py").read_text(encoding="utf-8")
     snap_ok = (
-        callable(getattr(check_snapshots, "direct_environ_problems", None))
-        and [p.code for p in check_snapshots.direct_environ_problems(
-            [("zreflect/bad.py", 'import os\nX = os.environ.get("REFLECT_FACTS")\n')])]
-        == ["snapshot.direct_environ"]
+        callable(getattr(doc, "direct_environ_hits", None))
+        and doc.direct_environ_hits(
+            [("zreflect/bad.py", 'import os\nX = os.environ.get("REFLECT_FACTS")\n')])
+        == ["zreflect/bad.py:2:REFLECT_FACTS"]
     )
     return (
         not hasattr(doctor, "classify_probe_result")
@@ -35,7 +35,8 @@ def _slimmed_gates_ok():
         and doctor._docker_shape_problems({"kind": "docker", "container": "c"}) == []
         and not hasattr(check_history, "_content_problems")
         and "REFLECT_HISTORY_MODE" not in hist_txt
-        and "REFLECT_HISTORY_MODE" not in check_history.GATE.get("knobs", ())
+        and isinstance(check_history.GATE["knobs"], (list, tuple))
+        and "REFLECT_HISTORY_MODE" not in check_history.GATE["knobs"]
         and not hasattr(check_stale, "_has_dated_record")
         and not hasattr(check_stale, "_has_ledger_citation")
         and not hasattr(check_stale, "_is_sourced")
@@ -49,7 +50,7 @@ def _slimmed_gates_ok():
 
 def _init_and_leftovers_ok():
     with tempfile.TemporaryDirectory() as td:
-        sk = facts._init_skeleton(td, "STATE.md")
+        sk = facts._init_skeleton(td)
     sec_init = json.loads(sk["secrets.json"])
     init_clean = sec_init.get("allow") == []
     self_findings, _err = check_secrets._scan_file(".", "zreflect/check_secrets.py", {"scanned": 0, "binary": 0, "symlinks": 0})

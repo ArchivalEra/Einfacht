@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Trilingual README sync gate: the language versions are three copies of the
-same assertion -- touching them in separate batches is drift.
+"""Trilingual README sync gate: keep all language copies linked and updated together.
+
+The language versions are three copies of the same assertion -- touching them
+in separate batches is drift.
 
 The front-page README has three language copies (by default `README.md`
 English + `README.zh.md` + `README.de.md`, names in `REFLECT_READMES`).
@@ -15,7 +17,7 @@ deliberately strict: **every push must update all copies in the same batch**
     must exist, be non-empty, and contain all the trio's file names (the
     language switcher must point at every language: a broken switcher is a
     broken entry point).
-    A single-entry list (`REFLECT_READMES=maintaince.md`) => the cross-link
+    A single-entry list (`REFLECT_READMES=maintenance.md`) => the cross-link
     criterion **degrades**: with only one language, "must point at every
     language" holds vacuously and self-reference is a degenerate requirement
     (issue #8) -- the cross-links are then not checked, with run() saying
@@ -49,7 +51,6 @@ from gate import (  # noqa: E402
     fatal,
     finish,
     main_selftest_or,
-    meta,
     off,
     repo,
 )
@@ -162,7 +163,7 @@ def _push_mode(argv, langs):
 
 
 def run(argv):
-    langs = tuple(knobs.readme_names())
+    langs = tuple(knobs.get_list("REFLECT_READMES", empty_means_off=True))
     if not langs:
         # `REFLECT_READMES=` (explicitly empty) is a decision, not a mistake:
         # this repo has no README group. Say so and stand down -- reporting a
@@ -203,7 +204,7 @@ def _cases_structure():
     """(1) Structural criterion: cross-links (trio) / existence / non-emptiness
     (single entry)."""
     en, zh = LANGS[0], LANGS[1]
-    single = "maintaince.md"
+    single = "maintenance.md"
     miss_code, empty_code = "readme.file_missing", "readme.file_empty"
     return [
         ("readme.trio_linked",
@@ -245,7 +246,7 @@ def _cases_structure():
 def _cases_push():
     """Push-set cases: multi-entry conditional, single-entry unconditional."""
     en, zh = LANGS[0], LANGS[1]
-    single = "maintaince.md"
+    single = "maintenance.md"
     not_in_push = "readme.not_in_push"
     return [
         ("readme.push_all_present",
@@ -281,19 +282,19 @@ def _cases_knob():
     import knobs  # noqa: PLC0415
 
     def names(value):
-        """`readme_names()` under one temp `knobs.json`: `value=None` = unset."""
+        """`REFLECT_READMES` under one temp `knobs.json`: `value=None` = unset."""
         import json  # noqa: PLC0415
         import tempfile  # noqa: PLC0415
         with tempfile.TemporaryDirectory() as d:
             if value is not None:
                 open(os.path.join(d, "knobs.json"), "w", encoding="utf-8").write(
                     json.dumps({"REFLECT_READMES": value}) + "\n")
-            return knobs.readme_names(d)
+            return knobs.get_list("REFLECT_READMES", d, empty_means_off=True)
 
     return [
         # unset => the registry default, not an empty group
         ("readme.unset_uses_registry_default",
-         lambda: names(None) == knobs.REGISTRY["REFLECT_READMES"][1].split(",")),
+         lambda: names(None) == knobs.default("REFLECT_READMES").split(",")),
         # explicitly empty => a real answer, not "fall back to three"
         ("\u2605 readme.explicit_empty_is_empty_group",
          lambda: names("") == [] and names("  ") == []),
@@ -308,14 +309,11 @@ def _cases():
     return _cases_structure() + _cases_push() + _cases_knob()
 
 
-GATE = meta("Trilingual README gate",
-            "language versions are three copies of one assertion: structural cross-links + same-batch on every push",
-            knobs=("REFLECT_READMES",),
-            scopes=(".github/workflows/readme-sync.yml",),
-            name_dependent=True,
-            off_reason="a repo that sets REFLECT_READMES to an empty list states "
-                       "it has no README group; unset is different and uses the "
-                       "registry default")
+GATE = {
+    "knobs": ("REFLECT_READMES",),
+    "scopes": (".github/workflows/readme-sync.yml",),
+    "optional": True,
+}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], "check_readme_sync", _cases, run))

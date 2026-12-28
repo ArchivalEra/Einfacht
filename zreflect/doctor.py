@@ -32,11 +32,12 @@ default 2 seconds): connect against a dead port waits until the end of
 time -- that is the probe's own failure mode and must be decoupled from
 the thing being probed (the same lesson as "probes stay off the boot path").
 
-**Not wired into pre-commit**: it checks **things that die**, the wrong
-frequency for a commit hook, and it would slow every commit. So it declares
-`GATE = meta(..., runs_at="start-of-work")` -- discovered by `registry.gates()`
-and executed via `registry.py --run start-of-work` (never excluded via filename
-globbing), or run by hand before work starts:
+**Runs at commit via `start-of-work` phase**: `reflect-local/hook.py` invokes
+`registry.py --run start-of-work` at commit (`doctor.py` stays `OFF` unless
+enabled via `REFLECT_OFF_GATES`). It declares `GATE = {"runs_at": "start-of-work", ...}`
+-- discovered by `meta.discover_all()` and executed via
+`registry.py --run start-of-work` (never excluded via filename globbing), or
+run by hand before work starts:
 
     python3 zreflect/doctor.py
 
@@ -71,7 +72,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-from gate import fatal, main_selftest_or, meta  # noqa: E402
+from gate import fatal, main_selftest_or  # noqa: E402
 from i18n import M  # noqa: E402
 
 # Derived from the knob registry (single source of truth) -- a handwritten
@@ -79,8 +80,8 @@ from i18n import M  # noqa: E402
 # DEFAULT_TIMEOUT used to be a bare `2.0` on the next line after this very
 # comment -- the second origin of `REGISTRY["REFLECT_DOCTOR_TIMEOUT"]`'s
 # default ("2"), contradicting its own rationale on the spot.
-DEFAULT_SPEC = knobs.REGISTRY["REFLECT_DOCTOR"][1]
-DEFAULT_TIMEOUT = float(knobs.REGISTRY["REFLECT_DOCTOR_TIMEOUT"][1])
+DEFAULT_SPEC = knobs.default("REFLECT_DOCTOR")
+DEFAULT_TIMEOUT = float(knobs.default("REFLECT_DOCTOR_TIMEOUT"))
 
 
 # ---- Pure criteria (selftest can inject fake responses; return (satisfied?, reason)) ----
@@ -271,10 +272,7 @@ def spec_problems(checks):
 
 def _timeout():
     """Positive timeout seconds; `_timeout_problem()` validates before probing."""
-    raw = (knobs.raw("REFLECT_DOCTOR_TIMEOUT") or "").strip()
-    if not raw:
-        return DEFAULT_TIMEOUT
-    return float(raw)
+    return knobs.positive_number("REFLECT_DOCTOR_TIMEOUT")[0]
 
 
 def down_labels(checks, probe=None, timeout=None):
@@ -298,16 +296,8 @@ def _dispatch(check, timeout):
 
 def _timeout_problem():
     """`REFLECT_DOCTOR_TIMEOUT` must be a positive number. Returns a problem or None."""
-    raw = (knobs.raw("REFLECT_DOCTOR_TIMEOUT") or "").strip()
-    if not raw:
-        return None
-    try:
-        value = float(raw)
-    except ValueError:
-        return M("doctor.bad_timeout", value=raw)
-    if value <= 0:
-        return M("doctor.bad_timeout", value=raw)
-    return None
+    _val, bad = knobs.positive_number("REFLECT_DOCTOR_TIMEOUT")
+    return M("doctor.bad_timeout", value=bad) if bad is not None else None
 
 
 def _load_checks(argv):
@@ -513,13 +503,11 @@ def _cases():
     )
 
 
-GATE = meta("start-of-work doctor",
-            "process / port liveness (probes things that can die => "
-            "runs_at=start-of-work, not in pre-commit)",
-            knobs=("REFLECT_DOCTOR", "REFLECT_DOCTOR_TIMEOUT"),
-            runs_at="start-of-work",
-            off_reason="this repo has no doctor.json spec: no process/port "
-                       "liveness is checked => state it is off")
+GATE = {
+    "runs_at": "start-of-work",
+    "knobs": ("REFLECT_DOCTOR", "REFLECT_DOCTOR_TIMEOUT"),
+    "optional": True,
+}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:],

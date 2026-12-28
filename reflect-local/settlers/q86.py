@@ -17,6 +17,9 @@ import doc  # noqa: E402
 import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
+import meta  # noqa: E402
+import registry  # noqa: E402
+import steps  # noqa: E402
 
 
 def _check_retirements():
@@ -97,15 +100,17 @@ def _check_four_owner_schemas():
     _, bad_p = doc.parse_local_rules([{"id": "bad_rule", "text": "t", "steps": [{"argv": ["{python}", "-V"]}], "parallel": "true"}])
     if not bad_p:
         return "principles.json non-bool parallel accepted"
-    # 2. gate.meta
-    if gate.meta("n", "d", parallel=True)["parallel"] is not True:
-        return "gate.meta bool parallel failed"
-    try:
-        gate.meta("n", "d", parallel="true")
-        return "gate.meta non-bool parallel accepted"
-    except ValueError:
-        pass
-    # 3. questions JSON & legacy strict lowercase
+    # 2. meta.py literal GATE dict validation
+    with tempfile.TemporaryDirectory() as td:
+        ok_p = os.path.join(td, "check_ok.py")
+        bad_p = os.path.join(td, "check_bad.py")
+        open(ok_p, "w", encoding="utf-8").write("GATE = {'parallel': True}\n")
+        open(bad_p, "w", encoding="utf-8").write("GATE = {'parallel': 'true'}\n")
+        g_ok, _, _ = meta.parse_file(ok_p, "check_ok.py")
+        g_bad, _, _ = meta.parse_file(bad_p, "check_bad.py")
+        if not g_ok or g_ok["parallel"] is not True or g_bad is not None:
+            return "meta.py parallel validation failed"
+    # 3. questions JSON strict bool
     err = _check_question_parallel_strict()
     if err:
         return err
@@ -117,6 +122,32 @@ def _check_four_owner_schemas():
     if not res["problems"]:
         return "FACTS.json non-bool parallel accepted"
     return None
+
+
+def _check_multi_step_serial():
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "seq.txt")
+        m = os.path.join(d, "after_fail.txt")
+        seq = [
+            {"argv": ["{python}", "-c", f"open({f!r},'w').write('1')"]},
+            {"argv": ["{python}", "-c", f"import sys; sys.exit(0 if open({f!r}).read()=='1' else 9)"]},
+        ]
+        for st in seq:
+            rc, _ = steps.run_step(st, root=d)
+            if rc != 0:
+                return f"multi-step owner failed rc={rc}"
+        fail_seq = [
+            {"argv": ["{python}", "-c", "import sys; sys.exit(7)"]},
+            {"argv": ["{python}", "-c", f"open({m!r},'w').write('bad')"]},
+        ]
+        last_rc: int | None = 0
+        for st in fail_seq:
+            last_rc, _ = steps.run_step(st, root=d)
+            if last_rc != 0:
+                break
+        if last_rc != 7 or os.path.exists(m):
+            return f"serial short-circuit failed rc={last_rc}"
+    return _check_local_gates_follow_local_over_global()
 
 
 def _check_local_over_global_and_steps_serial():
@@ -152,16 +183,7 @@ def _check_local_over_global_and_steps_serial():
     out = gate.run_owners(owners, _run, parallel_of=lambda x: x["p"], default_parallel=False)
     if overlap or out != ["p1", "s1", "p2"] or log.index("end:s1") > log.index("start:p1"):
         return f"barrier/order failed: overlap={overlap} out={out} log={log}"
-    # Multi-step owner remains strictly sequential
-    with tempfile.TemporaryDirectory() as d:
-        f = os.path.join(d, "seq.txt")
-        rc, _ = gate.run_steps([
-            {"argv": ["{python}", "-c", f"open({f!r},'w').write('1')"]},
-            {"argv": ["{python}", "-c", f"import sys; sys.exit(0 if open({f!r}).read()=='1' else 9)"]},
-        ])
-        if rc != 0:
-            return f"multi-step owner failed rc={rc}"
-    return _check_local_gates_follow_local_over_global()
+    return _check_multi_step_serial()
 
 
 def _check_local_gates_follow_local_over_global():
@@ -185,7 +207,7 @@ def _check_local_gates_follow_local_over_global():
             p_log.append(f"e:{gf}")
         return 0, ""
 
-    ph = gate.run_phase("commit", p_gates, runner=_p_run, default_parallel=True)
+    ph = registry.run_phase("commit", p_gates, runner=_p_run, default_parallel=True)
     if (ph["ran"] != 3
             or p_log.index("e:reflect-local/check_s.py") > p_log.index("s:reflect-local/check_a.py")
             or p_log.index("e:reflect-local/check_s.py") > p_log.index("s:zreflect/check_p.py")):
@@ -224,18 +246,8 @@ def _check_thread_isolation_and_timeout_cache():
     t2.join(timeout=5)
     if sorted(seen) != ["A", "B"]:
         return f"i18n bind leaked across threads: {seen}"
-    calls = {"n": 0}
-
-    def _flaky():
-        calls["n"] += 1
-        return (None, "") if calls["n"] == 1 else (0, "ok")
-
-    def _run_c():
-        k = gate._cache_key("CMD|q86_flaky", timeout=None)
-        return gate._run_cached_slot(k, _flaky) == (None, "") and gate._run_cached_slot(k, _flaky) == (0, "ok")
-
-    if not gate.with_run_cache(_run_c) or calls["n"] != 2:
-        return "transient timeout was cached"
+    if hasattr(gate, "with_run_cache") or hasattr(gate, "run_cmd_cached"):
+        return "hidden run cache still exists in gate"
     return None
 
 

@@ -25,7 +25,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate  # noqa: E402
-from gate import main_selftest_or, meta, repo  # noqa: E402
+from gate import main_selftest_or, repo  # noqa: E402
 from i18n import M, Message  # noqa: E402
 
 SKIP_DIRS = {".git", ".mypy_cache", ".ruff_cache", "__pycache__"}
@@ -400,11 +400,11 @@ def _empty_tree_case(tempfile):
         return [p.code for p in problems] == ["secrets.empty"]
 
 
-GATE = meta("Secrets gate", "plain-text credential detection with explicit paths and justified exact exemptions",
-            knobs=("REFLECT_SECRETS",), scopes=("*",),
-            off_reason="a repo that declares no credential-scanning spec keeps this "
-                       "gate off; a spec named explicitly but absent is a "
-                       "configuration error, never a disable")
+GATE = {
+    "knobs": ("REFLECT_SECRETS",),
+    "scopes": ("*",),
+    "optional": True,
+}
 
 
 if __name__ == "__main__":

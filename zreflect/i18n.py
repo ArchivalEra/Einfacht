@@ -398,7 +398,7 @@ def _broken_pack_case():
 
 
 def _cases():
-    fake = {"replay.no_cmd": "`%(key)s` has no replay command"}
+    fake = {"replay.no_steps": "`%(key)s` has no replay steps"}
     cat = Catalog.load("en", {"en": fake})
     with bind(NULL):
         null_quoted = str(M("probe.code", command="find . -name '*.md' | wc -l"))
@@ -408,8 +408,8 @@ def _cases():
             ("i18n.null_no_params",
              lambda: _as_null(lambda: str(M("gate.title.facts")) == "gate.title.facts")),
             ("i18n.null_with_params",
-             lambda: _as_null(lambda: str(M("replay.no_cmd", key="py_lines"))
-                              == "replay.no_cmd(key='py_lines')")),
+             lambda: _as_null(lambda: str(M("replay.no_steps", key="py_lines"))
+                              == "replay.no_steps(key='py_lines')")),
             ("★ i18n.repr_quotes",
              lambda: null_quoted.count("'") >= 2 and null_quoted.startswith("probe.code(")),
             ("★ i18n.pack_empty_rejected", lambda: _raises(lambda: _validate({}, "xx"))),
@@ -418,8 +418,8 @@ def _cases():
             ("★ i18n.missing_pack_raises", lambda: _raises(lambda: Catalog.load("xx", {"zh": {}}))),
             ("★ i18n.broken_pack_raises", lambda: _broken_pack_case()),
             ("i18n.pack_applied",
-             lambda: _with_cat(cat, lambda: str(M("replay.no_cmd", key="f.py"))
-                               == "`f.py` has no replay command")),
+             lambda: _with_cat(cat, lambda: str(M("replay.no_steps", key="f.py"))
+                               == "`f.py` has no replay steps")),
             ("★ i18n.catalog_immutable",
              lambda: _raises(lambda: cat.table.__setitem__("a", "b"))
              and _raises(lambda: Catalog("xx", {"a": "b"}))),
@@ -463,11 +463,7 @@ def _selftest():
         lambda _argv: (print(M("i18n.module_banner"), file=sys.stderr) or 2))
 
 
-MODULE = {
-    "name": "i18n",
-    "desc": "zero-language core + machine-line protocol + optional language packs",
-    "selftest": True,
-}
+MODULE = {"selftest": True}
 
 if __name__ == "__main__":
     import i18n as _mod  # noqa: PLC0415

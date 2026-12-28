@@ -43,12 +43,12 @@ def _check_trust_local_dir():
         env["REFLECT_LOCAL_DIR"] = "env-local"
         r = subprocess.run(
             [sys.executable, "-c",
-             "import sys; sys.path.insert(0, 'zreflect'); import knobs; print(knobs.local_dir_name(sys.argv[1]))",
+             "import sys; sys.path.insert(0, 'zreflect'); import knobs; print(knobs.dir_name('REFLECT_LOCAL_DIR', sys.argv[1]))",
              td],
             capture_output=True, text=True, env=env, timeout=30,
         )
         if r.returncode != 0 or r.stdout.strip() != "cfg-local":
-            return f"knobs.local_dir_name honored env override: rc={r.returncode} out={r.stdout!r} err={r.stderr!r}"
+            return f"knobs.dir_name honored env override: rc={r.returncode} out={r.stdout!r} err={r.stderr!r}"
     return None
 
 
@@ -99,20 +99,13 @@ def _check_parallel_gate():
         open(os.path.join(td, "reflect-local", "check_local_orch.py"), "w", encoding="utf-8").write(
             "import gate\n"
             "def run(_a): return gate.run_owners([], lambda x: x)\n"
-            "GATE = gate.meta('local orch', 'desc')\n"
+            "GATE = {}\n"
         )
         probs = cp.problems(td, rules={})
     if not any("check_local_orch.py" in p and "parallel.orchestrator_not_serial" in p for p in probs):
         return f"check_parallel missed reflect-local orchestrator: {probs}"
     if not any("parallel.facts_unreadable" in p for p in probs):
         return f"check_parallel swallowed corrupt FACTS.json: {probs}"
-    orchs = [{"file": "zreflect/check_questions.py", "parallel": False}]
-    p_bad = cp.problems(
-        gate.GATE_REPO, orchestrators=orchs, rules={},
-        facts={"q": {"value": "1", "cmd": "python3 'unterminated"}},
-    )
-    if not any("parallel.cmd_parse_error" in p for p in p_bad):
-        return f"check_parallel did not flag bad shlex cmd: {p_bad}"
     return None
 
 
@@ -122,11 +115,11 @@ def _check_facts_accept_schema2():
         gate.GATE_REPO = td
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                if facts.cmd_accept(["--accept", "first", "10", "python3 -c 'print(10)'", "cli"]) != 0:
+                if facts.cmd_accept(["--accept", "first", "10", "python3 -c 'print(10)'"]) != 0:
                     return "cmd_accept failed creating first fact"
-                if facts.cmd_accept(["--accept", "badq", "1", "python3 -c 'unterminated", "cli"]) != 2:
+                if facts.cmd_accept(["--accept", "badq", "1", "python3 -c 'unterminated"]) != 2:
                     return "cmd_accept did not reject bad quote"
-                if facts.cmd_accept(["--accept", "second", "20", "python3 -c 'print(20)'", "cli"]) != 0:
+                if facts.cmd_accept(["--accept", "second", "20", "python3 -c 'print(20)'"]) != 0:
                     return "cmd_accept failed adding second fact"
             led = facts.load_or_fatal(os.path.join(td, "FACTS.json"))
         finally:
@@ -136,14 +129,14 @@ def _check_facts_accept_schema2():
     for key in ("first", "second"):
         ent = led["facts"][key]
         if "steps" not in ent or "cmd" in ent:
-            return f"cmd_accept wrote legacy entry for {key}: {ent}"
+            return f"cmd_accept wrote non-steps entry for {key}: {ent}"
     return None
 
 
 def _check_facts_gate():
     if hasattr(check_facts, "_FENCE"):
         return "dead _FENCE regex still exists"
-    f = {"n": {"value": 100, "cmd": "c"}}
+    f = {"n": {"value": 100, "steps": [{"argv": ["c"]}]}}
     if check_facts._copied_fact_problems(f, [(1, "1000 2100 100.5 v100")], 10):
         return "copied_fact_problems false-positived on substring match"
     if not check_facts._copied_fact_problems(f, [(1, "count is 100.")], 10):
@@ -151,7 +144,7 @@ def _check_facts_gate():
     if check_facts._cite_problems("doc says `[[nope]]`", f):
         return "_cite_problems flagged inline code example"
     if not check_facts._line_unaccounted(
-        "example `[[n]]` 100", 1, f, 10, set(), re.compile("(?!)")
+        "example `[[n]]` 100", 1, 10, set(), re.compile("(?!)")
     ):
         return "_line_unaccounted treated backticked cite as provenance"
     return None
@@ -168,9 +161,9 @@ def _check_questions_aligned():
         matches = list(qdir.glob(f"{num}-*.md"))
         if len(matches) != 1:
             return f"expected single question file for Q{num}, got {matches}"
-        fmt, meta, _counts, _body, err = doc.parse_question_record(matches[0].read_text(encoding="utf-8"))
-        if fmt != "json" or err or meta.get("status") != "resolved":
-            return f"Q{num} not resolved JSON header: fmt={fmt} err={err} meta={meta}"
+        meta, _body, err = doc.parse_question_record(matches[0].read_text(encoding="utf-8"))
+        if err or meta.get("status") != "resolved":
+            return f"Q{num} not resolved JSON header: err={err} meta={meta}"
         sv = meta.get("settling") or {}
         if sv.get("kind") != "command" or settler not in str(sv.get("steps")):
             return f"Q{num} settler not wired to {settler}: {sv}"

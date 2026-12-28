@@ -4,9 +4,9 @@ import sys
 
 sys.path.insert(0,'zreflect')
 import doc
-import gate
+import steps
 
-has_rs=callable(getattr(gate,'run_steps',None))
+has_rs = callable(getattr(steps, "run_step", None))
 fence=chr(96)*3
 nl=chr(10)
 qfs=sorted(pathlib.Path('questions').glob('*.md'))

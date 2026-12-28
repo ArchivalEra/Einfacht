@@ -19,7 +19,7 @@ def main() -> int:
         "check_secrets.py",
     }
     off_ok = not (core_required & set(off_list)) and off_list == ["doctor.py"]
-    ph = gate.run_phase(
+    ph = registry.run_phase(
         "commit",
         ["s.py"],
         runner=lambda _f: (0, "ok line\nSKIP: hidden on stderr\n"),
@@ -27,7 +27,7 @@ def main() -> int:
     )
     no_skip_downgrade = ph["skipped"] == 1 and ph["ran"] == 0 and ph["skip_list"] == ["s.py"]
     parallel_ok = isinstance(cfg.get("REFLECT_PARALLEL"), bool)
-    registry_ok = callable(getattr(gate, "run_phase", None)) and callable(getattr(registry, "gates", None)) and callable(getattr(gate, "off", None))
+    registry_ok = callable(getattr(registry, "run_phase", None)) and callable(getattr(registry, "gates", None)) and callable(getattr(gate, "off", None))
     knobs_ok = knobs.REGISTRY.get("REFLECT_PARALLEL") is not None
     return 0 if (off_ok and no_skip_downgrade and parallel_ok and registry_ok and knobs_ok) else 1
 

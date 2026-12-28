@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Principles registry (`RULES`) and `AUTO:RULES` renderer for `PRINCIPLES.md`."""
+"""Principles registry (`RULES`) and question/boundary helpers."""
 from __future__ import annotations
 
 import ast
@@ -15,7 +15,7 @@ import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
 import steps as steps_mod  # noqa: E402
-from gate import main_selftest_or, module_meta  # noqa: E402
+from gate import main_selftest_or  # noqa: E402
 
 VALID_STATUS = ("ready-for-agent", "ready-for-human", "resolved")
 CLOSED_STATUS = ("resolved",)
@@ -48,11 +48,6 @@ JSON_HDR_OPEN_CRLF = "```json\r\n"
 JSON_HDR_CLOSE = "\n```"
 
 
-def is_json_question(text):
-    """True when a question file starts at byte 0 with a fenced JSON metadata header."""
-    return isinstance(text, str) and text.startswith((JSON_HDR_OPEN, JSON_HDR_OPEN_CRLF))
-
-
 def _reject_dup_keys(pairs):
     out: dict[str, Any] = {}
     for k, v in pairs:
@@ -68,11 +63,11 @@ def _parse_json_question(text):
     try:
         meta, end = dec.raw_decode(text, prefix_len)
     except ValueError as exc:
-        return "json", {}, {}, "", f"invalid JSON header: {exc}"
+        return {}, "", f"invalid JSON header: {exc}"
     if not isinstance(meta, dict):
-        return "json", {}, {}, "", "JSON header must be an object"
+        return {}, "", "JSON header must be an object"
     if len({k.lower() for k in meta}) != len(meta):
-        return "json", {}, {}, "", "duplicate case-insensitive key in JSON header"
+        return {}, "", "duplicate case-insensitive key in JSON header"
     tail = text[end:]
     close_len = len(JSON_HDR_CLOSE)
     if tail.startswith(JSON_HDR_CLOSE):
@@ -80,53 +75,26 @@ def _parse_json_question(text):
     elif tail.startswith("\r\n```"):
         rest = tail[5:]
     else:
-        return "json", {}, {}, "", "missing closing ``` fence after JSON header"
+        return {}, "", "missing closing ``` fence after JSON header"
     if rest and not rest.startswith(("\n", "\r\n")):
-        return "json", {}, {}, "", "unexpected characters after closing ``` fence"
-    body = rest.strip()
-    counts = {k.lower(): 1 for k in meta}
-    return "json", meta, counts, body, None
+        return {}, "", "unexpected characters after closing ``` fence"
+    return meta, rest.strip(), None
 
 
 def parse_question_record(text):
-    """Parse byte-0 fenced JSON question header returning `('json', meta, counts, body, err)`."""
-    if not is_json_question(text):
-        return "json", {}, {}, "", "missing byte-0 ```json metadata header"
+    """Parse byte-0 fenced JSON question header returning `(meta, body, err)`."""
+    if not isinstance(text, str) or not text.startswith((JSON_HDR_OPEN, JSON_HDR_OPEN_CRLF)):
+        return {}, "", "missing byte-0 ```json metadata header"
     return _parse_json_question(text)
-
-
-def parse_question(text):
-    """Single-pass question parser: return `(fields_dict, counts_dict, stripped_body)`."""
-    _fmt, meta, counts, body, err = parse_question_record(text)
-    if err:
-        return {}, {}, ""
-    norm: dict[str, str | None] = {}
-    for k, v in meta.items():
-        lk = k.lower()
-        if lk == "settling":
-            norm[lk] = json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False) if isinstance(v, dict) else (None if v is None else str(v))
-        elif isinstance(v, bool):
-            norm[lk] = "true" if v else "false"
-        elif v is None:
-            norm[lk] = None
-        else:
-            norm[lk] = str(v)
-    return norm, counts, body
-
-
-def question_field(text, name):
-    """Read `**Name:** value` / `**Name**: value` / `Name: value` (column-0 match, first wins)."""
-    return parse_question(text)[0].get(name.lower())
-
-
-def question_field_count(text, name):
-    """Count top-level declarations of `name` in question markdown."""
-    return parse_question(text)[1].get(name.lower(), 0)
 
 
 def status_of(text):
     """Normalized `Status` word (lowercased) -- single yardstick for question status."""
-    raw = (question_field(text, "Status") or "").strip().lower()
+    meta, _body, err = parse_question_record(text)
+    if err:
+        return ""
+    raw_val = meta.get("status")
+    raw = raw_val.strip().lower() if isinstance(raw_val, str) else ""
     return raw.split()[0] if raw else ""
 
 
@@ -186,7 +154,7 @@ class Rule(NamedTuple):
 
 
 def _one_question_exec_problems(fname, body, *, root=None):
-    _fmt, meta, _counts, _b, err = parse_question_record(body)
+    meta, _b, err = parse_question_record(body)
     if err:
         return [i18n.M("doc.corrupt_json", path=fname, error=err)]
     sv = meta.get("settling")
@@ -213,12 +181,12 @@ def _question_exec_problems(qdir, *, root=None):
 def all_exec_position_problems(root=None):
     """Collect prose-in-command errors across `questions/*.md`."""
     base = root or gate.GATE_REPO
-    return _question_exec_problems(knobs.questions_path(base), root=base)
+    return _question_exec_problems(knobs.repo_path("REFLECT_QUESTIONS", base), root=base)
 
 
 _LAYER_RANK = {
-    "knobs": 0, "i18n": 1, "gate": 2,
-    "trust_core": 3, "impact": 3, "steps": 3, "doc": 4,
+    "knobs": 0, "steps": 0, "meta": 0, "i18n": 1, "gate": 2,
+    "trust_core": 3, "impact": 3, "doc": 4,
     "trust": 5, "next": 5, "registry": 6, "facts": 7,
     "harness": 8,
 }
@@ -270,48 +238,117 @@ def _top_assigns(path):
     return out
 
 
-_IMPORT_BOUNDARY_KINDS = (
-    "pure_knobs_config",
-    "pure_gate_platform",
-    "dag_no_upward_imports",
-    "layer_dag_acyclic",
-)
+def _env_imports(tree):
+    env_names, getenv_names = set(), set()
+    for stmt in tree.body:
+        if isinstance(stmt, ast.ImportFrom) and stmt.module == "os":
+            for alias in stmt.names:
+                asname = alias.asname or alias.name
+                if alias.name == "environ":
+                    env_names.add(asname)
+                elif alias.name == "getenv":
+                    getenv_names.add(asname)
+    return env_names, getenv_names
 
 
-def _import_boundary_problems(kind, zdir):
-    if kind == "module_boundaries":
-        return [p for k in _IMPORT_BOUNDARY_KINDS for p in _import_boundary_problems(k, zdir)]
-    if kind == "pure_knobs_config":
-        kp = os.path.join(zdir, "knobs.py")
-        return ["knobs.py:ast"] if os.path.isfile(kp) and "ast" in _ast_imports(kp) else []
-    if kind == "pure_gate_platform":
-        gp = os.path.join(zdir, "gate.py")
-        gi = _ast_imports(gp) if os.path.isfile(gp) else set()
-        return sorted(f"gate.py:{m}" for m in gi if m in ("ast", "trust", "doc") or m.startswith("check_"))
-    if kind == "dag_no_upward_imports":
-        return [
-            f"{fn}:{m}"
-            for fn in sorted(os.listdir(zdir))
-            if fn.endswith(".py") and not fn.startswith("check_")
-            for m in sorted(_ast_imports(os.path.join(zdir, fn)))
-            if m.startswith("check_")
-        ]
-    return [
+def _is_env_target(tgt, env_names):
+    return ((isinstance(tgt, ast.Attribute) and tgt.attr == "environ"
+             and isinstance(tgt.value, ast.Name) and tgt.value.id == "os")
+            or (isinstance(tgt, ast.Name) and tgt.id in env_names))
+
+
+def _environ_read_key(node, env_names=(), getenv_names=()):
+    """Return `REFLECT_*` key if AST node reads `os.environ` / `getenv` / `.pop()`."""
+    key_node, is_env = None, False
+    if isinstance(node, ast.Call):
+        fn = node.func
+        key_node = node.args[0] if node.args else None
+        if isinstance(fn, ast.Name) and fn.id in getenv_names:
+            is_env = True
+        elif isinstance(fn, ast.Attribute) and fn.attr == "getenv":
+            is_env = isinstance(fn.value, ast.Name) and fn.value.id == "os"
+        elif isinstance(fn, ast.Attribute) and fn.attr in ("get", "pop"):
+            is_env = _is_env_target(fn.value, env_names)
+    elif isinstance(node, ast.Subscript):
+        key_node = node.slice
+        is_env = _is_env_target(node.value, env_names)
+    if (is_env and isinstance(key_node, ast.Constant)
+            and isinstance(key_node.value, str) and key_node.value.startswith("REFLECT_")):
+        return key_node.value
+    return None
+
+
+def _is_test_node(stmt):
+    """Exempt explicit test/selftest functions and `__main__` blocks."""
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return (stmt.name == "_cases"
+                or stmt.name.startswith(("_cases_", "_case_", "test_", "_selftest"))
+                or stmt.name.endswith(("_case", "_cases")))
+    return (isinstance(stmt, ast.If) and isinstance(stmt.test, ast.Compare)
+            and isinstance(stmt.test.left, ast.Name) and stmt.test.left.id == "__name__")
+
+
+def direct_environ_hits_in_tree(rel, tree):
+    """Return `["<rel>:<lineno>:<knob>", ...]` for direct `REFLECT_*` env reads outside `knobs.py`."""
+    base = os.path.basename(rel)
+    if base in ("knobs", "knobs.py"):
+        return []
+    env_names, getenv_names = _env_imports(tree)
+    out: list[str] = []
+    for stmt in tree.body:
+        if _is_test_node(stmt):
+            continue
+        for node in ast.walk(stmt):
+            key = _environ_read_key(node, env_names, getenv_names)
+            if key:
+                out.append(f"{rel}:{getattr(node, 'lineno', 0)}:{key}")
+    return out
+
+
+def direct_environ_hits(sources):
+    """Report non-knobs production sources reading `REFLECT_*` directly via `os.environ`."""
+    out: list[str] = []
+    for rel, text in sources:
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        out.extend(direct_environ_hits_in_tree(rel, tree))
+    return out
+
+
+def _module_boundary_problems(zdir):
+    out: list[str] = []
+    kp = os.path.join(zdir, "knobs.py")
+    if os.path.isfile(kp) and "ast" in _ast_imports(kp):
+        out.append("knobs.py:ast")
+    gp = os.path.join(zdir, "gate.py")
+    gi = _ast_imports(gp) if os.path.isfile(gp) else set()
+    out.extend(sorted(f"gate.py:{m}" for m in gi if m in ("ast", "trust", "doc") or m.startswith("check_")))
+    out.extend(
+        f"{fn}:{m}"
+        for fn in sorted(os.listdir(zdir))
+        if fn.endswith(".py") and not fn.startswith("check_")
+        for m in sorted(_ast_imports(os.path.join(zdir, fn)))
+        if m.startswith("check_")
+    )
+    out.extend(
         f"{m}->{dep}"
         for m, rank in sorted(_LAYER_RANK.items(), key=lambda kv: (kv[1], kv[0]))
         if os.path.isfile(os.path.join(zdir, f"{m}.py"))
         for dep in sorted(_ast_imports(os.path.join(zdir, f"{m}.py"), prod_only=True))
         if dep in _LAYER_RANK and _LAYER_RANK[dep] >= rank
-    ]
+    )
+    return out
 
 
 def boundary_problems(kind, root=None):
-    """Evaluate one module-boundary principle (`module_boundaries`, `pure_*`, `dag_*`, `layer_*`, `hook_*`, `gate_and_*`)."""
+    """Evaluate one module-boundary principle (`module_boundaries`, `hook_not_a_gate`, `gate_and_module_disjoint`, `no_direct_reflect_env`)."""
     base = root or gate.GATE_REPO
     zdir = os.path.join(base, "zreflect")
-    if kind == "module_boundaries" or kind in _IMPORT_BOUNDARY_KINDS:
-        return _import_boundary_problems(kind, zdir) if os.path.isdir(zdir) else []
-    ldir = os.path.join(base, knobs.local_dir_name(base))
+    if kind == "module_boundaries":
+        return _module_boundary_problems(zdir) if os.path.isdir(zdir) else []
+    ldir = os.path.join(base, knobs.dir_name("REFLECT_LOCAL_DIR", base))
     if kind == "hook_not_a_gate":
         cands = [os.path.join(ldir, "hook.py"), os.path.join(zdir, "hook.py.tmpl")]
         return [os.path.relpath(p, base) for p in cands if os.path.isfile(p) and "GATE" in _top_assigns(p)]
@@ -319,6 +356,13 @@ def boundary_problems(kind, root=None):
         files = [os.path.join(d, f) for d in (zdir, ldir) if os.path.isdir(d)
                  for f in sorted(os.listdir(d)) if f.endswith(".py")]
         return [os.path.relpath(p, base) for p in files if {"GATE", "MODULE"} <= _top_assigns(p)]
+    if kind == "no_direct_reflect_env":
+        sources: list[tuple[str, str]] = []
+        for d in (zdir, ldir):
+            if os.path.isdir(d):
+                prefix = os.path.relpath(d, base).replace(os.sep, "/")
+                sources.extend((f"{prefix}/{rel}", src) for rel, src in gate.py_sources(d))
+        return direct_environ_hits(sources)
     raise ValueError(f"unknown boundary kind: {kind!r}")
 
 
@@ -341,7 +385,7 @@ RULES = (
                     "has_c=bool((knobs.raw('REFLECT_MEASURE_MODULE') or '').strip());"
                     "d=json.load(open(p,encoding='utf-8'))['facts'] if os.path.exists(p) else ({} if not has_c else (_ for _ in ()).throw(FileNotFoundError(p)));"
                     "bad=[k for k,v in d.items() if not (isinstance(v,dict) and isinstance(v.get('steps'),list) and bool(v['steps']))];"
-                    "print('facts_without_cmd=%d' % len(bad));"
+                    "print('facts_without_steps=%d' % len(bad));"
                     "sys.exit(1 if bad else 0)")]},)),
     Rule("hard_needs_criterion",
          "a rule is hard only if it has a machine criterion; without one it does not enter the table at all",
@@ -382,34 +426,26 @@ RULES = (
          "declarative import boundary matrix: pure `knobs.py`/`gate.py` (no `ast`), no non-`check_*` (incl. `doctor.py`) importing `check_*`, and one-way `_LAYER_RANK` DAG",
          _boundary_steps("module_boundaries")),
     Rule("hook_not_a_gate",
-         "`reflect-local/hook.py` is a hook adapter, never declaring `GATE = meta(...)`",
+         "`reflect-local/hook.py` is a hook adapter, never declaring `GATE = {...}`",
          _boundary_steps("hook_not_a_gate")),
     Rule("gate_and_module_disjoint",
          "each core file declares at most one of `GATE` or `MODULE`, never both",
          _boundary_steps("gate_and_module_disjoint")),
+    Rule("no_direct_reflect_env",
+         "production code outside `knobs.py` must resolve `REFLECT_*` via `knobs`, never directly from `os.environ`",
+         _boundary_steps("no_direct_reflect_env")),
 )
 
 _BY_ID = {r.id: r for r in RULES}
 _STYLE_IDS = frozenset({"style", "naming", "comment", "layout", "format"})
 _RESERVED_RULE_IDS = frozenset(_BY_ID) | _STYLE_IDS
 LOCAL_PRINCIPLES_NAME = "principles.json"
-RULES_BEGIN = "<!-- AUTO:RULES -->"
-RULES_END = "<!-- /AUTO:RULES -->"
-PRINCIPLES = "PRINCIPLES.md"
 
 
 def _local_rules_rel(root=None):
     base = root or gate.GATE_REPO
-    ldir = knobs.local_dir_name(base)
+    ldir = knobs.dir_name("REFLECT_LOCAL_DIR", base)
     return os.path.join(ldir, LOCAL_PRINCIPLES_NAME).replace(os.sep, "/")
-
-
-def _local_item_steps(item):
-    if "steps" in item:
-        return item.get("steps")
-    if "argv" in item:
-        return [{"argv": item.get("argv")}]
-    return None
 
 
 def _validate_local_entry(item, seen, *, root=None):
@@ -418,13 +454,13 @@ def _validate_local_entry(item, seen, *, root=None):
     rid = str(item.get("id") or "").strip()
     text = str(item.get("text") or "").strip()
     if not rid or not text:
-        return None, f"rule {rid or '?'!r} needs non-empty id, text, steps/argv"
+        return None, f"rule {rid or '?'!r} needs non-empty id, text, steps"
     if not re.fullmatch(r"[a-z][a-z0-9_]*", rid) or rid in _RESERVED_RULE_IDS or rid in seen:
         return None, f"invalid or duplicate rule id {rid!r}"
     par = item.get("parallel")
     if "parallel" in item and not isinstance(par, bool):
         return None, f"rule {rid!r} parallel must be boolean"
-    raw_steps = _local_item_steps(item)
+    raw_steps = item.get("steps")
     if not isinstance(raw_steps, list):
         return None, f"rule {rid!r} steps invalid"
     rule_obj = Rule(rid, text, tuple(raw_steps), par if "parallel" in item else None)
@@ -478,34 +514,6 @@ def all_rules(root=None):
     return RULES + local_rules(root)
 
 
-def render_rules(rows=None):
-    """PINNED: render fixed-language `AUTO:RULES` block from `RULES` (display-only, never re-parsed)."""
-    rows = all_rules() if rows is None else rows
-    lines = [RULES_BEGIN,
-             ("> This block is rendered by `zreflect/facts.py --render-doc` from the "
-              "`RULES` table in `zreflect/doc.py` (plus optional `reflect-local/principles.json`); "
-              "**do not hand-edit**."),
-             ("> Display-only summary; `check_facts_replay` executes structured `Rule.steps` directly at every commit."),
-             "", "| id | principle | judging command |", "|---|---|---|"]
-    for r in sorted(rows, key=lambda x: x.id):
-        shown = format_steps_display(r.steps, escape_pipe=True) if r.steps else ""
-        lines.append("| `%s` | %s | `%s` |" % (r.id, r.text, shown))
-    lines += ["", "%d principles -- each with a judging command that **really runs**." % len(rows),
-              RULES_END]
-    return "\n".join(lines)
-
-
-def accepts_principles(repo_root=None):
-    """Return True if `PRINCIPLES.md` exists."""
-    base = repo_root or gate.GATE_REPO
-    return os.path.exists(os.path.join(base, PRINCIPLES))
-
-
-def state_name():
-    """Return configured state document filename (`REFLECT_DOC`)."""
-    return knobs.get("REFLECT_DOC")
-
-
 def rule(rid):
     """Fetch a `Rule` by id (raises `KeyError` if absent)."""
     return _BY_ID[rid]
@@ -539,26 +547,17 @@ def _cmd_shape_problems(rows=None, *, root=None):
     return out
 
 
-def _accepts_principles_ok():
-    import tempfile  # noqa: PLC0415
-    with tempfile.TemporaryDirectory() as root:
-        if accepts_principles(root):
-            return False
-        with open(os.path.join(root, PRINCIPLES), "w", encoding="utf-8") as fh:
-            fh.write("# PRINCIPLES\n")
-        return accepts_principles(root)
-
-
 def _local_rules_ok():
     import tempfile  # noqa: PLC0415
-    ok_rows, ok_err = parse_local_rules([{"id": "local_ok", "text": "t", "argv": ["{python}", "-c", "pass"]}])
+    ok_rows, ok_err = parse_local_rules([{"id": "local_ok", "text": "t", "steps": [{"argv": ["{python}", "-c", "pass"]}]}])
     if ok_err or len(ok_rows) != 1 or ok_rows[0].id != "local_ok":
         return False
-    _, dup_err = parse_local_rules([{"id": "only_measured", "text": "t", "argv": ["{python}", "-c", "pass"]}])
-    _, style_err = parse_local_rules([{"id": "style", "text": "t", "argv": ["{python}", "-c", "pass"]}])
+    _, dup_err = parse_local_rules([{"id": "only_measured", "text": "t", "steps": [{"argv": ["{python}", "-c", "pass"]}]}])
+    _, style_err = parse_local_rules([{"id": "style", "text": "t", "steps": [{"argv": ["{python}", "-c", "pass"]}]}])
     _, bad_cmd = parse_local_rules([{"id": "local_bad", "text": "t", "steps": [{"argv": ["python3", "-V"], "env": {"A": "1"}}]}])
+    _, bare_argv_err = parse_local_rules([{"id": "argv_bad", "text": "t", "argv": ["{python}", "-c", "pass"]}])
     _, leg_err = parse_local_rules([{"id": "legacy_bad", "text": "t", "cmd": "python3 reflect-local/a.py"}])
-    if not (dup_err and style_err and bad_cmd and leg_err):
+    if not (dup_err and style_err and bad_cmd and bare_argv_err and leg_err):
         return False
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "reflect-local"))
@@ -568,34 +567,35 @@ def _local_rules_ok():
         return not disk_err and len(disk_rows) == 1 and disk_rows[0].id == "disk_arr"
 
 
-def _json_header_dual_read_ok():
+def _json_header_strict_ok():
     good = JSON_HDR_OPEN + '{"status":"ready-for-agent","settling":{"kind":"command","steps":[{"argv":["{python}","-V"]}]}}\n```\n\n# 1: sample\n'
-    fmt, meta, counts, body, err = parse_question_record(good)
-    if fmt != "json" or err or counts.get("status") != 1 or body != "# 1: sample" or meta["settling"]["kind"] != "command":
+    meta, body, err = parse_question_record(good)
+    if err or body != "# 1: sample" or meta["settling"]["kind"] != "command":
         return False
     dup = JSON_HDR_OPEN + '{"status":"ready-for-agent","status":"resolved"}\n```\n# dup\n'
-    if parse_question_record(dup)[4] is None:
+    if parse_question_record(dup)[2] is None:
         return False
     unclosed = JSON_HDR_OPEN + '{"status":"resolved"}\n# missing fence\n'
-    if parse_question_record(unclosed)[4] is None:
+    if parse_question_record(unclosed)[2] is None:
         return False
     case_dup = JSON_HDR_OPEN + '{"Status":"ready-for-agent","status":"resolved"}\n```\n# cdup\n'
-    if parse_question_record(case_dup)[4] is None:
+    if parse_question_record(case_dup)[2] is None:
         return False
     crlf = '```json\r\n{"status":"resolved","settling":{"kind":"command","steps":[{"argv":["{python}","-V"]}]}}\r\n```\r\n# crlf\r\n'
-    cfmt, cmeta, _cc, cbody, cerr = parse_question_record(crlf)
-    if cfmt != "json" or cerr or cmeta["status"] != "resolved" or cbody != "# crlf":
+    cmeta, cbody, cerr = parse_question_record(crlf)
+    if cerr or cmeta["status"] != "resolved" or cbody != "# crlf":
         return False
     legacy = "# 2: old\n\n**Status:** resolved\n\n**Settling:** python3 x.py -- rc=0 => ok; rc=1 => bad\n"
-    return parse_question_record(legacy)[4] is not None
+    return parse_question_record(legacy)[2] is not None
 
 
 def _boundary_principles_ok():
     import tempfile  # noqa: PLC0415
     kinds = (
-        "module_boundaries", "pure_knobs_config", "pure_gate_platform",
-        "dag_no_upward_imports", "layer_dag_acyclic",
-        "hook_not_a_gate", "gate_and_module_disjoint",
+        "module_boundaries",
+        "hook_not_a_gate",
+        "gate_and_module_disjoint",
+        "no_direct_reflect_env",
     )
     if any(boundary_problems(k) for k in kinds):
         return False
@@ -611,14 +611,28 @@ def _boundary_principles_ok():
             "trust.py": "import zreflect.facts\n",
             "doc.py": "import harness\n",
             "both.py": "GATE: dict = {}\nMODULE = 1\n",
+            "harness.py": 'import os\nX = os.environ.get("REFLECT_FACTS")\n',
         }.items():
             open(os.path.join(zd, fn), "w", encoding="utf-8").write(src)
         open(os.path.join(ld, "hook.py"), "w", encoding="utf-8").write("GATE: int = 1\n")
         agg = boundary_problems("module_boundaries", root=rt)
+        env_hits = boundary_problems("no_direct_reflect_env", root=rt)
+        direct_pair = direct_environ_hits([
+            ("zreflect/bad.py", 'from os import environ, getenv\ndef sneaky():\n    return environ.pop("REFLECT_FACTS", None) or getenv("REFLECT_DOC")\n'),
+        ])
+        prod_called_by_cases = direct_environ_hits([
+            ("zreflect/prod.py",
+             'import os\ndef run():\n    return os.environ.get("REFLECT_FACTS")\ndef _cases():\n    return [("t", lambda: run() is None)]\n'),
+        ])
         return (all(boundary_problems(k, root=rt) for k in kinds)
                 and "doctor.py:check_facts" in agg
                 and "knobs.py:ast" in agg
-                and len(boundary_problems("layer_dag_acyclic", root=rt)) >= 2)
+                and any("harness.py:2:REFLECT_FACTS" in h for h in env_hits)
+                and direct_pair == [
+                    "zreflect/bad.py:3:REFLECT_FACTS",
+                    "zreflect/bad.py:3:REFLECT_DOC",
+                ]
+                and prod_called_by_cases == ["zreflect/prod.py:3:REFLECT_FACTS"])
 
 
 def _cases():
@@ -629,15 +643,10 @@ def _cases():
          lambda: len({r.id for r in RULES}) == len(RULES)
          and all(re.fullmatch(r"[a-z][a-z0-9_]*", r.id) and r.text.strip() for r in RULES)),
         ("doc.lookup_works", lambda: rule("only_measured").id == "only_measured"),
-        ("doc.render_rules_has_markers",
-         lambda: RULES_BEGIN in render_rules() and RULES_END in render_rules()
-         and "nope" in render_rules([Rule("nope", "t", ({"argv": ["{python}", "-c", "pass"]},))])),
         ("★ doc.empty_steps_is_rejected",
          lambda: _cmd_shape_problems([Rule("x", "t", ())]) == [("x", "steps_empty")]
          and steps_shape_problems([{"argv": ["uv", "run", "pytest"]}]) == []),
-        ("★ doc.json_header_dual_read_and_dup_keys", _json_header_dual_read_ok),
-        ("doc.state_name_uses_knob", lambda: state_name() == knobs.get("REFLECT_DOC")),
-        ("★ doc.accepts_principles_opt_out", lambda: _accepts_principles_ok()),
+        ("★ doc.json_header_strict_and_dup_keys", _json_header_strict_ok),
         ("★ living.sections_and_appendix",
          lambda: section_is_living("## 5 old", ("5",)) is False
          and section_is_living("## 6 new", ("5",)) is True
@@ -650,8 +659,7 @@ def _cases():
     ]
 
 
-MODULE = module_meta("Principles registry", "RULES table, AUTO:RULES renderer, facts_of_rules",
-                     selftest=True)
+MODULE = {"selftest": True}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], "doc", _cases, lambda _argv: 0))

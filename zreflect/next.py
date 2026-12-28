@@ -62,14 +62,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doc  # noqa: E402
 import knobs  # noqa: E402
-from gate import main_selftest_or, module_meta  # noqa: E402
+from gate import main_selftest_or  # noqa: E402
 from i18n import M, Message  # noqa: E402
 
-MODULE = module_meta(
-    "pick up from the last turn",
-    "memory-system data collection: unpushed commits / worktree / unresolved open questions => one block of host-agnostic injection lines "
-    "(computed fresh, never persisted; budget lives in the module)",
-    selftest=True)
+MODULE = {"selftest": True}
 
 # How many entries each category may list at most. **The budget is the
 # interface**: enlarging it makes `SECTION_MAX` and `next.section_budget_holds`
@@ -189,10 +185,7 @@ def _open_question_names(repo):
     normal shape of "this repo does not use open questions"; `inject-state.py`
     will say "unreadable" explicitly.
     """
-    # Forward to the single source (`knobs.questions_path` strips) -- this used
-    # to hand-roll `os.environ.get(...).strip() or "questions"`, a second copy
-    # of the same criterion.
-    d = knobs.questions_path(repo)
+    d = knobs.repo_path("REFLECT_QUESTIONS", repo)
     if not os.path.isdir(d):
         return []
     names = [n for n in sorted(os.listdir(d), key=doc.question_sort_key) if n.endswith(".md")]
@@ -425,17 +418,9 @@ def _section_budget_holds():
         os.makedirs(q, exist_ok=True)
         for i in range(MAX_LISTED + 2):
             open(os.path.join(q, "%02d-q.md" % i), "w", encoding="utf-8").write(
-                "# q\n\n**Status:** open\n")
+                '```json\n{"status": "ready-for-agent", "settling": {"kind": "none", "first_deliverable": "do it"}}\n```\n\n# q\n')
         open(os.path.join(d, "dirty"), "w", encoding="utf-8").write("d")     # untracked -> pending
         import i18n  # noqa: PLC0415
-        # ⚠️ **Re-render inside the null pack**, do not string-match the
-        # current language pack's output. Previously `text` was rendered by
-        # `section(d)` with the **current pack**, and then
-        # `"next.pending_header" in text` was checked inside `bind(NULL)` --
-        # with any language pack installed (en/zh/de) that substring never
-        # holds, so the case was permanently red; with zero packs it happened
-        # to be green. Measured: after CI, `next --selftest` gave 6 PASS /
-        # 1 FAIL under REFLECT_LANG=en.
         with i18n.bind(i18n.NULL):
             lines = section(d)
             text = "\n".join(lines)

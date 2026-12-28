@@ -9,20 +9,6 @@
           "python3",
           "reflect-local/settlers/q79.py"
         ]
-      },
-      {
-        "argv": [
-          "python3",
-          "zreflect/registry.py",
-          "--run",
-          "commit"
-        ]
-      },
-      {
-        "argv": [
-          "python3",
-          "zreflect/harness.py"
-        ]
       }
     ]
   }

@@ -41,7 +41,17 @@ Kein YAML-Konkurrent und keine Workflow-DSL — nur ein einfaches JSON-Step-Form
 
 - **`argv`** (Pflicht): Argumentliste für jedes beliebige ausführbare Programm (keine Allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig` usw.). `python3` / `python` nutzen automatisch den aktuellen Interpreter (`sys.executable`) — ganz ohne `{}`-Platzhalter.
 - **`rc`** (optional, `0..255`, Standard `0`): erwarteter Exit-Code — Steps laufen **strikt seriell** und brechen bei der ersten Abweichung ab.
-- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": {"before"?: [...], "after"?: [...]}}}`, in `ANCHORS.json` verankert, wiederverwendet `{argv, rc?}` ohne Verschachtelung) hängt serielle Hooks je Step an: Ein passender `before`-Block (`0`) überspringt `execute` und `after` (Abweichung/Absturz führt `execute` aus); `execute`-Ausgabe bleibt isoliert und ein Fehler überspringt `after`. Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
+- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`, in `ANCHORS.json` verankert, ohne Verschachtelung und ohne `after`) hängt serielle Vorab-Wächter über `zreflect/steps.py` (`run_step`, `run_steps_serial`) an: Jeder Wächter erhält `EINFACHT_STEP`; liefern **alle** angehängten Felder `0`, wird `execute` übersprungen; der erste Fehler/Timeout/Abbruch schließt übrige Felder kurz, schreibt `<field>!=0` / `<field>=timeout` / `<field>=error` nach `stderr` und führt `execute` ohne `EINFACHT_STEP` aus (ohne versteckten Lauf-Cache). Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
+
+## 🏗️ Festgezogenes Rank-0-Fundament
+
+Drei reine Rank-0-Module ohne Suite-Imports bilden nur mit der Standardbibliothek die festgezogene Basisschicht:
+
+| Modul | Ebene | Vertrag |
+|---|---|---|
+| [zreflect/knobs.py](zreflect/knobs.py) | Repo-Konfiguration | Einzelnes `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `bool`, `value`), `knobs.json`-Auflösung mit Env-Verboten (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), strikt booleschem `REFLECT_PARALLEL`, `positive_number`, `get_list`, `get_optional`, `dir_name` und `REFLECT_PHASES` |
+| [zreflect/meta.py](zreflect/meta.py) | Eintrags-AST | Einziger Literal-Dict-Parser, Validator und Verzeichnis-Entdecker für `GATE = {...}` und `MODULE = {"selftest": bool}` (`parse_file`, `is_gate_file`, `discover_dir`, `discover_all`) |
+| [zreflect/steps.py](zreflect/steps.py) | Einzelschritt-Runner | Reiner Interpreter für `{argv, rc?}` und flaches AND-Skip-`steps.json` mit `run_step` und `run_steps_serial` (`Popen(shell=False)`, Timeout, Prozessbaum-Abbruch, Tiefenschutz, ohne versteckten Lauf-Cache) |
 
 ## 🧭 Entwicklungspfad
 
@@ -57,6 +67,7 @@ Frühere Notizen (inklusive der Vorgeschichte ab `2026-09-26` in `Octave-Full-Wa
 | `2026-12-18`–`2026-12-25` | `shell=False`, Plug-in-Tore & parallele CI | `--auto`-Polling und `macos-latest`-CI ergänzt; Fragen, Regeln und Fakten auf JSON-Header ab Byte 0 und gemeinsames `gate.run_steps` (`shell=False`) umgestellt; `check_arch`, `check_contracts` und `check_deadcode` als Plug-in-Tore ergänzt; Parallelität hinter explizitem `REFLECT_PARALLEL` in `knobs.json` gebündelt, `gates.yml` in 3 parallele Jobs geteilt und OIDC-Atteste an grünes `gates` + `readme-sync` gekoppelt. |
 | `2026-12-26` | Rückbau & optionaler Parallel-Schalter | 12 Wrapper-/Theater-Tore zurückgebaut (Q88) und `REFLECT_PARALLEL` auf optionales striktes JSON-Bool umgestellt (Standard `false`, falls weggelassen). |
 | `2026-12-27` | `file.edit`, eingefrorene `steps` & reines JSON | Steuerung in `knobs.json` gebündelt, `suite.switch` auf owner-only angehoben, normale Freigaben zu `file.edit` vereint (alte Namen bleiben prüfbar), `steps` auf `[{argv, rc?}]` ohne `contains`/`not_contains`/`env` und Allowlist eingefroren, `{python}` auf `python3` umgestellt, tote Zeitstempel entfernt und gerenderte `STATE.md`/`PRINCIPLES.md`-Ansichten zugunsten von JSON-Einzelquellen abgeschafft. |
+| `2026-12-28` | Rank-0-Trio festgezogen & `gate.py` verschlankt | Das Rank-0-Fundament ohne Suite-Imports festgezogen: `zreflect/knobs.py` (`REGISTRY`, `knobs.json`, Env-Verbote, `positive_number`, `get_list`, `get_optional`, `dir_name`, `REFLECT_PHASES`), `zreflect/meta.py` (Literal-Dict-Erkennung für `GATE`/`MODULE`, ohne `name_dependent`, `name`/`desc` und Prosa-`off_reason`, Q93) sowie `zreflect/steps.py` (`run_step`/`run_steps_serial`, flaches AND-Skip-`steps.json`, `EINFACHT_STEP`, `stderr`-Grund, `Popen`/Timeout/Prozessbaum/Tiefe, ohne Lauf-Cache, Q92); `zreflect/gate.py` von 1.392 Zeilen auf seinen gemeinsamen Plattformkern geschrumpft, bei beibehaltener Eintrags-Parallelität (Q94). |
 
 ## 🗂️ Repository-Karte
 

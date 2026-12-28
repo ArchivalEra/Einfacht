@@ -9,7 +9,7 @@ import facts  # noqa: E402
 
 def main() -> int:
     with tempfile.TemporaryDirectory() as td:
-        sk = facts._init_skeleton(td, "STATE.md")
+        sk = facts._init_skeleton(td)
     leaked = [k for k in sk if k.startswith("reflect-local/") and k != "reflect-local/hook.py"]
     bad_docs = [
         f for f in ("README.md", "README.zh.md", "README.de.md", "skills/einfacht/SKILL.md")

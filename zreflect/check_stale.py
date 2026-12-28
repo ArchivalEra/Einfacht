@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Stale-assertion gate: sha assertions in living state must have provenance,
-and retired names must not come back as current state.
+"""Stale-assertion gate: sha provenance and retired-name checks in living state.
+
+Sha assertions in living state must have provenance, and retired names must not
+come back as current state.
 
 Migrated and generalized from Octave-Full-Wasm's `.githooks/check-handoff.py`
 (there it was four project rules, L1-L4; what survives here is the **mechanism**,
@@ -35,7 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import knobs  # noqa: E402
 from doc import CITE_RE, DATED_RECORD, living_lines  # noqa: E402
 from facts import facts_of, load_or_fatal, value_of  # noqa: E402
-from gate import fatal, finish, guard_nonempty, main_selftest_or, meta, repo  # noqa: E402
+from gate import fatal, finish, guard_nonempty, main_selftest_or, repo  # noqa: E402
 from i18n import M  # noqa: E402
 
 
@@ -135,9 +137,9 @@ def _problem_layers(f, docs, hist_secs, retired):
     """The two criterion layers in report order: R1 sha provenance, R2 retired
     names. One layer = one function, concatenated.
 
-    `hist_secs=None` => `knobs.history_secs()`; `retired=()` => off (`_UNSET` => `_retired()`).
+    `hist_secs=None` => `tuple(knobs.get_list("REFLECT_HISTORY_SECS"))`; `retired=()` => off (`_UNSET` => `_retired()`).
     """
-    hist = knobs.history_secs() if hist_secs is None else hist_secs
+    hist = tuple(knobs.get_list("REFLECT_HISTORY_SECS")) if hist_secs is None else hist_secs
     retired_names = _retired() if retired is _UNSET else retired
     return (_sha_assertion_problems(f, docs, hist)
             + _retired_name_problems(docs, hist, retired_names))
@@ -155,7 +157,7 @@ def _load_docs(names):
 
 
 def run(argv):
-    docs = _load_docs(knobs.docs_names())
+    docs = _load_docs(knobs.get_list("REFLECT_DOCS"))
     rc = guard_nonempty("check_stale", docs, M("stale.scanned_docs"))
     if rc:
         return rc
@@ -166,7 +168,7 @@ def run(argv):
         if has_collector:
             return fatal(M("stale.ledger_missing", name=facts_name))
         retired_names = _retired()
-        probs = _retired_name_problems(docs, knobs.history_secs(), retired_names)
+        probs = _retired_name_problems(docs, tuple(knobs.get_list("REFLECT_HISTORY_SECS")), retired_names)
         retired = retired_names
     else:
         probs = problems(load_or_fatal(facts_path), docs)
@@ -181,8 +183,8 @@ def run(argv):
 
 def _cases_fixture():
     """Fixture (the setup section of the original `_cases`, moved verbatim)."""
-    led_sha = {"facts": {"site_sha": {"value": "a" * 64, "cmd": "sha256sum x"}}}
-    led_plain = {"facts": {"n": {"value": 7, "cmd": "echo 7"}}}
+    led_sha = {"facts": {"site_sha": {"value": "a" * 64, "steps": [{"argv": ["sha256sum", "x"]}]}}}
+    led_plain = {"facts": {"n": {"value": 7, "steps": [{"argv": ["echo", "7"]}]}}}
     bare = "deployed sha256 deadbeefdeadbeef00cafe00\n"
     return {'led_sha': led_sha, 'led_plain': led_plain, 'bare': bare}
 
@@ -287,11 +289,11 @@ def _cases():
     )
 
 
-GATE = meta("Stale-assertion gate", "sha provenance / retired names",
-            knobs=("REFLECT_DOCS", "REFLECT_FACTS", "REFLECT_HISTORY_SECS",
-                   "REFLECT_RETIRED"),
-            name_dependent=True,
-            scopes=("FACTS.json", "STATE.md", "PRINCIPLES.md", "AGENTS.md", "README*.md"))
+GATE = {
+    "knobs": ("REFLECT_DOCS", "REFLECT_FACTS", "REFLECT_HISTORY_SECS",
+              "REFLECT_RETIRED"),
+    "scopes": ("FACTS.json", "AGENTS.md", "README*.md"),
+}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], "check_stale", _cases, run))

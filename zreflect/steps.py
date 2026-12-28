@@ -1,133 +1,158 @@
 #!/usr/bin/env python3
-"""Minimal per-step `before` / `execute` / `after` hook runner driven by optional `steps.json`.
+"""Pure rank-0 single-step runner driven by optional flat `steps.json`.
 
-Contract (zero domain semantics, no recursion, strictly serial, no reverse order):
+Contract (zero suite imports, no recursion, no temp files, strictly serial):
   - Missing `<repo>/steps.json` => only `{argv, rc?}` is allowed on steps.
-  - `<repo>/steps.json` shape: `{"fields": {"<name>": {"before"?: [...], "after"?: [...]}}}`.
-    Hook lists contain strictly `{argv, rc?}` primitives (nested custom fields forbidden).
-  - Every primitive `{argv, rc?}` outputs `(value, match)` where `match == 0` means matched/pass
-    and non-zero / `None` means mismatched/fail.
-  - Per step (in `steps.json["fields"]` declaration order; trigger is key-presence only,
-    so even `false`/`null` values fire attached hooks):
-      1. `before`: serial, stop on first mismatch inside a block. If any field's `before`
-         block matches (`0`), skip `execute` and `after` (append empty output).
-         Mismatch (incl. crash/exception/timeout) proceeds to `execute` (fail-closed).
-      2. `execute`: run `{argv, rc?}`. Its stdout is the ONLY output returned for step
-         verification. Mismatch fails loudly and skips `after`.
-      3. `after`: serial, stop on first mismatch. Output is NOT mixed into `execute` stdout
-         on success; mismatch fails loudly with diagnostic output.
+  - `<repo>/steps.json` shape: `{"fields": {"<name>": [{"argv": [...], "rc"?: 0}, ...]}}`.
+    Each field maps directly to a non-empty list of `{argv, rc?}` primitives;
+    reserved field names `{"argv", "rc"}` and nested custom fields are rejected.
+    Symlinks (including dangling symlinks) and non-regular files fail closed.
+  - Attached fields run in `steps.json["fields"]` declaration order (trigger = key presence).
+    Each guard primitive receives `EINFACHT_STEP = {"argv": [...], "rc": int}` via env.
+    If ALL attached fields match (`rc == 0`), `execute` is skipped and `(0, "")` is returned.
+    On the FIRST failing field (`None` timeout or non-zero `rc`), remaining fields are
+    short-circuited, `<name>=timeout` or `<name>!=0` is written to `stderr`, and `execute`
+    runs with `EINFACHT_STEP` removed from its environment.
 """
 from __future__ import annotations
 
 import contextlib
+import io
 import json
+import math
 import os
+import re
+import signal
+import stat
+import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gate  # noqa: E402
-import i18n  # noqa: E402
-import knobs  # noqa: E402
-from gate import main_selftest_or, module_meta  # noqa: E402
+MODULE = {"selftest": True}
 
 STEPS_FILE = "steps.json"
-STEP_CTX_ENV = "EINFACHT_STEP_CTX"
+STEP_ENV = "EINFACHT_STEP"
+REPLAY_DEPTH_ENV = "EINFACHT_REPLAY_DEPTH"
+DEFAULT_TIMEOUT = 10.0
+
 _RESERVED_FIELDS = frozenset({"argv", "rc"})
-_ALLOWED_HOOK_KEYS = frozenset({"before", "after"})
+_FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
+_PY_TOKENS = frozenset({"python", "python3", "{python}"})
+_STEP_TOOL_REL = re.compile(r"zreflect/[A-Za-z_]\w*\.py")
+_PY_VALUE_FLAGS = frozenset({"-W", "-X"})
+_BANNED_IMPORTS = frozenset({
+    "gate", "knobs", "i18n", "registry", "runpy", "trust", "trust_core",
+    "doc", "impact", "facts", "harness", "next", "meta", "threading",
+})
 
 
-def _read_hook_ctx():
-    path = os.environ.get(STEP_CTX_ENV, "").strip()
-    if not path:
-        raise RuntimeError(f"{STEP_CTX_ENV} is not set (call inside a before/after hook)")
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    if not isinstance(data, dict):
-        raise TypeError(f"{STEP_CTX_ENV} payload is not a JSON object")
-    return data
+def _argv_ok(argv: object) -> bool:
+    return isinstance(argv, list) and bool(argv) and all(isinstance(a, str) and a for a in argv)
 
 
-def exec_spec():
-    """Shortcut for `before` hooks: return `(argv, expected_rc)` of the target `execute` step."""
-    ctx = _read_hook_ctx()
-    if "rc" not in ctx:
-        raise RuntimeError("exec_spec() is only available inside a before hook")
-    return list(ctx["argv"]), int(ctx["rc"])
+def _rc_ok(rc: object) -> bool:
+    return not isinstance(rc, bool) and isinstance(rc, int) and 0 <= rc <= 255
 
 
-def exec_result():
-    """Shortcut for `after` hooks: return `(argv, stdout)` produced by the target `execute` step."""
-    ctx = _read_hook_ctx()
-    if "stdout" not in ctx:
-        raise RuntimeError("exec_result() is only available inside an after hook")
-    return list(ctx["argv"]), str(ctx["stdout"])
+def _primitive_problems(item: object, prefix: str, allowed: frozenset[str] | set[str]) -> list[str]:
+    if not isinstance(item, dict):
+        return [f"{prefix}: not_object"]
+    out = [f"{prefix}: unknown_field:{k}" for k in sorted(item, key=str) if k not in allowed]
+    if not _argv_ok(item.get("argv")):
+        out.append(f"{prefix}: argv_bad")
+    if "rc" in item and not _rc_ok(item["rc"]):
+        out.append(f"{prefix}: rc_bad")
+    return out
 
 
-@contextlib.contextmanager
-def _with_hook_ctx(payload):
-    fd, path = tempfile.mkstemp(prefix="einfacht-step-ctx-", suffix=".json")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh)
-        yield {STEP_CTX_ENV: path}
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
-def _validate_field_spec(name, spec):
-    errs: list[str] = []
-    if not isinstance(name, str) or not name.strip():
-        return [f"steps.json: invalid_field_name:{name!r}"]
+def _validate_field_spec(name: object, spec: object) -> list[str]:
+    if not isinstance(name, str) or not _FIELD_NAME_RE.fullmatch(name):
+        return [f"{STEPS_FILE}: invalid_field_name:{name!r}"]
     if name in _RESERVED_FIELDS:
-        return [f"steps.json: reserved_field:{name}"]
-    if not isinstance(spec, dict) or not spec:
-        return [f"steps.json: field {name!r}: must be non-empty object"]
-    unknown = sorted(set(spec) - _ALLOWED_HOOK_KEYS, key=str)
-    if unknown:
-        errs += [f"steps.json: field {name!r}: unknown_hook:{k}" for k in unknown]
-    for hk in ("before", "after"):
-        if hk not in spec:
-            continue
-        sub = gate.step_shape_problems(spec[hk])
-        if sub:
-            errs += [f"steps.json: field {name!r}.{hk}: {e}" for e in sub]
+        return [f"{STEPS_FILE}: reserved_field:{name}"]
+    if not isinstance(spec, list) or not spec:
+        return [f"{STEPS_FILE}: field {name!r}: must be non-empty list"]
+    errs: list[str] = []
+    for idx, item in enumerate(spec, 1):
+        errs += _primitive_problems(
+            item, f"{STEPS_FILE}: field {name!r} step {idx}", _RESERVED_FIELDS
+        )
     return errs
 
 
-def load_config(root=None):
-    """Load and validate optional `<repo>/steps.json`; return `(fields_dict_or_None, errors)`."""
-    path = os.path.join(knobs.repo_root(root), STEPS_FILE)
+def _no_dup_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    out: dict[str, object] = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"duplicate key: {k}")
+        out[k] = v
+    return out
+
+
+def _open_regular_nofollow(path: str) -> int:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        is_reg = stat.S_ISREG(os.fstat(fd).st_mode)
+    except Exception:
+        os.close(fd)
+        raise
+    if not is_reg:
+        os.close(fd)
+        raise OSError("not a regular file")
+    return fd
+
+
+def _validate_config_dict(config: object) -> list[str]:
+    if not isinstance(config, dict):
+        return [f"{STEPS_FILE}: config must be object"]
+    errs: list[str] = []
+    for name, spec in config.items():
+        errs += _validate_field_spec(name, spec)
+    return errs
+
+
+def _validate_timeout(timeout: object) -> tuple[float | None, str | None]:
+    if timeout is None:
+        return DEFAULT_TIMEOUT, None
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+        return None, f"invalid_timeout:{timeout!r}"
+    val = float(timeout)
+    if not math.isfinite(val) or val <= 0:
+        return None, f"invalid_timeout:{timeout!r}"
+    return val, None
+
+
+def load_config(root: str | os.PathLike[str] | None = None) -> tuple[dict | None, list[str]]:
+    """Load and validate optional flat `<repo>/steps.json`."""
+    base = os.getcwd() if root is None else os.fspath(root)
+    path = os.path.join(base, STEPS_FILE)
     if not os.path.lexists(path):
         return {}, []
     if os.path.islink(path) or not os.path.isfile(path):
         return None, [f"{STEPS_FILE}: not_a_file"]
-    data, err = knobs.load_json_dict(path)
-    if err is not None or data is None:
-        return None, [f"{STEPS_FILE}: invalid_json:{err}"]
-    if set(data) != {"fields"} or not isinstance(data.get("fields"), dict):
+    try:
+        fd = _open_regular_nofollow(path)
+        with os.fdopen(fd, encoding="utf-8") as fh:
+            data = json.load(fh, object_pairs_hook=_no_dup_pairs)
+    except (OSError, ValueError) as e:
+        return None, [f"{STEPS_FILE}: invalid_json:{e}"]
+    if not isinstance(data, dict) or set(data) != {"fields"} or not isinstance(data["fields"], dict):
         return None, [f"{STEPS_FILE}: must contain only object key 'fields'"]
     fields = data["fields"]
-    errs: list[str] = []
-    for name, spec in fields.items():
-        errs += _validate_field_spec(name, spec)
+    errs = _validate_config_dict(fields)
     if errs:
         return None, errs
     return dict(fields), []
 
 
-def _exec_primitive(step):
-    out = {"argv": step["argv"]}
-    if "rc" in step:
-        out["rc"] = step["rc"]
-    return out
-
-
-def step_shape_problems(steps, *, root=None, config=None):
-    """Validate `steps` against `{argv, rc?}` plus fields declared in `<repo>/steps.json`."""
+def step_shape_problems(
+    steps: object,
+    *,
+    root: str | os.PathLike[str] | None = None,
+    config: dict | None = None,
+) -> list[str]:
+    """Validate a sequence of steps against `{argv, rc?}` plus declared `steps.json` fields."""
     if config is None:
         fields, cfg_errs = load_config(root)
         if cfg_errs or fields is None:
@@ -139,82 +164,264 @@ def step_shape_problems(steps, *, root=None, config=None):
     allowed = _RESERVED_FIELDS | set(fields)
     out: list[str] = []
     for idx, step in enumerate(steps, 1):
-        if not isinstance(step, dict):
-            out.append(f"step {idx}: not_object")
-            continue
-        out += [f"step {idx}: unknown_field:{k}" for k in sorted(step, key=str) if k not in allowed]
-        sub = gate.step_shape_problems([_exec_primitive({"argv": step.get("argv"), **({"rc": step["rc"]} if "rc" in step else {})})])
-        out += [e.replace("step 1:", f"step {idx}:", 1) for e in sub]
+        out += _primitive_problems(step, f"step {idx}", allowed)
     return out
 
 
-def step_hook_argvs(step, *, root=None, config=None):
-    """Collect hook `argv` lists attached to `step` (`(argvs, errors)`)."""
+def step_hook_argvs(
+    step: object,
+    *,
+    root: str | os.PathLike[str] | None = None,
+    config: dict | None = None,
+) -> tuple[list[list[str]], list[str]]:
+    """Return guard `argv` lists attached to `step` in declaration order."""
     if config is None:
         fields, cfg_errs = load_config(root)
         if cfg_errs or fields is None:
             return [], cfg_errs
     else:
         fields = config
-    out = []
+    if not isinstance(step, dict):
+        return [], ["step 1: not_object"]
+    out: list[list[str]] = []
     for name, spec in fields.items():
         if name not in step:
             continue
-        for hk in ("before", "after"):
-            for item in spec.get(hk, ()):
-                out.append(item["argv"])
+        for item in spec:
+            out.append(list(item["argv"]))
     return out, []
 
 
-def _run_hooked_step(step, specs, timeout, *, bump_depth, cwd):
-    exec_prim = _exec_primitive(step)
-    want_rc = exec_prim.get("rc", 0)
-    for spec in specs:
-        if "before" not in spec:
+def resolve_argv(argv: list[str], *, tool_root: str | None = None) -> list[str]:
+    """Map python sentinel tokens to `sys.executable` and `zreflect/<mod>.py` under `tool_root`."""
+    if not argv or argv[0] not in _PY_TOKENS:
+        return list(argv)
+    out = [sys.executable]
+    after_code = False
+    for arg in argv[1:]:
+        if after_code:
+            out.append(arg)
             continue
-        with _with_hook_ctx({"argv": exec_prim["argv"], "rc": want_rc}) as env_extra:
-            b_rc, _b_out = gate.run_steps(
-                spec["before"], timeout=timeout, cached=False, bump_depth=bump_depth,
-                cwd=cwd, env_extra=env_extra,
-            )
-        if b_rc == 0:
-            return 0, ""
-    e_rc, e_out = gate.run_steps(
-        [exec_prim], timeout=timeout, cached=False, bump_depth=bump_depth,
-        cwd=cwd, env_extra={STEP_CTX_ENV: None},
-    )
-    if e_rc is None or e_rc != 0:
-        return e_rc, e_out
-    for spec in specs:
-        if "after" not in spec:
+        if arg in ("-c", "-m"):
+            out.append(arg)
+            after_code = True
             continue
-        with _with_hook_ctx({"argv": exec_prim["argv"], "stdout": e_out}) as env_extra:
-            a_rc, a_out = gate.run_steps(
-                spec["after"], timeout=timeout, cached=False, bump_depth=bump_depth,
-                cwd=cwd, env_extra=env_extra,
-            )
-        if a_rc is None or a_rc != 0:
-            parts = [p.rstrip("\n") for p in (e_out, a_out) if p and p.strip()]
-            return a_rc, "\n".join(parts)
-    return 0, e_out
+        norm = arg.replace("\\", "/")
+        if tool_root is not None and _STEP_TOOL_REL.fullmatch(norm):
+            out.append(os.path.join(tool_root, norm))
+        else:
+            out.append(arg)
+    return out
 
 
-def run_steps(steps, timeout=None, *, cached=False, bump_depth=True, root=None):
-    """Execute structured `steps` sequentially (`before` -> `execute` -> `after`, no reverse order)."""
-    fields, cfg_errs = load_config(root)
-    if cfg_errs or fields is None:
-        return 2, i18n.emit("fatal", "; ".join(cfg_errs))
-    shape_errs = step_shape_problems(steps, config=fields)
+def _child_env(step_spec_json: str | None, *, bump_depth: bool) -> dict[str, str]:
+    env = dict(os.environ)
+    try:
+        raw_d = int(os.environ.get(REPLAY_DEPTH_ENV, "0") or 0)
+    except ValueError:
+        raw_d = 0
+    if raw_d < 0:
+        raw_d = 0
+    if step_spec_json is None:
+        env.pop(STEP_ENV, None)
+    else:
+        env[STEP_ENV] = step_spec_json
+    env[REPLAY_DEPTH_ENV] = str(raw_d + (1 if bump_depth else 0))
+    return env
+
+
+def _kill_proc_tree(proc: subprocess.Popen[str]) -> None:
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                capture_output=True, check=False, timeout=5,
+            )
+        except (OSError, subprocess.SubprocessError):
+            proc.kill()
+        return
+    killpg = getattr(os, "killpg", None)
+    sigkill = getattr(signal, "SIGKILL", None)
+    if killpg is None or sigkill is None:
+        proc.kill()
+        return
+    try:
+        killpg(proc.pid, sigkill)
+    except OSError:
+        proc.kill()
+
+
+def _popen_capture(
+    argv: list[str],
+    timeout: float,
+    cwd: str | None,
+    env: dict[str, str],
+) -> tuple[int | None, str, bool]:
+    try:
+        if os.name == "nt":
+            proc = subprocess.Popen(
+                argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, errors="replace", env=env, encoding="utf-8", shell=False,
+            )
+        else:
+            proc = subprocess.Popen(
+                argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, errors="replace", env=env, encoding="utf-8", shell=False,
+                start_new_session=True,
+            )
+    except OSError as e:
+        return 127, f"FATAL: {e}", True
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_proc_tree(proc)
+        try:
+            proc.communicate(timeout=5)
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+        return None, "", False
+    if proc.returncode != 0 and stderr:
+        return proc.returncode, (stdout or "") + stderr, False
+    if stdout is None:
+        return (proc.returncode if proc.returncode != 0 else 2), f"FATAL: stdout=None rc={proc.returncode}", True
+    return proc.returncode, stdout, False
+
+
+def _run_primitive(
+    prim: dict,
+    timeout: float,
+    cwd: str | None,
+    env: dict[str, str],
+    tool_root: str | None,
+) -> tuple[int | None, str, bool]:
+    argv = resolve_argv(prim["argv"], tool_root=tool_root)
+    raw_rc, out, hard_err = _popen_capture(argv, timeout, cwd, env)
+    if hard_err or raw_rc is None:
+        return raw_rc, out, hard_err
+    want_rc = prim.get("rc", 0)
+    if raw_rc != want_rc:
+        return (raw_rc if raw_rc != 0 else 1), out, False
+    return 0, out, False
+
+
+def _run_guard_block(
+    prims: list[dict],
+    timeout: float,
+    cwd: str | None,
+    env: dict[str, str],
+    tool_root: str | None,
+) -> tuple[int | None, bool]:
+    for prim in prims:
+        rc, _out, hard_err = _run_primitive(prim, timeout, cwd, env, tool_root)
+        if hard_err or rc is None or rc != 0:
+            return rc, hard_err
+    return 0, False
+
+
+def _guards_all_pass(
+    step: dict,
+    attached: list[tuple[str, list[dict]]],
+    timeout: float,
+    cwd: str | None,
+    tool_root: str | None,
+    bump_depth: bool,
+) -> bool:
+    spec_json = json.dumps({"argv": step["argv"], "rc": step.get("rc", 0)})
+    guard_env = _child_env(spec_json, bump_depth=bump_depth)
+    for name, prims in attached:
+        g_rc, hard_err = _run_guard_block(prims, timeout, cwd, guard_env, tool_root)
+        if g_rc is None:
+            sys.stderr.write(f"{name}=timeout\n")
+            sys.stderr.flush()
+            return False
+        if g_rc != 0:
+            sys.stderr.write(f"{name}={'error' if hard_err else '!=0'}\n" if hard_err else f"{name}!=0\n")
+            sys.stderr.flush()
+            return False
+    return True
+
+
+def run_step(
+    step: object,
+    *,
+    timeout: float | None = None,
+    cwd: str | os.PathLike[str] | None = None,
+    root: str | os.PathLike[str] | None = None,
+    config: dict | None = None,
+    tool_root: str | None = None,
+    bump_depth: bool = True,
+) -> tuple[int | None, str]:
+    """Execute one structured step with optional `steps.json` short-circuiting guards."""
+    eff_timeout, t_err = _validate_timeout(timeout)
+    if t_err or eff_timeout is None:
+        return 2, f"FATAL: {t_err}"
+    try:
+        cwd_s = os.fspath(cwd) if cwd is not None else None
+        root_s = os.fspath(root) if root is not None else None
+    except TypeError as e:
+        return 2, f"FATAL: invalid_path:{e}"
+    cfg_root = root_s if root_s is not None else (cwd_s or os.getcwd())
+    if config is None:
+        fields, cfg_errs = load_config(cfg_root)
+        if cfg_errs or fields is None:
+            return 2, f"FATAL: {'; '.join(cfg_errs)}"
+    else:
+        cfg_errs = _validate_config_dict(config)
+        if cfg_errs:
+            return 2, f"FATAL: {'; '.join(cfg_errs)}"
+        fields = dict(config)
+    shape_errs = step_shape_problems([step], config=fields)
     if shape_errs:
-        return 2, i18n.emit("fatal", "; ".join(shape_errs))
-    run_cwd = knobs.repo_root(root) if root is not None else None
+        return 2, f"FATAL: {'; '.join(shape_errs)}"
+    assert isinstance(step, dict)
+    run_cwd = cwd_s if cwd_s is not None else root_s
+    attached = [(name, prims) for name, prims in fields.items() if name in step]
+    if attached and _guards_all_pass(step, attached, eff_timeout, run_cwd, tool_root, bump_depth):
+        return 0, ""
+    exec_env = _child_env(None, bump_depth=bump_depth)
+    rc, out, _hard_err = _run_primitive(step, eff_timeout, run_cwd, exec_env, tool_root)
+    return rc, out
+
+
+def run_steps_serial(
+    steps: list | tuple,
+    *,
+    timeout: float | None = None,
+    cwd: str | os.PathLike[str] | None = None,
+    root: str | os.PathLike[str] | None = None,
+    config: dict | None = None,
+    tool_root: str | None = None,
+    bump_depth: bool = True,
+) -> tuple[int | None, str]:
+    """Run steps serially, stopping on the first timeout or non-zero exit."""
+    if not isinstance(steps, (list, tuple)) or not steps:
+        return 2, "FATAL: steps_empty"
+    if config is None:
+        try:
+            cwd_s = os.fspath(cwd) if cwd is not None else None
+            root_s = os.fspath(root) if root is not None else None
+        except TypeError as e:
+            return 2, f"FATAL: invalid_path:{e}"
+        cfg_root = root_s if root_s is not None else (cwd_s or os.getcwd())
+        fields, cfg_errs = load_config(cfg_root)
+        if cfg_errs or fields is None:
+            return 2, f"FATAL: {'; '.join(cfg_errs)}"
+        eff_config: dict = fields
+    else:
+        eff_config = config
     outputs: list[str] = []
     for step in steps:
-        specs = [spec for name, spec in fields.items() if name in step]
-        if not specs:
-            rc, out = gate.run_steps([step], timeout=timeout, cached=cached, bump_depth=bump_depth, cwd=run_cwd)
-        else:
-            rc, out = _run_hooked_step(step, specs, timeout, bump_depth=bump_depth, cwd=run_cwd)
+        rc, out = run_step(
+            step,
+            timeout=timeout,
+            cwd=cwd,
+            root=root,
+            config=eff_config,
+            tool_root=tool_root,
+            bump_depth=bump_depth,
+        )
         if out.strip():
             outputs.append(out.rstrip("\n"))
         if rc is None or rc != 0:
@@ -222,36 +429,183 @@ def run_steps(steps, timeout=None, *, cached=False, bump_depth=True, root=None):
     return 0, "\n".join(outputs)
 
 
-def _write_json(path, obj):
+def _ps_field(pid: int, field: str) -> str:
+    cmd = (
+        ["ps", "-ww", "-o", f"{field}=", "-p", str(pid)]
+        if field == "args"
+        else ["ps", "-o", f"{field}=", "-p", str(pid)]
+    )
+    try:
+        p = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=2,
+            encoding="utf-8", errors="replace", check=False,
+        )
+        return p.stdout.strip() if p.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _proc_argv(pid: int) -> list[str]:
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+            raw = fh.read()
+        return [a.decode("utf-8", "replace") for a in raw.split(b"\x00") if a]
+    except OSError:
+        if sys.platform != "darwin":
+            return []
+    raw_ps = _ps_field(pid, "args")
+    if not raw_ps:
+        return []
+    import shlex
+
+    try:
+        return shlex.split(raw_ps)
+    except ValueError:
+        return raw_ps.split()
+
+
+def _proc_ppid(pid: int) -> int:
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as fh:
+            raw = fh.read()
+        tail = raw[raw.rfind(")") + 2:].split()
+        return int(tail[1]) if len(tail) > 1 else 0
+    except (OSError, ValueError):
+        if sys.platform != "darwin":
+            return 0
+    raw_ps = _ps_field(pid, "ppid")
+    try:
+        return int(raw_ps) if raw_ps else 0
+    except ValueError:
+        return 0
+
+
+def _norm_suite_roots(suite_roots: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(os.path.realpath(r).rstrip(os.sep) + os.sep for r in suite_roots if r)
+
+
+def _proc_cwd(pid: int) -> str | None:
+    try:
+        return os.readlink(f"/proc/{pid}/cwd")
+    except OSError:
+        return None
+
+
+def _extract_script_arg(argv: list[str]) -> str | None:
+    idx = 1
+    while idx < len(argv):
+        tok = argv[idx]
+        if not tok:
+            return None
+        if tok in ("-c", "-m", "--"):
+            return None
+        if tok in _PY_VALUE_FLAGS:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        return tok
+    return None
+
+
+def _is_suite_argv(argv: list[str], norm_roots: tuple[str, ...], *, proc_cwd: str | None = None) -> bool:
+    if len(argv) < 2:
+        return False
+    script = _extract_script_arg(argv)
+    if not script:
+        return False
+    cand = script if (os.path.isabs(script) or not proc_cwd) else os.path.join(proc_cwd, script)
+    if not os.path.isfile(cand):
+        return False
+    return os.path.realpath(cand).startswith(norm_roots)
+
+
+def has_suite_ancestor(suite_roots: tuple[str, ...], only_pid: int | None = None) -> bool:
+    """Return True iff an ancestor (>0 hops above current PID) runs a script under `suite_roots`.
+
+    Note: returns False on Windows (`os.name == "nt"`), where `/proc` and POSIX `ps` are absent.
+    """
+    if os.name == "nt":
+        return False
+    norm_roots = _norm_suite_roots(suite_roots)
+    if not norm_roots:
+        return False
+    pid = os.getppid()
+    for _ in range(32):
+        if pid <= 1:
+            return False
+        if (
+            _is_suite_argv(_proc_argv(pid), norm_roots, proc_cwd=_proc_cwd(pid))
+            and (only_pid is None or pid == only_pid)
+        ):
+            return True
+        nxt = _proc_ppid(pid)
+        if nxt <= 0 or nxt == pid:
+            return False
+        pid = nxt
+    return False
+
+
+def trusted_replay_depth(suite_roots: tuple[str, ...]) -> int:
+    """Return replay depth from `EINFACHT_REPLAY_DEPTH` iff a live suite ancestor is verified."""
+    try:
+        depth = int(os.environ.get(REPLAY_DEPTH_ENV, "0") or 0)
+    except ValueError:
+        depth = 0
+    if depth > 0 and has_suite_ancestor(suite_roots):
+        return depth
+    return 0
+
+
+def _write_json(path: str, obj: object) -> None:
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(obj, fh)
 
 
-def _case_missing_config_strict():
+def _case_zero_suite_imports() -> bool:
+    import ast
+
+    with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+    return not (imported & _BANNED_IMPORTS)
+
+
+def _case_missing_config_strict() -> bool:
     with tempfile.TemporaryDirectory() as d:
         fields, errs = load_config(d)
         if fields != {} or errs:
             return False
-        if not any("unknown_field:impact" in e for e in step_shape_problems([{"argv": ["python3", "-V"], "impact": True}], root=d)):
+        prob = step_shape_problems([{"argv": ["python3", "-V"], "impact": True}], root=d)
+        if not any("unknown_field:impact" in e for e in prob):
             return False
-        rc, out = run_steps([{"argv": ["python3", "-c", "print('plain')"]}], root=d)
+        rc, out = run_step({"argv": ["python3", "-c", "print('plain')"]}, root=d)
         return rc == 0 and out.strip() == "plain"
 
 
-def _case_invalid_config_rejected():
-    bad_configs = [
+def _case_invalid_config_and_symlink_rejected() -> bool:
+    bad_configs: list[object] = [
         "{bad",
         [],
         {"extra": {}},
         {"fields": "nope"},
-        {"fields": {"": {"before": [{"argv": ["python3", "-V"]}]}}},
-        {"fields": {"argv": {"before": [{"argv": ["python3", "-V"]}]}}},
-        {"fields": {"rc": {"after": [{"argv": ["python3", "-V"]}]}}},
-        {"fields": {"x": {}}},
-        {"fields": {"x": {"around": [{"argv": ["python3", "-V"]}]}}},
-        {"fields": {"x": {"before": [{"argv": ["python3", "-V"], "nested": True}]}}},
-        {"fields": {"x": {"after": [{"argv": ["python3", "-V"], "x": 1}]}}},
-        {"fields": {"x": {"before": []}}},
+        {"fields": {"": [{"argv": ["python3", "-V"]}]}},
+        {"fields": {"   ": [{"argv": ["python3", "-V"]}]}},
+        {"fields": {"argv": [{"argv": ["python3", "-V"]}]}},
+        {"fields": {"rc": [{"argv": ["python3", "-V"]}]}},
+        {"fields": {"x": []}},
+        {"fields": {"x": {"before": [{"argv": ["python3", "-V"]}]}}},
+        {"fields": {"x": {"after": [{"argv": ["python3", "-V"]}]}}},
+        {"fields": {"x": [{"argv": ["python3", "-V"], "nested": True}]}},
+        {"fields": {"x": [{"argv": []}]}},
+        {"fields": {"x": [{"argv": ["python3"], "rc": True}]}},
+        {"fields": {"x": [{"argv": ["python3"], "rc": 256}]}},
     ]
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, STEPS_FILE)
@@ -264,341 +618,277 @@ def _case_invalid_config_rejected():
             fields, errs = load_config(d)
             if fields is not None or not errs:
                 return False
-            rc, _ = run_steps([{"argv": ["python3", "-c", "print('no')"]}], root=d)
-            if rc != 2:
+            rc, out = run_step({"argv": ["python3", "-c", "print('no')"]}, root=d)
+            if rc != 2 or not out.startswith("FATAL:"):
                 return False
-        return True
+    return _check_bad_paths()
 
 
-def _case_before_match_skips_exec_and_after():
+def _check_bad_paths() -> bool:
     with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "skipper": {
-                    "before": [{"argv": ["python3", "-c", f"open({log!r},'a').write('b\\n'); print('noise')"]}],
-                    "after": [{"argv": ["python3", "-c", f"open({log!r},'a').write('a\\n')"]}],
-                },
-            },
-        })
-        rc, out = run_steps([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e1\\n'); print('v1')"], "skipper": True},
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e2\\n'); print('v2')"]},
-        ], root=d)
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return rc == 0 and out.strip() == "v2" and events == ["b", "e2"]
-
-
-def _case_before_mismatch_and_crash_run_exec():
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "miss": {
-                    "before": [
-                        {"argv": ["python3", "-c", f"open({log!r},'a').write('b1\\n')"]},
-                        {"argv": ["python3", "-c", f"open({log!r},'a').write('b2\\n'); raise RuntimeError('boom')"]},
-                    ],
-                    "after": [
-                        {"argv": ["python3", "-c", f"open({log!r},'a').write('a1\\n'); print('after_noise')"]},
-                    ],
-                },
-            },
-        })
-        rc, out = run_steps([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e\\n'); print('real_val')"], "miss": True},
-        ], root=d)
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return rc == 0 and out.strip() == "real_val" and events == ["b1", "b2", "e", "a1"]
-
-
-def _case_before_short_circuits_serial_block():
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "sc": {
-                    "before": [
-                        {"argv": ["python3", "-c", f"open({log!r},'a').write('b1\\n'); raise SystemExit(1)"]},
-                        {"argv": ["python3", "-c", f"open({log!r},'a').write('b2\\n')"]},
-                    ],
-                },
-            },
-        })
-        rc, out = run_steps([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e\\n'); print('ok')"], "sc": True},
-        ], root=d)
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return rc == 0 and out.strip() == "ok" and events == ["b1", "e"]
-
-
-def _case_exec_fail_skips_after():
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "post": {
-                    "after": [{"argv": ["python3", "-c", f"open({log!r},'a').write('a\\n')"]}],
-                },
-            },
-        })
-        rc, out = run_steps([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e\\n'); print('boom'); raise SystemExit(5)"], "post": True},
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e2\\n')"]},
-        ], root=d)
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return rc == 5 and "boom" in out and events == ["e"]
-
-
-def _case_declaration_order_no_reverse_and_after_fail():
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "first": {
-                    "before": [{"argv": ["python3", "-c", f"open({log!r},'a').write('b1\\n'); raise SystemExit(1)"]}],
-                    "after": [{"argv": ["python3", "-c", f"open({log!r},'a').write('a1\\n')"]}],
-                },
-                "second": {
-                    "before": [{"argv": ["python3", "-c", f"open({log!r},'a').write('b2\\n'); raise SystemExit(1)"]}],
-                    "after": [
-                        {"argv": ["python3", "-c", f"open({log!r},'a').write('a2\\n'); print('a2err'); raise SystemExit(9)"]},
-                        {"argv": ["python3", "-c", f"open({log!r},'a').write('a3\\n')"]},
-                    ],
-                },
-            },
-        })
-        # Deliberately pass "second" before "first" on the step to confirm declaration order.
-        rc, out = run_steps([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e\\n'); print('ev')"], "second": 1, "first": 1},
-        ], root=d)
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return rc == 9 and "a2err" in out and events == ["b1", "b2", "e", "a1", "a2"]
-
-
-def _case_cached_does_not_bypass_hooks():
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "mark": {
-                    "before": [{"argv": ["python3", "-c", f"open({log!r},'a').write('b\\n'); raise SystemExit(1)"]}],
-                    "after": [{"argv": ["python3", "-c", f"open({log!r},'a').write('a\\n')"]}],
-                },
-            },
-        })
-        def _run():
-            r1 = run_steps([{"argv": ["python3", "-c", "print('x')"], "mark": True}], cached=True, root=d)
-            r2 = run_steps([{"argv": ["python3", "-c", "print('x')"], "mark": True}], cached=True, root=d)
-            r3 = gate.run_steps([{"argv": ["python3", "-c", "print('x')"], "mark": True}], cached=True)
-            return r1, r2, r3
-
-        (rc1, out1), (rc2, out2), (rc3, _out3) = gate.with_run_cache(_run)
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return (rc1 == 0 and out1.strip() == "x"
-                and rc2 == 0 and out2.strip() == "x"
-                and rc3 == 2
-                and events == ["b", "a", "b", "a"])
-
-
-def _case_timeout_and_root_cwd():
-    with tempfile.TemporaryDirectory() as d:
-        marker = os.path.join(d, "after.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "t": {"after": [{"argv": ["python3", "-c", f"open({marker!r},'w').write('bad')"]}]},
-            },
-        })
-        t_rc, _t_out = run_steps(
-            [{"argv": ["python3", "-c", "import time; time.sleep(5)"], "t": True}],
-            timeout=0.3, root=d,
-        )
-        if t_rc is not None or os.path.exists(marker):
+        os.mkdir(os.path.join(d, STEPS_FILE))
+        fields, errs = load_config(d)
+        if fields is not None or not any("not_a_file" in e for e in errs):
             return False
-        with open(os.path.join(d, "rel.txt"), "w", encoding="utf-8") as fh:
-            fh.write("in_root")
-        rc, out = run_steps(
-            [{"argv": ["python3", "-c", "print(open('rel.txt').read())"], "t": False}],
-            root=d,
-        )
-        return rc == 0 and out.strip() == "in_root" and os.path.isfile(marker)
-
-
-def _case_first_field_skip_stops_second_field():
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "a": {
-                    "before": [{"argv": ["python3", "-c", f"open({log!r},'a').write('a_b\\n')"]}],
-                    "after": [{"argv": ["python3", "-c", f"open({log!r},'a').write('a_a\\n')"]}],
-                },
-                "b": {
-                    "before": [{"argv": ["python3", "-c", f"open({log!r},'a').write('b_b\\n')"]}],
-                    "after": [{"argv": ["python3", "-c", f"open({log!r},'a').write('b_a\\n')"]}],
-                },
-            },
-        })
-        # 1. Step lists "b" before "a": declaration order runs a.before first, hits 0 (skip),
-        #    and MUST stop before checking/running b.before, execute, a.after, or b.after.
-        rc1, out1 = run_steps([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e1\\n'); print('v1')"], "b": True, "a": True},
-        ], root=d)
-        # 2. Step has only "b": skips "a", runs b.before (0), skips execute and b.after.
-        rc2, out2 = run_steps([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('e2\\n'); print('v2')"], "b": True},
-        ], root=d)
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return rc1 == 0 and out1 == "" and rc2 == 0 and out2 == "" and events == ["a_b", "b_b"]
-
-
-def _make_six_field_cfg(log, before_rcs, after_rcs, *, skip_before=(), skip_after=()):
-    fields = {}
-    for i in range(1, 7):
-        name = f"f{i}"
-        spec = {}
-        if name not in skip_before:
-            rc = before_rcs.get(name, 1)
-            spec["before"] = [{"argv": ["python3", "-c", f"open({log!r},'a').write('b{i}\\n'); raise SystemExit({rc})"]}]
-        if name not in skip_after:
-            rc = after_rcs.get(name, 0)
-            spec["after"] = [{"argv": ["python3", "-c", f"open({log!r},'a').write('a{i}\\n'); raise SystemExit({rc})"]}]
-        fields[name] = spec
-    return {"fields": fields}
-
-
-def _case_six_fields_all_13_serial_paths():
-    all_keys = ("f6", "f4", "f2", "f5", "f3", "f1")
-    cases = [
-        # (b_rcs, e_code, a_rcs, present, skip_b, skip_a, want_rc, want_out, want_events)
-        ({"f1": 0}, "ok", {}, all_keys, (), (), 0, "", ["b1"]),
-        ({"f2": 0}, "ok", {}, all_keys, (), (), 0, "", ["b1", "b2"]),
-        ({"f3": 0}, "ok", {}, all_keys, (), (), 0, "", ["b1", "b2", "b3"]),
-        ({"f6": 0}, "ok", {}, all_keys, (), (), 0, "", ["b1", "b2", "b3", "b4", "b5", "b6"]),
-        ({"f4": 0}, "ok", {}, ("f6", "f4", "f2"), (), (), 0, "", ["b2", "b4"]),
-        ({}, "fail", {}, all_keys, (), (), 7, "ebad", ["b1", "b2", "b3", "b4", "b5", "b6", "e"]),
-        ({}, "timeout", {}, all_keys, (), (), None, "", ["b1", "b2", "b3", "b4", "b5", "b6", "e"]),
-        ({}, "ok", {"f1": 3}, all_keys, (), (), 3, "eok", ["b1", "b2", "b3", "b4", "b5", "b6", "e", "a1"]),
-        ({}, "ok", {"f3": 4}, all_keys, (), (), 4, "eok", ["b1", "b2", "b3", "b4", "b5", "b6", "e", "a1", "a2", "a3"]),
-        ({}, "ok", {"f6": 5}, all_keys, (), (), 5, "eok", ["b1", "b2", "b3", "b4", "b5", "b6", "e", "a1", "a2", "a3", "a4", "a5", "a6"]),
-        ({}, "ok", {}, all_keys, (), (), 0, "eok", ["b1", "b2", "b3", "b4", "b5", "b6", "e", "a1", "a2", "a3", "a4", "a5", "a6"]),
-        ({"f3": 0}, "ok", {}, all_keys, ("f2", "f4", "f6"), ("f1", "f3", "f5"), 0, "", ["b1", "b3"]),
-        ({}, "ok", {"f4": 6}, all_keys, ("f2", "f4", "f6"), ("f1", "f3", "f5"), 6, "eok", ["b1", "b3", "b5", "e", "a2", "a4"]),
-    ]
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        cfg_p = os.path.join(d, STEPS_FILE)
-        for b_rcs, e_code, a_rcs, present, skip_b, skip_a, want_rc, want_out, want_events in cases:
-            if os.path.exists(log):
-                os.remove(log)
-            _write_json(cfg_p, _make_six_field_cfg(log, b_rcs, a_rcs, skip_before=skip_b, skip_after=skip_a))
-            if e_code == "ok":
-                ecmd = f"open({log!r},'a').write('e\\n'); print('eok')"
-            elif e_code == "fail":
-                ecmd = f"open({log!r},'a').write('e\\n'); print('ebad'); raise SystemExit(7)"
-            else:
-                ecmd = f"import time; open({log!r},'a').write('e\\n'); time.sleep(5)"
-            step: dict[str, object] = {"argv": ["python3", "-c", ecmd]}
-            for k in present:
-                step[k] = True
-            rc, out = run_steps([step], timeout=0.4 if e_code == "timeout" else None, root=d)
-            with open(log, encoding="utf-8") as fh:
-                events = fh.read().splitlines()
-            if rc != want_rc or out.strip() != want_out or events != want_events:
-                return False
-    return True
-
-
-def _case_hook_ctx_exec_spec_and_result():
-    zdir = os.path.dirname(os.path.abspath(__file__))
-    with tempfile.TemporaryDirectory() as d:
-        cap = os.path.join(d, "cap.json")
-        before_code = (
-            f"import json, os, sys; sys.path.insert(0, {zdir!r}); import steps; "
-            "raw = json.load(open(os.environ[steps.STEP_CTX_ENV], encoding='utf-8')); "
-            "argv, exp = steps.exec_spec(); "
-            "err = False\n"
-            "try:\n steps.exec_result()\n"
-            "except RuntimeError:\n err = True\n"
-            f"json.dump({{'keys': sorted(raw), 'argv': argv, 'exp': exp, "
-            f"'ctx_path': os.environ[steps.STEP_CTX_ENV], 'err': err}}, open({cap!r}+'.b', 'w')); "
-            "raise SystemExit(1)"
-        )
-        after_code = (
-            f"import json, os, sys; sys.path.insert(0, {zdir!r}); import steps; "
-            "raw = json.load(open(os.environ[steps.STEP_CTX_ENV], encoding='utf-8')); "
-            "argv, out = steps.exec_result(); "
-            "err = False\n"
-            "try:\n steps.exec_spec()\n"
-            "except RuntimeError:\n err = True\n"
-            f"json.dump({{'keys': sorted(raw), 'argv': argv, 'out_len': len(out), "
-            f"'ctx_path': os.environ[steps.STEP_CTX_ENV], 'err': err}}, open({cap!r}+'.a', 'w'))"
-        )
-        exec_code = (
-            "import os, sys; "
-            f"assert {STEP_CTX_ENV!r} not in os.environ; "
-            "sys.stdout.write('Z' * 40000); "
-            "raise SystemExit(3)"
-        )
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "meta": {
-                    "before": [{"argv": ["python3", "-c", before_code]}],
-                    "after": [{"argv": ["python3", "-c", after_code]}],
-                },
-            },
-        })
-        exec_argv = ["python3", "-c", exec_code]
-        rc, out = run_steps([{"argv": exec_argv, "rc": 3, "meta": {"tag": "v1"}}], root=d)
-        with open(cap + ".b", encoding="utf-8") as fh:
-            b_data = json.load(fh)
-        with open(cap + ".a", encoding="utf-8") as fh:
-            a_data = json.load(fh)
-        return (rc == 0 and len(out) == 40000
-                and b_data["keys"] == ["argv", "rc"]
-                and b_data["argv"] == exec_argv and b_data["exp"] == 3 and b_data["err"] is True
-                and a_data["keys"] == ["argv", "stdout"]
-                and a_data["argv"] == exec_argv and a_data["out_len"] == 40000 and a_data["err"] is True
-                and not os.path.exists(b_data["ctx_path"])
-                and not os.path.exists(a_data["ctx_path"]))
-
-
-def _case_dangling_symlink_rejected():
     if not hasattr(os, "symlink"):
         return True
     with tempfile.TemporaryDirectory() as d:
         os.symlink(os.path.join(d, "missing.json"), os.path.join(d, STEPS_FILE))
         fields, errs = load_config(d)
+        if fields is not None or not any("not_a_file" in e for e in errs):
+            return False
+    with tempfile.TemporaryDirectory() as d:
+        real = os.path.join(d, "real.json")
+        _write_json(real, {"fields": {}})
+        os.symlink(real, os.path.join(d, STEPS_FILE))
+        fields, errs = load_config(d)
         return fields is None and any("not_a_file" in e for e in errs)
+
+
+def _case_all_pass_skips_exec() -> bool:
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, "log.txt")
+        _write_json(os.path.join(d, STEPS_FILE), {
+            "fields": {
+                "first": [{"argv": ["python3", "-c", f"open({log!r},'a').write('g1\\n')"]}],
+                "second": [{"argv": ["python3", "-c", f"open({log!r},'a').write('g2\\n')"]}],
+            },
+        })
+        step = {
+            "argv": ["python3", "-c", f"open({log!r},'a').write('e\\n'); print('nope')"],
+            "second": False,
+            "first": None,
+        }
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+            rc, out = run_step(step, root=d)
+        cap_out, cap_err = out_buf.getvalue(), err_buf.getvalue()
+        with open(log, encoding="utf-8") as fh:
+            events = fh.read().splitlines()
+        return (rc == 0 and out == "" and cap_out == "" and cap_err == ""
+                and events == ["g1", "g2"])
+
+
+def _case_first_fail_short_circuits_and_runs_exec() -> bool:
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, "log.txt")
+        _write_json(os.path.join(d, STEPS_FILE), {
+            "fields": {
+                "f1": [{"argv": ["python3", "-c", f"open({log!r},'a').write('g1\\n')"]}],
+                "f2": [
+                    {"argv": ["python3", "-c", f"open({log!r},'a').write('g2a\\n'); raise SystemExit(1)"]},
+                    {"argv": ["python3", "-c", f"open({log!r},'a').write('g2b\\n')"]},
+                ],
+                "f3": [{"argv": ["python3", "-c", f"open({log!r},'a').write('g3\\n')"]}],
+            },
+        })
+        exec_code = (
+            f"import os; assert {STEP_ENV!r} not in os.environ; "
+            f"open({log!r},'a').write('e\\n'); print('exec_ok')"
+        )
+        step = {"argv": ["python3", "-c", exec_code], "f3": 1, "f2": 1, "f1": 1}
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+            rc, out = run_step(step, root=d)
+        cap_out, cap_err = out_buf.getvalue(), err_buf.getvalue()
+        with open(log, encoding="utf-8") as fh:
+            events = fh.read().splitlines()
+        return (rc == 0 and out.strip() == "exec_ok" and cap_out == ""
+                and cap_err.strip() == "f2!=0" and events == ["g1", "g2a", "e"])
+
+
+def _case_guard_timeout_runs_exec() -> bool:
+    with tempfile.TemporaryDirectory() as d:
+        _write_json(os.path.join(d, STEPS_FILE), {
+            "fields": {
+                "slow": [{"argv": ["python3", "-c", "import time; time.sleep(5)"]}],
+            },
+        })
+        step = {"argv": ["python3", "-c", "print('ran')"], "slow": True}
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+            rc, out = run_step(step, timeout=0.3, root=d)
+        cap_out, cap_err = out_buf.getvalue(), err_buf.getvalue()
+        return (rc == 0 and out.strip() == "ran" and cap_out == ""
+                and cap_err.strip() == "slow=timeout")
+
+
+def _case_run_steps_serial() -> bool:
+    if run_steps_serial([]) != (2, "FATAL: steps_empty"):
+        return False
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, "seq.txt")
+        rc_ok, out_ok = run_steps_serial([
+            {"argv": ["python3", "-c", f"open({log!r},'a').write('1\\n'); print('one')"]},
+            {"argv": ["python3", "-c", f"open({log!r},'a').write('2\\n')"]},
+            {"argv": ["python3", "-c", f"open({log!r},'a').write('3\\n'); print('three')"]},
+        ], config={})
+        with open(log, encoding="utf-8") as fh:
+            seen_ok = fh.read().splitlines()
+        if not (rc_ok == 0 and out_ok == "one\nthree" and seen_ok == ["1", "2", "3"]):
+            return False
+        open(log, "w", encoding="utf-8").close()
+        rc_fail, out_fail = run_steps_serial([
+            {"argv": ["python3", "-c", f"open({log!r},'a').write('a\\n'); print('ok_a')"]},
+            {"argv": ["python3", "-c", f"open({log!r},'a').write('b\\n'); print('bad_b'); raise SystemExit(4)"]},
+            {"argv": ["python3", "-c", f"open({log!r},'a').write('c\\n'); print('skip_c')"]},
+        ], config={})
+        with open(log, encoding="utf-8") as fh:
+            seen_fail = fh.read().splitlines()
+        return rc_fail == 4 and out_fail == "ok_a\nbad_b" and seen_fail == ["a", "b"]
+
+
+def _case_execute_timeout_and_rc_rules() -> bool:
+    rc_t, out_t = run_step({"argv": ["python3", "-c", "import time; time.sleep(5)"]}, timeout=0.3)
+    rc_z, _ = run_step({"argv": ["python3", "-c", "pass"], "rc": 3})
+    rc_o, out_o = run_step({"argv": ["no-such-einfacht-binary-xyz"]})
+    rc_ok, out_ok = run_step({"argv": ["python3", "-c", "print('m')"], "rc": 0})
+    return (rc_t is None and out_t == "" and rc_z == 1
+            and rc_o == 127 and out_o.startswith("FATAL:")
+            and rc_ok == 0 and out_ok.strip() == "m")
+
+
+def _case_step_hook_argvs() -> bool:
+    with tempfile.TemporaryDirectory() as d:
+        _write_json(os.path.join(d, STEPS_FILE), {
+            "fields": {
+                "a": [{"argv": ["python3", "-c", "1"]}, {"argv": ["python3", "-c", "2"]}],
+                "b": [{"argv": ["python3", "-c", "3"]}],
+            },
+        })
+        argvs, errs = step_hook_argvs({"argv": ["python3", "-V"], "b": True, "a": False}, root=d)
+        bad_argvs, bad_errs = step_hook_argvs("nope", root=d)
+        return (not errs and argvs == [["python3", "-c", "1"], ["python3", "-c", "2"], ["python3", "-c", "3"]]
+                and bad_argvs == [] and bool(bad_errs))
+
+
+def _case_resolve_argv() -> bool:
+    root = os.path.join(os.sep, "opt", "repo")
+    r1 = resolve_argv(["{python}", "zreflect/foo.py", "--flag"], tool_root=root)
+    r2 = resolve_argv(["python", "zreflect\\bar.py", "-c", "zreflect/baz.py"], tool_root=root)
+    r3 = resolve_argv(["python3", "-m", "zreflect/mod.py"], tool_root=root)
+    r4 = resolve_argv(["echo", "zreflect/foo.py"], tool_root=root)
+    r5 = resolve_argv(["python3", "zreflect/foo.py"])
+    return (r1 == [sys.executable, os.path.join(root, "zreflect/foo.py"), "--flag"]
+            and r2 == [sys.executable, os.path.join(root, "zreflect/bar.py"), "-c", "zreflect/baz.py"]
+            and r3 == [sys.executable, "-m", "zreflect/mod.py"]
+            and r4 == ["echo", "zreflect/foo.py"]
+            and r5 == [sys.executable, "zreflect/foo.py"])
+
+
+def _case_replay_depth_and_ancestor() -> bool:
+    old = os.environ.get(REPLAY_DEPTH_ENV)
+    try:
+        os.environ[REPLAY_DEPTH_ENV] = "bogus"
+        rc1, out1 = run_step({"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]})
+        rc2, out2 = run_step(
+            {"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]},
+            bump_depth=False,
+        )
+        os.environ[REPLAY_DEPTH_ENV] = "3"
+        rc3, out3 = run_step({"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]})
+    finally:
+        if old is None:
+            os.environ.pop(REPLAY_DEPTH_ENV, None)
+        else:
+            os.environ[REPLAY_DEPTH_ENV] = old
+    if not (rc1 == 0 and out1.strip() == "1" and rc2 == 0 and out2.strip() == "0"
+            and rc3 == 0 and out3.strip() == "4"):
+        return False
+    return _check_ancestor_depth()
+
+
+def _check_ancestor_depth() -> bool:
+    if os.name == "nt":
+        return not has_suite_ancestor((os.getcwd(),))
+    zdir = os.path.dirname(os.path.abspath(__file__))
+    with tempfile.TemporaryDirectory() as d:
+        suite_dir = os.path.join(d, "suite")
+        other_dir = os.path.join(d, "other")
+        os.mkdir(suite_dir)
+        os.mkdir(other_dir)
+        child = os.path.join(d, "child.py")
+        anc = os.path.join(suite_dir, "anc.py")
+        with open(child, "w", encoding="utf-8") as fh:
+            fh.write(
+                f"import json, sys; sys.path.insert(0, {zdir!r}); import steps; "
+                f"print(json.dumps({{'yes': steps.trusted_replay_depth(({suite_dir!r},)), "
+                f"'no': steps.trusted_replay_depth(({other_dir!r},)), "
+                f"'empty': steps.has_suite_ancestor(())}}))"
+            )
+        with open(anc, "w", encoding="utf-8") as fh:
+            fh.write(
+                f"import os, subprocess, sys; env = dict(os.environ, {REPLAY_DEPTH_ENV}='4'); "
+                f"p = subprocess.run([sys.executable, {child!r}], env=env, capture_output=True, text=True); "
+                "print(p.stdout.strip())"
+            )
+        proc = subprocess.run([sys.executable, anc], capture_output=True, text=True, timeout=10, check=False)
+        if proc.returncode != 0:
+            return False
+        data = json.loads(proc.stdout.strip())
+        return data == {"yes": 4, "no": 0, "empty": False}
+
+
+def _case_hardening_guards() -> bool:
+    with tempfile.TemporaryDirectory() as d:
+        sp = os.path.join(d, STEPS_FILE)
+        with open(sp, "w", encoding="utf-8") as fh:
+            fh.write('{"fields": {"g": [{"argv": ["python3", "-V"]}], "g": [{"argv": ["python3", "-V"]}]}}\n')
+        if load_config(d)[0] is not None:
+            return False
+        for bad_name in ("bad\nname", "bad=name", "OFF: x"):
+            with open(sp, "w", encoding="utf-8") as fh:
+                json.dump({"fields": {bad_name: [{"argv": ["python3", "-V"]}]}}, fh)
+            if load_config(d)[0] is not None:
+                return False
+        if any(run_step({"argv": ["python3", "-V"]}, timeout=t, config={})[0] != 2  # type: ignore[arg-type]
+               for t in (True, 0, -1, float("nan"), float("inf"), "10")):
+            return False
+        if run_step({"argv": ["python3", "-V"]}, config={"bad\n": []})[0] != 2:
+            return False
+        script = os.path.join(d, "runner.py")
+        open(script, "w", encoding="utf-8").write("pass\n")
+        nr = _norm_suite_roots((d,))
+        return _is_suite_argv(["python3", "-u", "-X", "utf8", "runner.py"], nr, proc_cwd=d)
 
 
 def _cases():
     return [
+        ("steps.zero_suite_imports", _case_zero_suite_imports),
         ("steps.missing_config_strict", _case_missing_config_strict),
-        ("★ steps.invalid_config_rejected", _case_invalid_config_rejected),
-        ("★ steps.before_match_skips_exec_and_after", _case_before_match_skips_exec_and_after),
-        ("★ steps.before_mismatch_and_crash_run_exec", _case_before_mismatch_and_crash_run_exec),
-        ("★ steps.before_short_circuits_serial_block", _case_before_short_circuits_serial_block),
-        ("★ steps.first_field_skip_stops_second_field", _case_first_field_skip_stops_second_field),
-        ("★ steps.six_fields_all_13_serial_paths", _case_six_fields_all_13_serial_paths),
-        ("★ steps.exec_fail_skips_after", _case_exec_fail_skips_after),
-        ("★ steps.declaration_order_no_reverse_and_after_fail", _case_declaration_order_no_reverse_and_after_fail),
-        ("★ steps.cached_does_not_bypass_hooks", _case_cached_does_not_bypass_hooks),
-        ("★ steps.hook_ctx_exec_spec_and_result", _case_hook_ctx_exec_spec_and_result),
-        ("★ steps.timeout_and_root_cwd", _case_timeout_and_root_cwd),
-        ("★ steps.dangling_symlink_rejected", _case_dangling_symlink_rejected),
+        ("steps.invalid_config_and_symlink_rejected", _case_invalid_config_and_symlink_rejected),
+        ("steps.all_pass_skips_exec", _case_all_pass_skips_exec),
+        ("steps.first_fail_short_circuits_and_runs_exec", _case_first_fail_short_circuits_and_runs_exec),
+        ("steps.guard_timeout_runs_exec", _case_guard_timeout_runs_exec),
+        ("steps.run_steps_serial", _case_run_steps_serial),
+        ("steps.execute_timeout_and_rc_rules", _case_execute_timeout_and_rc_rules),
+        ("steps.step_hook_argvs", _case_step_hook_argvs),
+        ("steps.resolve_argv", _case_resolve_argv),
+        ("steps.replay_depth_and_ancestor", _case_replay_depth_and_ancestor),
+        ("steps.hardening_guards", _case_hardening_guards),
     ]
 
 
-MODULE = module_meta("steps", "Minimal per-step before/execute/after hook executor driven by steps.json")
+def _run_selftest() -> int:
+    passed = failed = 0
+    for name, fn in _cases():
+        ok = bool(fn())
+        if ok:
+            passed += 1
+            print(f"PASS | {name}")
+        else:
+            failed += 1
+            print(f"fail | {name}")
+    print(f"=== {passed} PASS / {failed} FAIL ===")
+    return 0 if failed == 0 else 1
+
+
+def _main(args: list[str]) -> int:
+    if args == ["--selftest"]:
+        return _run_selftest()
+    sys.stderr.write("usage: steps.py [--selftest]\n")
+    return 2
 
 
 if __name__ == "__main__":
-    raise SystemExit(main_selftest_or(sys.argv[1:], "steps", _cases, lambda _a: 0))
+    raise SystemExit(_main(sys.argv[1:]))

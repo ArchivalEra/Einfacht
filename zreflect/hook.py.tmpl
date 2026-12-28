@@ -40,7 +40,6 @@ from i18n import M  # noqa: E402
 
 PHASES = ("commit",)
 PHASE_OF = {"pre-commit": "commit"}
-LEGACY_HOOKS = ("pre-push",)
 GATE_SCRIPT = os.path.abspath(__file__)
 _HOOK_NAME = "hook.py"
 _PREV_SUFFIX = ".einfacht-prev"
@@ -91,10 +90,10 @@ def _check_staged_readmes(repo, staged):
 
 def _commit_readmes_together(repo):
     """Verify staged commits updating any README update all declared READMEs together."""
-    off = {os.path.basename(x) for x in knobs.off_gates(repo)}
+    off = {os.path.basename(x) for x in knobs.get_list("REFLECT_OFF_GATES", repo)}
     if "check_readme_sync.py" in off:
         return False
-    readmes = set(knobs.readme_names(repo))
+    readmes = set(knobs.get_list("REFLECT_READMES", repo, empty_means_off=True))
     if not readmes:
         return False
     rc, diff_out = _git(repo, "diff", "--cached", "--name-only")
@@ -116,18 +115,6 @@ def _has_unstaged_facts(repo):
     return False, facts_rel
 
 
-def _stage_rendered_docs(repo, doc):
-    """`git add` rendered machine-block documents; returns True on error."""
-    for name in (doc, "PRINCIPLES.md"):
-        if os.path.isfile(os.path.join(repo, name)):
-            rc, out = _git(repo, "add", "--", name)
-            if rc != 0:
-                if out:
-                    print(out, file=sys.stderr)
-                return True
-    return False
-
-
 def _partial_staged_paths(repo):
     rc1, s_out = _git(repo, "diff", "--cached", "--name-only", "-z")
     rc2, u_out = _git(repo, "diff", "--name-only", "-z")
@@ -138,25 +125,16 @@ def _partial_staged_paths(repo):
     return sorted(staged & unstaged)
 
 
-def _prepare(repo, doc):
-    """Render and stage machine-block docs before running commit gates."""
-    facts = os.path.join(repo, "zreflect", "facts.py")
+def _prepare(repo):
+    """Reject unstaged ledger changes and partially staged files before running commit gates."""
     unstaged, facts_rel = _has_unstaged_facts(repo)
     if unstaged:
         print(str(M("hookgate.unstaged_facts", path=facts_rel)), file=sys.stderr)
         return True
     partial = _partial_staged_paths(repo)
     if partial:
-        print("unstaged index/worktree mismatch on staged file(s): " + ", ".join(partial), file=sys.stderr)
+        print(str(M("hookgate.partial_staged", paths=", ".join(partial))), file=sys.stderr)
         return True
-    if os.path.isfile(os.path.join(repo, doc)):
-        rc, out = _sh([sys.executable, facts, "--render-doc"], cwd=repo)
-        if rc != 0:
-            if out:
-                print(out, file=sys.stderr)
-            return True
-        if _stage_rendered_docs(repo, doc):
-            return True
     return False
 
 
@@ -179,7 +157,7 @@ def run(phase, repo):
         print(str(M("hookgate.repo_missing", repo=repo)), file=sys.stderr)
         return 2
     os.environ["GATE_REPO"] = repo
-    if _prepare(repo, knobs.get("REFLECT_DOC", root=repo)):
+    if _prepare(repo):
         return 1
     if _commit_readmes_together(repo):
         return 1
@@ -220,7 +198,7 @@ def _wrapper_body(name, phase):
 
 
 def _is_einfacht_hook(body):
-    return _HOOK_NAME in body or "gate.py" in body or "einfacht-gate.sh" in body
+    return _HOOK_NAME in body or "gate.py" in body
 
 
 def _read_hook(path):
@@ -246,7 +224,7 @@ def _remove_einfacht_hook(hooks, name):
 
 
 def install_chain(repo):
-    """Install chained `pre-commit` wrapper into `.git/hooks/` and clean stale Einfacht `pre-push` wrappers."""
+    """Install chained `pre-commit` wrapper into `.git/hooks/`."""
     hooks = _hooks_dir(repo)
     if not os.path.isdir(hooks):
         return 2, [str(M("install.no_hooks_dir", path=hooks))]
@@ -264,8 +242,6 @@ def install_chain(repo):
             fh.write(_wrapper_body(name, phase))
         _chmod_x(target)
         lines.append(str(M("install.installed_chain", name=name)))
-    for legacy_name in LEGACY_HOOKS:
-        lines.extend(_remove_einfacht_hook(hooks, legacy_name))
     lines.append(str(M("install.chain_done")))
     return 0, lines
 
@@ -277,7 +253,7 @@ def uninstall(repo):
     lines.append(str(M("install.legacy_removed")) if rc == 0
                  else str(M("install.legacy_was_not_set")))
     hooks = _hooks_dir(repo)
-    for name in (*PHASE_OF, *LEGACY_HOOKS):
+    for name in PHASE_OF:
         lines.extend(_remove_einfacht_hook(hooks, name))
     return 0, lines
 
@@ -393,14 +369,11 @@ def _t_instructions(d):
 
 def _t_chain(d):
     pre = os.path.join(_hooks_dir(d), "pre-commit")
-    push_h = os.path.join(_hooks_dir(d), "pre-push")
     open(pre, "w", encoding="utf-8").write("#!/bin/sh\necho mine\n")
-    open(push_h, "w", encoding="utf-8").write("#!/bin/sh\nexec python3 reflect-local/hook.py push .\n")
     _chmod_x(pre)
-    _chmod_x(push_h)
     rc, _l = install_chain(d)
     return (rc == 0 and os.path.isfile(pre + ".einfacht-prev")
-            and "hook.py" in _read_hook(pre) and not os.path.exists(push_h))
+            and "hook.py" in _read_hook(pre))
 
 
 def _t_uninstall(d):

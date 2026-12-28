@@ -12,7 +12,7 @@ fut=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=30)).i
 with tempfile.TemporaryDirectory() as d:
     subprocess.run(['git','init','-q',d],check=True)
     bp=pathlib.Path(d)/'.git'/'einfacht-receipt.json'
-    anc={'repo':'o/r','approver_pub':'pub','revoked_ids':['rev1'],'questions':{'questions/1.md':{'sha256':'t1'}}}
+    anc={'repo':'o/r','approver_pub':'pub','revoked_ids':['rev1'],'questions':{'questions/1.md':'t1'}}
     (pathlib.Path(d)/'ANCHORS.json').write_text(json.dumps(anc),encoding='utf-8')
     bp.write_text(json.dumps({'receipts':[{'action':'suite.release','repo':'o/r','target':'zreflect/SEAL.json','prev_sha256':'a','target_sha256':'b','expires_at':4102444800,'id':'old'},{'action':'question.modify','repo':'other/repo','target':'questions/1.md','prev_sha256':'a','target_sha256':'b','expires_at':fut,'id':'wrongrepo'},{'action':'question.modify','repo':'o/r','target':'questions/1.md','prev_sha256':'a','target_sha256':'b','expires_at':fut,'id':'rev1','sig':'s'}]}),encoding='utf-8')
     trust.gc_receipts(d)

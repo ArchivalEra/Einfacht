@@ -41,7 +41,17 @@ Not a YAML rival and not a workflow DSL — just a small JSON step format used b
 
 - **`argv`** (required): direct argument array for any executable (no allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig`, etc.). `python3` / `python` automatically use the current interpreter (`sys.executable`) — no `{}` placeholder syntax needed.
 - **`rc`** (optional, `0..255`, default `0`): the expected exit code — steps run **strictly serially** and stop on the first mismatch.
-- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": {"before"?: [...], "after"?: [...]}}}` — anchored in `ANCHORS.json`, reusing `{argv, rc?}` with no nesting) attaches serial per-step hooks: a matching `before` block (`0`) skips `execute` and `after` (mismatch/crash runs `execute`); `execute` stdout is isolated and failure skips `after`. Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
+- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}` — anchored in `ANCHORS.json`, no nesting, no `after`) attaches serial per-step guards executed via `zreflect/steps.py` (`run_step`, `run_steps_serial`): each guard receives `EINFACHT_STEP`, and if **all** attached fields return `0`, `execute` is skipped; the first failure/timeout/error short-circuits remaining fields, logs `<field>!=0` / `<field>=timeout` / `<field>=error` to `stderr`, and runs `execute` with `EINFACHT_STEP` removed (no hidden run cache). Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
+
+## 🏗️ Locked rank-0 foundation
+
+Three stdlib-only, zero-suite-import rank-0 modules form the locked base layer:
+
+| Module | Scope | Contract |
+|---|---|---|
+| [zreflect/knobs.py](zreflect/knobs.py) | Repo-level config | Single `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `bool`, `value`), `knobs.json` resolution with env bans (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), strict-bool `REFLECT_PARALLEL`, `positive_number`, `get_list`, `get_optional`, `dir_name`, and `REFLECT_PHASES` |
+| [zreflect/meta.py](zreflect/meta.py) | Entry-level AST | Sole literal-dict parser, validator, and directory discoverer for `GATE = {...}` and `MODULE = {"selftest": bool}` (`parse_file`, `is_gate_file`, `discover_dir`, `discover_all`) |
+| [zreflect/steps.py](zreflect/steps.py) | Step-level runner | Pure `{argv, rc?}` and flat `steps.json` AND-skip interpreter exposing `run_step` and `run_steps_serial` (`Popen(shell=False)`, timeout, process-tree kill, depth guard, no hidden run cache) |
 
 ## 🧭 Evolution
 
@@ -57,6 +67,7 @@ Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live
 | `2026-12-18`–`2026-12-25` | `shell=False`, pluggable gates & parallel CI | Added `--auto` polling and `macos-latest` CI; migrated questions, rules, and facts to byte-0 JSON headers and shared `gate.run_steps` (`shell=False`); added pluggable `check_arch`, `check_contracts`, and `check_deadcode` gates; unified parallel runs behind explicit `REFLECT_PARALLEL` in `knobs.json`, split `gates.yml` into 3 parallel jobs, and gated OIDC attestations on passing `gates` + `readme-sync`. |
 | `2026-12-26` | Pruning & optional parallel knob | Retired 12 wrapper/theater gates (Q88) and switched `REFLECT_PARALLEL` to an optional strict JSON bool (defaults to `false` when omitted). |
 | `2026-12-27` | `file.edit`, frozen `steps` & JSON-only state | Consolidated the control plane into `knobs.json`, elevated `suite.switch` to owner-only, collapsed non-owner approval actions into `file.edit` (keeping legacy verification aliases), froze `steps` at `[{argv, rc?}]` without `contains`/`not_contains`/`env` or an `argv[0]` allowlist, migrated `{python}` to `python3`, stripped dead/timestamp fields, and retired rendered `STATE.md`/`PRINCIPLES.md` views in favor of `FACTS.json` + `reflect-local/principles.json`. |
+| `2026-12-28` | Locked rank-0 trio & slimmed `gate.py` | Locked the zero-suite-import rank-0 foundation: `zreflect/knobs.py` (`REGISTRY`, `knobs.json`, env bans, `positive_number`, `get_list`, `get_optional`, `dir_name`, `REFLECT_PHASES`), `zreflect/meta.py` (literal-dict `GATE`/`MODULE` discovery dropping `name_dependent`, `name`/`desc`, and prose `off_reason`, Q93), and `zreflect/steps.py` (`run_step`/`run_steps_serial`, flat AND-skip `steps.json`, `EINFACHT_STEP`, `stderr` tags, `Popen`/timeout/kill-tree/depth, no run cache, Q92); trimmed `zreflect/gate.py` from 1,392 lines to its shared platform core while preserving entry-level `parallel` (Q94). |
 
 ## 🗂️ Repository map
 

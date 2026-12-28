@@ -10,7 +10,7 @@ from typing import Any
 
 import gate
 import knobs
-from gate import module_meta, selftest
+from gate import selftest
 from i18n import M
 
 _GLOBAL_FALLBACK_FILES = frozenset({
@@ -36,40 +36,21 @@ def _norm(path):
     return p.lstrip("/")
 
 
-def _split_list(val):
-    return [_norm(x.strip()) for x in str(val or "").split(",") if x.strip()]
-
-
-def _knob_val(name, knob_values):
-    if knob_values is not None:
-        return str(knob_values.get(name) or knobs.REGISTRY.get(name, ("", "", ""))[1] or "")
-    return str(knobs.get(name) or "") if name in knobs.REGISTRY else ""
-
-
-def _history_knob_path(knob_values):
-    if knob_values is not None:
-        raw_h = knob_values.get("REFLECT_HISTORY")
-        val = (knobs.REGISTRY["REFLECT_HISTORY"][1] if raw_h is None else str(raw_h)).strip()
-    else:
-        val = knobs.history_name()
-    return _norm(val).rstrip("/")
-
-
 def _knob_paths(knob_values=None):
-    hpath = _history_knob_path(knob_values)
+    hpath = _norm(knobs.get_optional("REFLECT_HISTORY", overrides=knob_values)).rstrip("/")
     mapping: dict[str, tuple[str, Any]] = {}
-    for k, (kind, _dflt, _sem) in knobs.REGISTRY.items():
+    for k in knobs.REGISTRY:
         if k == "REFLECT_HISTORY":
             continue
+        kind = knobs.kind(k)
         if kind == "list":
-            raw_v = (knob_values.get(k) if knob_values is not None else knobs.raw(k)) if k == "REFLECT_READMES" else None
-            val = _knob_val(k, knob_values) if raw_v is None else raw_v
-            mapping[k] = ("set", set(_split_list(val)))
+            items = knobs.get_list(k, empty_means_off=(k == "REFLECT_READMES"), overrides=knob_values)
+            mapping[k] = ("set", {_norm(x) for x in items if _norm(x)})
         elif kind == "dir":
-            p = _norm(_knob_val(k, knob_values)).rstrip("/")
+            p = _norm(knobs.get(k, overrides=knob_values)).rstrip("/")
             mapping[k] = ("prefix", (p + "/") if p else "")
         elif kind == "file":
-            mapping[k] = ("exact", _norm(_knob_val(k, knob_values)))
+            mapping[k] = ("exact", _norm(knobs.get(k, overrides=knob_values)))
     if hpath and os.path.isdir(os.path.join(knobs.repo_root(), hpath)):
         mapping["REFLECT_HISTORY"] = ("prefix", hpath + "/")
     else:
@@ -198,7 +179,7 @@ def _classify_question_path(rel, qprefix, docs_set, readmes_set):
     if rel.startswith("reflect-local/settlers/") and rel.endswith(".py"):
         return "settler"
     if (rel in readmes_set or rel in _QUESTION_IGNORED_FILES
-            or (rel in docs_set and rel != "PRINCIPLES.md")
+            or rel in docs_set
             or (rel.startswith(".github/") and not rel.startswith(".github/workflows/"))):
         return "ignore"
     return "full"
@@ -211,10 +192,13 @@ def affected_questions(changed_paths, question_texts, knob_values=None):
     normed = [_norm(p) for p in changed_paths if _norm(p)]
     if not normed:
         return set()
-    qdir = _norm(_knob_val("REFLECT_QUESTIONS", knob_values)).rstrip("/")
+    qdir = _norm(knobs.get("REFLECT_QUESTIONS", overrides=knob_values)).rstrip("/")
     qprefix = (qdir + "/") if qdir else ""
-    docs_set = set(_split_list(_knob_val("REFLECT_DOCS", knob_values)))
-    readmes_set = set(_split_list(_knob_val("REFLECT_READMES", knob_values)))
+    docs_set = {_norm(x) for x in knobs.get_list("REFLECT_DOCS", overrides=knob_values) if _norm(x)}
+    readmes_set = {
+        _norm(x) for x in knobs.get_list("REFLECT_READMES", empty_means_off=True, overrides=knob_values)
+        if _norm(x)
+    }
     settlers: list[str] = []
     picked: set[str] = set()
     for rel in normed:
@@ -411,9 +395,7 @@ def main(argv):
     return 2
 
 
-MODULE = module_meta("Affected gate selector",
-                     "deep mechanical selector (declarative gate scopes + knobs, fail-closed on suite/git)",
-                     selftest=True)
+MODULE = {"selftest": True}
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

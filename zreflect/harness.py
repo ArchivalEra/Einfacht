@@ -27,8 +27,8 @@ is the other way around: **registration is discovered**, not remembered
 """
 from __future__ import annotations
 
+import ast
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -42,10 +42,6 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Machine summary line: the criterion lives in `machine.is_summary()` (single
 # source of truth).
-
-# Selftest advertisement marker: present = this file claims it can be proven
-# via `--selftest`.
-ADVERT = re.compile(r"(main_selftest_or|--selftest)")
 
 
 def _run(argv, cwd=None, env=None):
@@ -83,11 +79,70 @@ def _has_summary(text):
     return False
 
 
+def _local_dir(repo):
+    import knobs  # noqa: PLC0415
+    return os.path.join(repo, knobs.dir_name("REFLECT_LOCAL_DIR", repo))
+
+
+def _derive_gates(repo):
+    """Discover gate dicts and missing declarations across `zreflect/` and local dir."""
+    import registry  # noqa: PLC0415
+    return registry.gates(os.path.join(repo, "zreflect"), local_dir=_local_dir(repo))
+
+
 def _derive_listing(repo):
     """Derive the gate listing from `registry.gates` (in-process, discovered)."""
-    import registry  # noqa: PLC0415
-    gs, missing = registry.gates(os.path.join(repo, "zreflect"))
+    gs, missing = _derive_gates(repo)
     return [g["file"] for g in gs], missing
+
+
+def _derive_plugins(repo, gate_files=None):
+    import registry  # noqa: PLC0415
+    names = registry.plugins(_local_dir(repo))
+    if gate_files is None:
+        gs, _ = _derive_gates(repo)
+        gate_files = {g["file"] for g in gs}
+    return [p for p in names if p not in gate_files]
+
+
+def _parallel_pref(repo):
+    import knobs  # noqa: PLC0415
+    par, err = knobs.parallel_with_status(repo)
+    if err is not None:
+        return False, str(err)
+    return bool(par), None
+
+
+def _has_selftest_advert(path):
+    import meta  # noqa: PLC0415
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            tree = ast.parse(fh.read(), filename=path)
+    except (OSError, SyntaxError):
+        return False
+    return meta.has_selftest_ast(tree)
+
+
+def _gate_parallel_map(repo, listing, known_gates=None):
+    if known_gates is not None:
+        return {g["file"]: g.get("parallel") for g in known_gates}
+    import meta  # noqa: PLC0415
+    par_map: dict[str, bool | None] = {}
+    for rel in listing:
+        g_decl, _m_decl, _tree = meta.parse_file(os.path.join(repo, rel), rel)
+        par_val = g_decl.get("parallel") if g_decl is not None else None
+        par_map[rel] = par_val if isinstance(par_val, bool) else None
+    return par_map
+
+
+def _exec_tasks(repo, tasks, use_par):
+    import gate  # noqa: PLC0415
+    return gate.run_owners(
+        tasks,
+        lambda t: (t[0], _run_selftest_target(repo, t[1], check_advert=t[2], env=t[3])),
+        parallel_of=lambda t: t[4],
+        default_parallel=use_par,
+    )
 
 
 def _ok_msg(path, out):
@@ -101,13 +156,8 @@ def _run_selftest_target(repo, rel, *, cmd=None, check_advert=False, env=None):
     f = os.path.join(repo, rel)
     if not os.path.isfile(f):
         return False, [str(M("harness.missing_file", file=rel))]
-    if check_advert:
-        try:
-            text = open(f, encoding="utf-8", errors="replace").read()
-        except OSError:
-            text = ""
-        if not ADVERT.search(text):
-            return False, [str(M("harness.no_selftest_entry", file=rel))]
+    if check_advert and not _has_selftest_advert(f):
+        return False, [str(M("harness.no_selftest_entry", file=rel))]
     argv = cmd or [sys.executable, f, "--selftest"]
     rc, out = _run(argv, cwd=repo, env=env)
     if rc != 0:
@@ -124,56 +174,34 @@ def run_gates(repo, listing=None):
     the real repo); None => derived from `registry`.
     """
     missing_decl: list[str] = []
+    known_gates = None
     if listing is None:
-        listing, missing_decl = _derive_listing(repo)
-    n = bad = 0
-    lines = []
-    for rel in missing_decl:
-        lines.append(str(M("registry.missing_declaration", files=rel)))
-        bad += 1
-    import gate  # noqa: PLC0415
-    import knobs  # noqa: PLC0415
+        known_gates, missing_decl = _derive_gates(repo)
+        listing = [g["file"] for g in known_gates]
+    use_par, par_err = _parallel_pref(repo)
+    if par_err is not None:
+        return False, 0, 1, [par_err]
+    par_map = _gate_parallel_map(repo, listing, known_gates)
     env = {**os.environ, "GATE_REPO": repo}
-    par, err = knobs.parallel_with_status(repo)
-    use_par = bool(par) if err is None else False
-    results = gate.pool_map(
-        listing,
-        lambda r: _run_selftest_target(repo, r, check_advert=True, env=env),
-        parallel=use_par,
-    )
-    for passed, out in results:
-        lines += out
-        n += 1
-        if not passed:
-            bad += 1
+    tasks = [("gate", r, True, env, par_map.get(r)) for r in listing]
+    results = [r for _k, r in _exec_tasks(repo, tasks, use_par)]
+    ok, lines = _format_gate_section(missing_decl, results)
+    n = len(results)
+    bad = len(missing_decl) + sum(0 if passed else 1 for passed, _ in results)
     if n == 0:
-        # Zero-value guard: not a single gate discovered => fail (empty input is not a pass).
-        lines.append(str(M("harness.no_gates_found")))
-        return False, n, bad + 1, lines
-    if bad:
-        lines.append(str(M("harness.some_failed", count=n, bad=bad)))
-        return False, n, bad, lines
-    lines.append(str(M("harness.all_can_red", count=n)))
-    return True, n, bad, lines
+        bad += 1
+    return ok, n, bad, lines
 
 
 def run_plugins(repo):
-    """Pluggable plugins + named specials (roster derived from registry). Returns `(ok, lines)`."""
-    import knobs  # noqa: PLC0415
-    import registry  # noqa: PLC0415
-    names = registry.plugins(os.path.join(repo, knobs.local_dir_name(repo)))
-    lines = []
-    bad = 0
-    for p in names:
-        f = os.path.join(repo, p)
-        cmd = ["sh", f, "--selftest"] if p.endswith(".sh") else [sys.executable, f, "--selftest"]
-        ok, out_lines = _run_selftest_target(repo, p, cmd=cmd)
-        lines += out_lines
-        bad += 0 if ok else 1
-    if not names:
-        lines.append(str(M("harness.no_plugins")))
-        return False, lines
-    return bad == 0, lines
+    """Pluggable plugins (roster derived from registry, excluding gate files). Returns `(ok, lines)`."""
+    use_par, par_err = _parallel_pref(repo)
+    if par_err is not None:
+        return False, [par_err]
+    names = _derive_plugins(repo)
+    tasks = [("plugin", p, False, None, None) for p in names]
+    results = [r for _k, r in _exec_tasks(repo, tasks, use_par)]
+    return _format_plugin_section(names, results)
 
 
 _LANG_INVARIANT_MODULES = frozenset({"facts.py", "trust.py"})
@@ -181,36 +209,15 @@ _LANG_INVARIANT_MODULES = frozenset({"facts.py", "trust.py"})
 
 def run_modules(repo, *, lang_smoke=False):
     """Platform modules' selftests (set difference: gates' selftests already ran in `run_gates`)."""
-    import registry  # noqa: PLC0415
-    z = os.path.join(repo, "zreflect")
-    _, undeclared = registry.modules(z)
-    if undeclared:
-        return False, [str(M("registry.undeclared_module", files=", ".join(undeclared)))]
-    mods, missing = registry.selftest_modules(z)
-    if missing:
-        return False, [str(M("harness.no_selftest_entry", file=m)) for m in missing]
-    gs, _ = registry.gates(z)
-    gates = {g["file"] for g in gs}
-    lines = []
-    n = bad = 0
-    import gate  # noqa: PLC0415
-    import knobs  # noqa: PLC0415
-    targets = [m for m in mods if m not in gates
-               and (not lang_smoke or os.path.basename(m) not in _LANG_INVARIANT_MODULES)]
-    results = gate.pool_map(
-        targets,
-        lambda m: _run_selftest_target(repo, m),
-        parallel=knobs.parallel_default(repo),
-    )
-    for ok, mod_lines in results:
-        n += 1
-        lines += mod_lines
-        if not ok:
-            bad += 1
-    if n == 0:
-        lines.append(str(M("harness.no_modules_found")))
-        return False, lines
-    return bad == 0, lines
+    use_par, par_err = _parallel_pref(repo)
+    if par_err is not None:
+        return False, [par_err]
+    targets, err_lines = _prepare_module_targets(repo, lang_smoke=lang_smoke)
+    if targets is None:
+        return False, err_lines
+    tasks = [("module", m, False, None, None) for m in targets]
+    results = [r for _k, r in _exec_tasks(repo, tasks, use_par)]
+    return _format_module_section(targets, results)
 
 
 def _section(heading, runner):
@@ -224,8 +231,7 @@ def _section(heading, runner):
 
 def _run_affected_gates(repo):
     import impact  # noqa: PLC0415
-    import registry  # noqa: PLC0415
-    gs, _ = registry.gates(os.path.join(repo, "zreflect"))
+    gs, _ = _derive_gates(repo)
     plan = impact.affected_plan(impact.git_changed_files(repo), gs)
     print(str(M("registry.affected_plan", selected=len(plan["selected"]),
                 total=plan["total"], reason=plan["reason"])))
@@ -296,28 +302,20 @@ def _format_module_section(targets, results):
 
 def _run_all_sections(repo, *, lang_smoke=False):
     """Run gates, plugins, and modules in one shared pool while printing identical sections."""
-    import gate  # noqa: PLC0415
-    import knobs  # noqa: PLC0415
-    import registry  # noqa: PLC0415
-    listing, missing_decl = _derive_listing(repo)
-    plugins = registry.plugins(os.path.join(repo, knobs.local_dir_name(repo)))
+    use_par, par_err = _parallel_pref(repo)
+    if par_err is not None:
+        from gate import fatal  # noqa: PLC0415
+        return fatal(par_err)
+    known_gates, missing_decl = _derive_gates(repo)
+    plugins = _derive_plugins(repo, {g["file"] for g in known_gates})
     mod_targets, mod_err = _prepare_module_targets(repo, lang_smoke=lang_smoke)
     gate_env = {**os.environ, "GATE_REPO": repo}
-    tasks: list[tuple[str, str, list[str] | None, bool, dict[str, str] | None]] = [
-        ("gate", r, None, True, gate_env) for r in listing
+    tasks: list[tuple[str, str, bool, dict[str, str] | None, bool | None]] = [
+        ("gate", g["file"], True, gate_env, g.get("parallel")) for g in known_gates
     ]
-    for p in plugins:
-        fp = os.path.join(repo, p)
-        cmd = ["sh", fp, "--selftest"] if p.endswith(".sh") else [sys.executable, fp, "--selftest"]
-        tasks.append(("plugin", p, cmd, False, None))
-    tasks += [("module", m, None, False, None) for m in (mod_targets or ())]
-    par, err = knobs.parallel_with_status(repo)
-    use_par = bool(par) if err is None else False
-    raw = gate.pool_map(
-        tasks,
-        lambda t: (t[0], _run_selftest_target(repo, t[1], cmd=t[2], check_advert=t[3], env=t[4])),
-        parallel=use_par,
-    )
+    tasks += [("plugin", p, False, None, None) for p in plugins]
+    tasks += [("module", m, False, None, None) for m in (mod_targets or ())]
+    raw = _exec_tasks(repo, tasks, use_par)
     g_res = [r for k, r in raw if k == "gate"]
     p_res = [r for k, r in raw if k == "plugin"]
     m_res = [r for k, r in raw if k == "module"]
@@ -325,8 +323,9 @@ def _run_all_sections(repo, *, lang_smoke=False):
     p_ok, p_lines = _format_plugin_section(plugins, p_res)
     m_ok, m_lines = ((False, mod_err) if mod_targets is None else _format_module_section(mod_targets, m_res))
     rc = _section("harness.heading", lambda: (g_ok, g_lines))
-    rc = rc or _section("harness.plugins_heading", lambda: (p_ok, p_lines))
-    return rc or _section("harness.modules_heading", lambda: (m_ok, m_lines))
+    r_p = _section("harness.plugins_heading", lambda: (p_ok, p_lines))
+    r_m = _section("harness.modules_heading", lambda: (m_ok, m_lines))
+    return max(rc, r_p, r_m)
 
 
 def main(argv):
@@ -451,12 +450,7 @@ def _selftest():
     return selftest(M("gate.title.harness"), _cases())
 
 
-from gate import module_meta  # noqa: E402
-
-MODULE = module_meta(
-    "gate selftest harness",
-    "discover and run every gate's --selftest (must be able to red + must emit a machine summary line) + plugins + platform modules",
-    selftest=True)
+MODULE = {"selftest": True}
 
 if __name__ == "__main__":
     from gate import activate_or_fatal  # noqa: PLC0415

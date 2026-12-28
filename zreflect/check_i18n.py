@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate  # noqa: E402
 import i18n  # noqa: E402
 import knobs  # noqa: E402
-from gate import fatal, finish, main_selftest_or, meta, repo  # noqa: E402
+from gate import fatal, finish, main_selftest_or, repo  # noqa: E402
 from i18n import CJK_LO, LINE_BREAKS, M, han  # noqa: E402
 
 DEFAULT_ROOTS = ("zreflect",)
@@ -28,7 +28,7 @@ def non_ascii_prose(text):
             if ord(c) > 127 and c not in PROSE_MARKS]
 
 
-_EXEMPT_CALLS = ("meta", "module_meta", "Rule", "compile",
+_EXEMPT_CALLS = ("Rule", "compile",
                  "startswith", "endswith", "match", "search", "fullmatch", "find")
 _SEM_RE = re.compile(r'"(knobs\.sem\.[a-z0-9_.]+)"')
 _SELFTEST_CODE_PREFIXES = ("probe.", "gate.off.body")
@@ -249,8 +249,8 @@ def _extract_codes(tree, src):
 
 def _audit_paths(paths):
     if not paths:
-        return [M("i18n_cover.empty_scan")], set()
-    out, codes = [], set()
+        return [M("i18n_cover.empty_scan")], set(), set()
+    out, codes, refs = [], set(), set()
     for name, _src in paths:
         if any(b in name for b in LINE_BREAKS):
             out.append(M("i18n_cover.filename_has_line_break",
@@ -269,7 +269,8 @@ def _audit_paths(paths):
         out += _non_literal_code_problems(name, tree, fixture_lines=fix_lines, pinned_lines=pin_lines)
         out += _plain_english_problems(name, src, tree, doc_lines=doc_lines, fixture_lines=fix_lines, pinned_lines=pin_lines)
         codes |= _extract_codes(tree, src)
-    return out, codes
+        refs |= _string_literals(tree, doc_nodes)
+    return out, codes, refs
 
 
 def problems(paths):
@@ -301,15 +302,7 @@ def used_codes(paths=None):
 
 def used_literals(paths=None):
     """Collect all non-docstring string literals referenced in suite sources."""
-    refs: set[str] = set()
-    for _name, src in (_default_source_paths() if paths is None else paths):
-        try:
-            tree = ast.parse(src)
-        except SyntaxError:
-            continue
-        doc_nodes, _ = _docstring_both(tree)
-        refs |= _string_literals(tree, doc_nodes)
-    return refs
+    return _audit_paths(_default_source_paths() if paths is None else paths)[2]
 
 
 def _load_tables(langs, load):
@@ -322,32 +315,35 @@ def _load_tables(langs, load):
     return tables, None
 
 
-def _filter_served(langs, served, count):
-    missing_srv = [l for l in served if l not in langs]
-    if missing_srv:
-        return None, [M("knobs.pack_missing_code", lang=l, count=count, codes="*")
-                      for l in sorted(missing_srv)]
-    return [l for l in langs if l in served], None
-
-
-def pack_coverage_problems(codes=None, loader=None, discovery=None):
-    """Ensure every code used by core source exists in every served/installed pack."""
+def _load_served_tables(loader=None, discovery=None, *, missing_count=1, missing_as_unreadable=False):
     load = loader if loader is not None else i18n.load_pack
-    codes = used_codes() if codes is None else set(codes)
     try:
         langs = list((discovery or i18n.installed_langs)())
     except i18n.PacksUnreadable as e:
-        return [M("knobs.pack_unreadable", lang="*", error=e)]
-    served = () if discovery is not None else knobs.served_langs()
+        return None, [M("knobs.pack_unreadable", lang="*", error=e)]
+    served = () if discovery is not None else knobs.get_list("REFLECT_LANGS")
     if served:
-        langs, err = _filter_served(langs, served, len(codes) or 1)
-        if err is not None:
-            return err
-    if not codes or not langs:
+        missing_srv = sorted(l for l in served if l not in langs)
+        if missing_srv:
+            if missing_as_unreadable:
+                return None, [M("knobs.pack_unreadable", lang=missing_srv[0], error="missing")]
+            return None, [M("knobs.pack_missing_code", lang=l, count=missing_count, codes="*")
+                          for l in missing_srv]
+        langs = [l for l in langs if l in served]
+    if not langs:
+        return {}, None
+    return _load_tables(sorted(langs), load)
+
+
+def pack_coverage_problems(codes=None, loader=None, discovery=None, *, tables=None):
+    """Ensure every code used by core source exists in every served/installed pack."""
+    codes = used_codes() if codes is None else set(codes)
+    if tables is None:
+        tables, load_err = _load_served_tables(loader, discovery, missing_count=len(codes) or 1)
+        if load_err is not None:
+            return load_err
+    if not codes or not tables:
         return []
-    tables, load_err = _load_tables(sorted(langs), load)
-    if load_err is not None:
-        return load_err
     out = []
     for lang, table in tables.items():
         missing = sorted(codes - set(table))
@@ -357,24 +353,15 @@ def pack_coverage_problems(codes=None, loader=None, discovery=None):
     return out
 
 
-def pack_orphan_problems(refs=None, loader=None, discovery=None):
+def pack_orphan_problems(refs=None, loader=None, discovery=None, *, tables=None):
     """Ensure every key in every served/installed pack is referenced by a source literal."""
-    load = loader if loader is not None else i18n.load_pack
     refs = used_literals() if refs is None else set(refs)
-    try:
-        langs = list((discovery or i18n.installed_langs)())
-    except i18n.PacksUnreadable as e:
-        return [M("knobs.pack_unreadable", lang="*", error=e)]
-    served = () if discovery is not None else knobs.served_langs()
-    if served:
-        langs, err = _filter_served(langs, served, 1)
-        if err is not None:
-            return err
-    if not langs:
+    if tables is None:
+        tables, load_err = _load_served_tables(loader, discovery, missing_count=1)
+        if load_err is not None:
+            return load_err
+    if not tables:
         return []
-    tables, load_err = _load_tables(sorted(langs), load)
-    if load_err is not None:
-        return load_err
     out = []
     for lang, table in tables.items():
         orphans = sorted(set(table) - refs)
@@ -384,29 +371,14 @@ def pack_orphan_problems(refs=None, loader=None, discovery=None):
     return out
 
 
-def _resolve_pack_langs(discovery):
-    langs = list((discovery or i18n.installed_langs)())
-    served = () if discovery is not None else knobs.served_langs()
-    if not served:
-        return langs, None
-    missing = [l for l in served if l not in langs]
-    if missing:
-        return [], [M("knobs.pack_unreadable", lang=missing[0], error="missing")]
-    return list(served), None
-
-
-def pack_sync_problems(loader=None, discovery=None):
+def pack_sync_problems(loader=None, discovery=None, *, tables=None):
     """Verify installed language packs agree on key sets, percent formatting, and placeholders."""
-    load = loader if loader is not None else i18n.load_pack
-    try:
-        langs, served_err = _resolve_pack_langs(discovery)
-    except i18n.PacksUnreadable as e:
-        return [M("knobs.pack_unreadable", lang="*", error=e)]
-    if served_err:
-        return served_err
-    tables, err = _load_tables(langs, load)
-    if err or not tables:
-        return err or []
+    if tables is None:
+        tables, err = _load_served_tables(loader, discovery, missing_as_unreadable=True)
+        if err is not None:
+            return err
+    if not tables:
+        return []
     if not any(tables.values()):
         return [M("knobs.pack_sync_empty", pack_dir=i18n.pack_dir())]
     ref_lang = sorted(tables)[0]
@@ -458,11 +430,15 @@ def run(argv=None):
         paths = _default_source_paths()
         if not paths:
             return fatal(M("i18n_cover.scan_empty_dir", root=", ".join(roots)))
-    probs, codes = _audit_paths(paths)
+    probs, codes, refs = _audit_paths(paths)
     if not configured:
-        probs += pack_sync_problems()
-        probs += pack_coverage_problems(codes)
-        probs += pack_orphan_problems(used_literals(paths))
+        tables, load_err = _load_served_tables(missing_as_unreadable=True)
+        if load_err is not None:
+            probs += load_err
+        else:
+            probs += pack_sync_problems(tables=tables)
+            probs += pack_coverage_problems(codes, tables=tables)
+            probs += pack_orphan_problems(refs, tables=tables)
     return finish(M("i18n_cover.title"), probs, M("i18n_cover.ok", files=len(paths)))
 
 
@@ -517,7 +493,7 @@ def _real_packs_in_sync_ok():
 def _cases():
     s = "".join(chr(CJK_LO + i) for i in range(4))
     pinned_fn = 'def r(w):\n    """PINNED: %s pinned, exact."""\n    return "%s"\n' % (s * 3, s[:2])
-    good = '"""doc %s"""\nfrom i18n import M\ndef f(x):\n    return M("replay.no_cmd", key=x)\n' % s
+    good = '"""doc %s"""\nfrom i18n import M\ndef f(x):\n    return M("replay.no_steps", key=x)\n' % s
     bare = 'def f(x):\n    return "%s"  # %s\n' % (s, s)
     fix_bad = 'def _cases():\n    S = "%s"\n    return [("ok", lambda: S == S)]\n' % s
     fix_lbl = 'def _cases():\n    return [("ok.lbl%s", lambda: True)]\n' % s
@@ -586,10 +562,8 @@ def _cases():
     ]
 
 
-GATE = meta("language coverage gate",
-            "zero-language core output via M(code) and optional language pack sync/coverage",
-            knobs=("REFLECT_I18N_ROOT", "REFLECT_I18N", "REFLECT_LANGS"),
-            scopes=("zreflect/*.py", "zreflect/lang/*.json"))
+GATE = {"knobs": ("REFLECT_I18N_ROOT", "REFLECT_I18N", "REFLECT_LANGS"),
+        "scopes": ("zreflect/*.py", "zreflect/lang/*.json")}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.i18n_cover"), _cases, run))

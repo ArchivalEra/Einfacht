@@ -41,7 +41,17 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 
 - **`argv`**（必填）：参数数组，任意可执行程序都行（无白名单——`python3`、`bash`、`node`、`cargo`、`uv`、`zig` 等均可）。`python3` / `python` 会自动映射到当前解释器（`sys.executable`），无需 `{}` 占位符语法。
 - **`rc`**（可选，`0..255`，默认 `0`）：期望退出码——`steps` 内部**严格串行**，首错即停。
-- **默认拒收多余键**：出现未知字段直接报错。可选仓级 `steps.json`（`{"fields": {"<name>": {"before"?: [...], "after"?: [...]}}}`，纳入 `ANCHORS.json`，直接复用 `{argv, rc?}` 且禁止嵌套）给单条 step 挂载串行钩子：`before` 整块命中（`0`）跳过 `execute` 与 `after`（未命中/崩溃照常跑 `execute`）；`execute` 输出严格隔离，失败不跑 `after`。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
+- **默认拒收多余键**：出现未知字段直接报错。可选仓级 `steps.json`（`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`，纳入 `ANCHORS.json`，禁止嵌套、无 `after`）通过 `zreflect/steps.py`（`run_step`、`run_steps_serial`）挂载串行前置守卫：每个守卫接收 `EINFACHT_STEP`，挂载字段**全返回 `0`** 时跳过 `execute`；首个失败/超时/硬错误立即短路，原因（`<field>!=0` / `<field>=timeout` / `<field>=error`）写入 `stderr`，随后移除 `EINFACHT_STEP` 并执行 `execute`（无隐式运行缓存）。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
+
+## 🏗️ 锁定的 Rank-0 底座
+
+三个仅依赖标准库、零套件导入的 rank-0 模块构成锁定的底层契约：
+
+| 模块 | 层级 | 契约 |
+|---|---|---|
+| [zreflect/knobs.py](zreflect/knobs.py) | 仓级配置 | 单一 `REGISTRY`（`file`、`list`、`dir`、`path`、`number`、`bool`、`value`）、`knobs.json` 解析与环境变量禁令（`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`）、严格布尔 `REFLECT_PARALLEL`、`positive_number`、`get_list`、`get_optional`、`dir_name` 及 `REFLECT_PHASES` |
+| [zreflect/meta.py](zreflect/meta.py) | 条目级 AST | `GATE = {...}` 与 `MODULE = {"selftest": bool}` 顶层字面量字典的唯一解析器、校验器与目录发现器（`parse_file`、`is_gate_file`、`discover_dir`、`discover_all`） |
+| [zreflect/steps.py](zreflect/steps.py) | 单步执行器 | 纯净的 `{argv, rc?}` 与扁平 `steps.json` AND-skip 解释器，导出 `run_step` 和 `run_steps_serial`（`Popen(shell=False)`、超时、杀进程树、深度守卫、无隐式运行缓存） |
 
 ## 🧭 演进历程
 
@@ -57,6 +67,7 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 | `2026-12-18`–`2026-12-25` | `shell=False`、可插拔闸门与并行 CI | 加上 `--auto` 轮询与 `macos-latest` CI；题单、原则和台账统一迁到第 0 字节 JSON 头和公共 `gate.run_steps`（`shell=False`）；新增可插拔 `check_arch` / `check_contracts` / `check_deadcode`；并行执行收口为 `knobs.json` 必填 `REFLECT_PARALLEL`，`gates.yml` 拆成 3 个并行 job，OIDC 发版证明改为等 `gates` 和 `readme-sync` 全绿再签。 |
 | `2026-12-26` | 精简退役与可选并行旋钮 | 批量退役 12 个封装/表演性闸门（Q88），并将 `REFLECT_PARALLEL` 改为可选严格 JSON 布尔值（缺省默认 `false`）。 |
 | `2026-12-27` | `file.edit`、定格 `steps` 与纯 JSON 状态 | 控制面收归 `knobs.json`，`suite.switch` 升为 owner-only；普通审批收拢为 `file.edit`（保留旧名兼容）；`steps` 定格为 `[{argv, rc?}]` 并移除 `contains`/`not_contains`/`env` 与白名单；`{python}` 迁为 `python3`；砍掉时间戳等死字段，并退役 `STATE.md`/`PRINCIPLES.md` 渲染视图，只留 JSON 唯一真源。 |
+| `2026-12-28` | 锁定 Rank-0 三件套与 `gate.py` 瘦身 | 锁定零套件导入的 rank-0 底座：`zreflect/knobs.py`（`REGISTRY`、`knobs.json`、环境禁令、`positive_number`、`get_list`、`get_optional`、`dir_name`、`REFLECT_PHASES`）、`zreflect/meta.py`（字面量字典 `GATE`/`MODULE` 发现器，删 `name_dependent`、`name`/`desc` 与散文 `off_reason`，Q93）、`zreflect/steps.py`（`run_step`/`run_steps_serial`、扁平 AND-skip `steps.json`、`EINFACHT_STEP`、`stderr` 原因、进程/超时/杀树/深度、删隐式运行缓存，Q92）；把 `zreflect/gate.py` 从 1,392 行砍回共享平台核心，保留条目级 `parallel`（Q94）。 |
 
 ## 🗂️ 仓库文件地图
 

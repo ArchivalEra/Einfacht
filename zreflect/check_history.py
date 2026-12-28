@@ -17,14 +17,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate  # noqa: E402
 import knobs  # noqa: E402
-from gate import main_selftest_or, meta, off  # noqa: E402
+from gate import main_selftest_or, off  # noqa: E402
 from i18n import M  # noqa: E402
 
 
 def location(root=None):
     """Absolute path of the history carrier (`REFLECT_HISTORY`)."""
-    raw_val = knobs.raw("REFLECT_HISTORY", root)
-    rel = raw_val.strip() if raw_val is not None else knobs.REGISTRY["REFLECT_HISTORY"][1]
+    rel = knobs.get_optional("REFLECT_HISTORY", root)
     if not rel:
         return ""
     return gate.repo_path(rel) if root is None else os.path.join(root, rel)
@@ -33,9 +32,9 @@ def location(root=None):
 def surfaces():
     """The scan surfaces the exemption must stay out of: `{knob: [paths]}`."""
     return {
-        "REFLECT_DOCS": list(knobs.docs_names()),
-        "REFLECT_READMES": list(knobs.readme_names()),
-        "REFLECT_QUESTIONS": [knobs.questions_path()],
+        "REFLECT_DOCS": knobs.get_list("REFLECT_DOCS"),
+        "REFLECT_READMES": knobs.get_list("REFLECT_READMES", empty_means_off=True),
+        "REFLECT_QUESTIONS": [knobs.repo_path("REFLECT_QUESTIONS") or ""],
         "REFLECT_FACTS": [knobs.get("REFLECT_FACTS")],
     }
 
@@ -132,14 +131,12 @@ def _cases():
     ]
 
 
-GATE = meta("History document",
-            "the one carrier where prose is allowed: must exist and stay off every scan surface",
-            knobs=("REFLECT_HISTORY", "REFLECT_DOCS",
-                   "REFLECT_READMES", "REFLECT_QUESTIONS", "REFLECT_FACTS"),
-            runs_at="start-of-work",
-            off_reason="a repo that keeps no history document states so by "
-                       "pointing REFLECT_HISTORY at nothing; the exemption then "
-                       "has no subject")
+GATE = {
+    "runs_at": "start-of-work",
+    "knobs": ("REFLECT_HISTORY", "REFLECT_DOCS",
+              "REFLECT_READMES", "REFLECT_QUESTIONS", "REFLECT_FACTS"),
+    "optional": True,
+}
 
 
 if __name__ == "__main__":

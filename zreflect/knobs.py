@@ -51,12 +51,12 @@ REGISTRY = {
     "REFLECT_OFF_GATES": ("list", "", "knobs.sem.reflect_off_gates"),
 }
 
-KINDS = ("file", "list", "dir", "path", "number", "flag", "bool", "value")
+KINDS = ("file", "list", "dir", "path", "number", "bool", "value")
 CONFIG_NAME = "knobs.json"
 PARALLEL_KNOB = "REFLECT_PARALLEL"
 RUNTIME_ENV_KNOBS = frozenset({"REFLECT_LANG"})
-FLAG_TRUTHY = ("1", "true", "yes", "on")
-FLAG_FALSY = ("0", "false", "no", "off")
+BUILTIN_PHASES = ("commit", "start-of-work")
+OPTIONAL_EMPTY_KNOBS = frozenset({"REFLECT_READMES", "REFLECT_HISTORY"})
 
 
 def _tool_root():
@@ -85,12 +85,14 @@ def knobs_table(rows=None):
     return "\n".join(lines)
 
 
-def off_gates(root=None):
-    """Pluggable gate names explicitly declared `OFF` via `REFLECT_OFF_GATES`."""
-    raw_val = raw("REFLECT_OFF_GATES", root)
-    if not raw_val or not raw_val.strip():
-        return []
-    return [s.strip() for s in raw_val.split(",") if s.strip()]
+def default(name) -> str:
+    """Return the registered default string for knob `name`."""
+    return REGISTRY[name][1]
+
+
+def kind(name) -> str:
+    """Return the registered kind for knob `name`."""
+    return REGISTRY[name][0]
 
 
 def load_json_dict(path):
@@ -106,15 +108,15 @@ def load_json_dict(path):
 
 
 def repo_config(root=None):
-    """Read optional `<repo>/knobs.json` stringifiable entries (skips strict-bool `REFLECT_PARALLEL`)."""
+    """Read optional `<repo>/knobs.json` string entries (skips strict-bool `REFLECT_PARALLEL`)."""
     path = os.path.join(repo_root(root), CONFIG_NAME)
     if not os.path.isfile(path):
         return {}
     data, err = load_json_dict(path)
     if err is not None or data is None:
         return {}
-    return {k: str(v).strip() for k, v in data.items()
-            if isinstance(k, str) and k != PARALLEL_KNOB and isinstance(v, (str, int, float, bool))}
+    return {k: v.strip() for k, v in data.items()
+            if isinstance(k, str) and k != PARALLEL_KNOB and isinstance(v, str)}
 
 
 def parallel_with_status(root=None):
@@ -151,52 +153,73 @@ def raw(name, root=None):
     return repo_config(root).get(name)
 
 
-def get(name, root=None):
+def get(name, root=None, *, overrides=None):
     """Read knob `name` (trimmed); empty/unset falls back to `REGISTRY[name][1]`."""
-    val = (raw(name, root) or "").strip()
-    return val or REGISTRY[name][1]
+    val = overrides.get(name) if overrides is not None else raw(name, root)
+    return ("" if val is None else str(val)).strip() or REGISTRY[name][1]
 
 
-def flag(name, root=None):
-    """Read a flag-kind knob as `True`, `False`, or `None` (unset/unrecognized)."""
-    val = (raw(name, root) or "").strip().lower()
-    if val in FLAG_TRUTHY:
-        return True
-    if val in FLAG_FALSY:
-        return False
-    return None
+def positive_number(name, root=None) -> tuple[float, str | None]:
+    """Parse knob `name` as a finite float > 0; return `(default, raw_val)` when invalid."""
+    import math  # noqa: PLC0415
+    fallback = float(REGISTRY[name][1])
+    raw_val = raw(name, root)
+    if raw_val is None or not str(raw_val).strip():
+        return fallback, None
+    try:
+        num = float(str(raw_val).strip())
+    except ValueError:
+        return fallback, raw_val
+    if not math.isfinite(num) or num <= 0:
+        return fallback, raw_val
+    return num, None
 
 
-def docs_names(root=None):
-    """Configured living document paths from `REFLECT_DOCS`."""
-    return [s.strip() for s in get("REFLECT_DOCS", root).split(",") if s.strip()]
+def get_list(name, root=None, *, empty_means_off=False, overrides=None) -> list[str]:
+    """Read a comma-separated list knob; optionally treat explicit empty string as `[]`."""
+    val = overrides.get(name) if overrides is not None else raw(name, root)
+    if val is None:
+        s = REGISTRY[name][1]
+    else:
+        s = str(val).strip()
+        if not s:
+            if empty_means_off:
+                return []
+            s = REGISTRY[name][1]
+    return [item.strip() for item in s.split(",") if item.strip()]
 
 
-def readme_names(root=None):
-    """Configured README group; unset uses registry default, explicit empty returns `[]`."""
-    val = raw("REFLECT_READMES", root)
-    if val is None or not val.strip():
-        if val is not None:
-            return []
-        val = REGISTRY["REFLECT_READMES"][1]
-    return [s.strip() for s in val.split(",") if s.strip()]
+def get_optional(name, root=None, *, overrides=None) -> str:
+    """Read a knob where unset uses the default and explicit empty stays `""`."""
+    val = overrides.get(name) if overrides is not None else raw(name, root)
+    return (REGISTRY[name][1] if val is None else str(val)).strip()
 
 
-def served_langs(root=None):
-    """Languages declared in `REFLECT_LANGS` (empty = all installed packs)."""
-    return [s.strip() for s in (raw("REFLECT_LANGS", root) or "").split(",") if s.strip()]
+def dir_name(name, root=None) -> str:
+    """Read a directory-name knob from `knobs.json` only, stripping outer slashes."""
+    cfg_val = repo_config(root).get(name)
+    cleaned = str(cfg_val).strip().strip("/\\") if isinstance(cfg_val, str) else ""
+    if not cleaned or ".." in cleaned.replace("\\", "/").split("/"):
+        return REGISTRY[name][1]
+    return cleaned
 
 
-def questions_dir(root=None):
-    """Open-questions directory name (`REFLECT_QUESTIONS`)."""
-    return get("REFLECT_QUESTIONS", root)
+def phases(root=None) -> tuple[str, ...]:
+    """Return built-in phases plus unique declared extra phases in order."""
+    out = list(BUILTIN_PHASES)
+    for name in get_list("REFLECT_PHASES", root):
+        if name not in out:
+            out.append(name)
+    return tuple(out)
 
 
-def local_dir_name(root=None):
-    """Consumer local extension directory name (`REFLECT_LOCAL_DIR` from `knobs.json` only)."""
-    cfg_val = repo_config(root).get("REFLECT_LOCAL_DIR")
-    name = str(cfg_val).strip().strip("/\\") if isinstance(cfg_val, str) else ""
-    return name or REGISTRY["REFLECT_LOCAL_DIR"][1]
+def phases_problems(root=None) -> list:
+    """Report built-in phase names repeated in `REFLECT_PHASES`."""
+    dup = [p for p in get_list("REFLECT_PHASES", root) if p in BUILTIN_PHASES]
+    if not dup:
+        return []
+    msg = _msg_fn()
+    return [msg("knobs.builtin_phase_repeated", phases=", ".join(sorted(set(dup))))]
 
 
 def repo_path(name, root=None):
@@ -206,23 +229,6 @@ def repo_path(name, root=None):
         return None
     base = repo_root(root)
     return rel if os.path.isabs(rel) else os.path.join(base, rel)
-
-
-def questions_path(root=None):
-    """Absolute path of the open-questions directory."""
-    return repo_path("REFLECT_QUESTIONS", root)
-
-
-def history_name(root=None):
-    """History file/dir path from `REFLECT_HISTORY`; unset uses default, explicit empty returns `""`."""
-    val = raw("REFLECT_HISTORY", root)
-    return (REGISTRY["REFLECT_HISTORY"][1] if val is None else val).strip()
-
-
-def history_secs(root=None):
-    """Append-only history section numbers from `REFLECT_HISTORY_SECS`."""
-    return tuple(s.strip() for s in (raw("REFLECT_HISTORY_SECS", root) or "").split(",")
-                 if s.strip())
 
 
 def _check_path_target(base, k, val, kind, msg):
@@ -245,8 +251,6 @@ def _config_kind_problem(base, k, val, msg):
         except ValueError:
             ok = False
         return [] if ok else [msg("knobs.config_invalid_value", knob=k)]
-    if kind == "flag" and val.lower() not in FLAG_TRUTHY + FLAG_FALSY:
-        return [msg("knobs.config_invalid_value", knob=k)]
     return _check_path_target(base, k, val, kind, msg)
 
 
@@ -259,7 +263,7 @@ def _config_entry_problems(base, k, v, msg):
         return [msg("knobs.config_invalid_value", knob=k)]
     val = v.strip()
     if not val:
-        return [] if k == "REFLECT_READMES" else [msg("knobs.config_invalid_value", knob=k)]
+        return [] if k in OPTIONAL_EMPTY_KNOBS else [msg("knobs.config_invalid_value", knob=k)]
     return _config_kind_problem(base, k, val, msg)
 
 
@@ -275,8 +279,9 @@ def config_problems(root=None):
     data, err = load_json_dict(path)
     if err is not None or data is None:
         return probs + [msg("knobs.config_corrupt", path=CONFIG_NAME, error=err)]
-    return probs + [p for k, v in sorted(data.items())
-                    for p in _config_entry_problems(base, k, v, msg)]
+    return (probs
+            + [p for k, v in sorted(data.items()) for p in _config_entry_problems(base, k, v, msg)]
+            + phases_problems(root))
 
 
 def _docs_follow_case():
@@ -285,14 +290,14 @@ def _docs_follow_case():
     prev = os.environ.pop("REFLECT_DOCS", None)
     try:
         with tempfile.TemporaryDirectory() as d:
-            if docs_names(d) != registered:
+            if get_list("REFLECT_DOCS", d) != registered:
                 return False
             with open(os.path.join(d, CONFIG_NAME), "w", encoding="utf-8") as fh:
                 fh.write('{"REFLECT_DOCS": "cfg.md"}\n')
-            if docs_names(d) != ["cfg.md"]:
+            if get_list("REFLECT_DOCS", d) != ["cfg.md"]:
                 return False
             os.environ["REFLECT_DOCS"] = "env.md"
-            return (docs_names(d) == ["cfg.md"]
+            return (get_list("REFLECT_DOCS", d) == ["cfg.md"]
                     and any(x.code == "knobs.env_forbidden" and x.params.get("knob") == "REFLECT_DOCS"
                             for x in config_problems(d)))
     finally:
@@ -309,6 +314,9 @@ def _config_problems_case():
         p = os.path.join(d, CONFIG_NAME)
         open(p, "w", encoding="utf-8").write("{broken")
         if [x.code for x in config_problems(d)] != ["knobs.config_corrupt"]:
+            return False
+        open(p, "w", encoding="utf-8").write('{"REFLECT_HISTORY": "", "REFLECT_READMES": ""}\n')
+        if config_problems(d) != []:
             return False
         ghost = "REFLECT_" + "GHOST"
         open(p, "w", encoding="utf-8").write('{"%s": "1", "REFLECT_FACTS": "missing.json"}\n' % ghost)
@@ -358,17 +366,41 @@ def _parallel_strict_case():
             os.environ[PARALLEL_KNOB] = prev
 
 
-def _flag_case():
+def _primitives_case():
     import tempfile  # noqa: PLC0415
-    name = "REFLECT_" + "FLAG_PROBE"
     with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, CONFIG_NAME)
-        for v, want in (("TRUE", True), ("false", False), ("", None)):
-            open(p, "w", encoding="utf-8").write(json.dumps({name: v}))
-            if flag(name, d) is not want:
+        cfg_p = os.path.join(d, CONFIG_NAME)
+        dflt_timeout = float(default("REFLECT_REPLAY_TIMEOUT"))
+        if (positive_number("REFLECT_REPLAY_TIMEOUT", d) != (dflt_timeout, None)
+                or kind("REFLECT_REPLAY_TIMEOUT") != "number"
+                or "flag" in KINDS
+                or "flag" in globals()):
+            return False
+        open(cfg_p, "w", encoding="utf-8").write('{"REFLECT_REPLAY_TIMEOUT": "2.5"}\n')
+        if positive_number("REFLECT_REPLAY_TIMEOUT", d) != (2.5, None):
+            return False
+        for bad in ("0", "-1", "nan", "inf", "abc"):
+            open(cfg_p, "w", encoding="utf-8").write(json.dumps({"REFLECT_REPLAY_TIMEOUT": bad}))
+            if positive_number("REFLECT_REPLAY_TIMEOUT", d) != (dflt_timeout, bad):
                 return False
-        os.unlink(p)
-        return flag(name, d) is None
+        open(cfg_p, "w", encoding="utf-8").write('{"REFLECT_REPLAY_TIMEOUT": "  "}\n')
+        if positive_number("REFLECT_REPLAY_TIMEOUT", d) != (dflt_timeout, None):
+            return False
+        if (get_list("REFLECT_READMES", d, empty_means_off=True, overrides={}) != ["README.md"]
+                or get_list("REFLECT_READMES", d, empty_means_off=True, overrides={"REFLECT_READMES": ""}) != []
+                or get_list("REFLECT_DOCS", d, overrides={"REFLECT_DOCS": ""}) != ["AGENTS.md", "README.md"]
+                or get_optional("REFLECT_HISTORY", d, overrides={}) != "HISTORY.md"
+                or get_optional("REFLECT_HISTORY", d, overrides={"REFLECT_HISTORY": ""}) != ""
+                or get("REFLECT_FACTS", d, overrides={"REFLECT_FACTS": "other.json"}) != "other.json"
+                or get("REFLECT_FACTS", d, overrides={"REFLECT_FACTS": " "}) != default("REFLECT_FACTS")):
+            return False
+        open(cfg_p, "w", encoding="utf-8").write('{"REFLECT_PHASES": "custom, commit, custom, deploy"}\n')
+        probs = config_problems(d)
+        return (phases(d) == ("commit", "start-of-work", "custom", "deploy")
+                and len(phases_problems(d)) == 1
+                and phases_problems(d)[0].code == "knobs.builtin_phase_repeated"
+                and phases_problems(d)[0].params.get("phases") == "commit"
+                and any(p.code == "knobs.builtin_phase_repeated" for p in probs))
 
 
 def _semantic_case():
@@ -405,15 +437,15 @@ def _get_helpers_case():
         with tempfile.TemporaryDirectory() as d:
             cfg_p = os.path.join(d, CONFIG_NAME)
             defaults_ok = (
-                get("REFLECT_FACTS", d) == REGISTRY["REFLECT_FACTS"][1]
-                and questions_dir(d) == REGISTRY["REFLECT_QUESTIONS"][1]
-                and local_dir_name(d) == REGISTRY["REFLECT_LOCAL_DIR"][1]
-                and repo_path("REFLECT_FACTS", d) == os.path.join(d, REGISTRY["REFLECT_FACTS"][1])
+                get("REFLECT_FACTS", d) == default("REFLECT_FACTS")
+                and get("REFLECT_QUESTIONS", d) == default("REFLECT_QUESTIONS")
+                and dir_name("REFLECT_LOCAL_DIR", d) == default("REFLECT_LOCAL_DIR")
+                and repo_path("REFLECT_FACTS", d) == os.path.join(d, default("REFLECT_FACTS"))
                 and repo_path("REFLECT_MEASURE_MODULE", d) is None
             )
-            open(cfg_p, "w", encoding="utf-8").write('{"REFLECT_LOCAL_DIR": "cfg-local"}\n')
+            open(cfg_p, "w", encoding="utf-8").write('{"REFLECT_LOCAL_DIR": "/cfg-local/"}\n')
             os.environ["REFLECT_LOCAL_DIR"] = "env-local"
-            local_no_env_ok = local_dir_name(d) == "cfg-local"
+            local_no_env_ok = dir_name("REFLECT_LOCAL_DIR", d) == "cfg-local"
             open(cfg_p, "w", encoding="utf-8").write('[]\n')
             json_dict_ok = load_json_dict(cfg_p)[0] is None and load_json_dict(cfg_p)[1] is not None
     finally:
@@ -422,7 +454,7 @@ def _get_helpers_case():
         defaults_ok and local_no_env_ok and json_dict_ok
         and isinstance(repo_config(), dict)
         and config_problems() == []
-        and isinstance(history_secs(), tuple)
+        and isinstance(get_list("REFLECT_HISTORY_SECS"), list)
         and "\n" not in str(_RawMsg("c", err="a\nb"))
         and len(knobs_table().splitlines()) > 10
     )
@@ -434,7 +466,7 @@ def _cases():
          lambda: all(k in KINDS and isinstance(d, str) and w.strip()
                      for k, d, w in REGISTRY.values()) and len(REGISTRY) >= 20),
         ("★ knobs.semantic_code_and_pack", lambda: _semantic_case()),
-        ("★ knobs.flag_three_states", lambda: _flag_case()),
+        ("★ knobs.primitives_contract", _primitives_case),
         ("★ knobs.docs_names_follow_registry", lambda: _docs_follow_case()),
         ("★ knobs.config_problems_detected", lambda: _config_problems_case()),
         ("★ knobs.parallel_strict_contract", lambda: _parallel_strict_case()),
@@ -442,11 +474,7 @@ def _cases():
     ]
 
 
-MODULE = {
-    "name": "Knob registry",
-    "desc": "single roster of REFLECT_* and knobs.json > REGISTRY resolution (control plane forbidden from os.environ)",
-    "selftest": True,
-}
+MODULE = {"selftest": True}
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

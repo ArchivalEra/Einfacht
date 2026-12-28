@@ -14,18 +14,33 @@ import i18n  # noqa: E402
 import knobs  # noqa: E402
 import steps as steps_mod  # noqa: E402
 from gate import (  # noqa: E402
-    default_timeout,
     fatal,
     finish,
     main_selftest_or,
-    meta,
-    quote,
     repo,
-    timeout_with_status,
 )
 from i18n import Catalog, M, bind, load_pack  # noqa: E402
 
 _MAX_DEPTH = 3
+
+
+def timeout_with_status():
+    """Return `(seconds, raw_bad_value_or_None)` from `REFLECT_REPLAY_TIMEOUT`."""
+    return knobs.positive_number("REFLECT_REPLAY_TIMEOUT")
+
+
+def default_timeout():
+    """Return float replay timeout in seconds (defaults to 10.0)."""
+    return timeout_with_status()[0]
+
+
+def quote(s, n=60):
+    """Truncate and repr-quote command output for diagnostics."""
+    return repr(s if len(s) <= n else s[:n] + "...")
+
+
+def _suite_roots():
+    return (gate.zdir(), os.path.join(repo(), knobs.dir_name("REFLECT_LOCAL_DIR")))
 
 
 def _is_fail_hit(kind, ln):
@@ -81,7 +96,9 @@ def _replay_steps(k, entry, steps, runner, seconds, out, stats, rule_keys=()):
     if runner is not None:
         rc, stdout = runner(display)
     else:
-        rc, stdout = steps_mod.run_steps(steps, cached=True)
+        rc, stdout = steps_mod.run_steps_serial(
+            steps, timeout=seconds, cwd=repo(), root=repo(), tool_root=gate.tool_repo(),
+        )
     if rc is None:
         out.append(M("replay.timeout", key=k, seconds=seconds, command=display))
         return
@@ -93,26 +110,32 @@ def _replay_steps(k, entry, steps, runner, seconds, out, stats, rule_keys=()):
     _judge_ok(k, entry, display, stdout, out, stats, rule_keys=rule_keys)
 
 
-def _replay_one(k, raw_entry, run, seconds, out, stats, rule_keys=(), *, raw_runner=None):
-    entry = raw_entry if isinstance(raw_entry, dict) else {"value": raw_entry}
+def _replay_one(k, entry, seconds, out, stats, rule_keys=(), *, raw_runner=None):
     if entry.get("replay") is False:
         out.append(M("replay.skip_is_gone", key=k))
         return
     if "steps" not in entry:
-        out.append(M("replay.no_cmd", key=k))
+        out.append(M("replay.no_steps", key=k))
+        return
+    if not (entry.get("kind") == "principle" and k in rule_keys) and "value" not in entry:
+        out.append(M("replay.command_failed", key=k, return_code=2,
+                     command="entry", detail=quote("missing 'value'")))
         return
     _replay_steps(k, entry, entry.get("steps"), raw_runner, seconds, out, stats, rule_keys=rule_keys)
 
 
-def _run_entry_replay(k, raw_entry, run, seconds, rule_keys, runner_is_mock):
-    entry = raw_entry if isinstance(raw_entry, dict) else {"value": raw_entry}
+def _run_entry_replay(k, entry, run, seconds, rule_keys, runner_is_mock):
     probs: list[i18n.Message] = []
     st = {"ok": 0, "attempts": 0, "ran": 0}
+    if not isinstance(entry, dict):
+        probs.append(M("replay.command_failed", key=k, return_code=2,
+                       command="entry", detail=quote(repr(entry)[:60])))
+        return probs, st
     if "parallel" in entry and not isinstance(entry.get("parallel"), bool):
         probs.append(M("replay.command_failed", key=k, return_code=2,
                        command="parallel", detail=quote(repr(entry.get("parallel"))[:60])))
         return probs, st
-    _replay_one(k, entry, run, seconds, probs, st, rule_keys=rule_keys,
+    _replay_one(k, entry, seconds, probs, st, rule_keys=rule_keys,
                 raw_runner=(run if runner_is_mock else None))
     return probs, st
 
@@ -164,7 +187,7 @@ def replay_all(ledger, runner=None, *, include_principles=False):
     """Replay ledger entries and optionally active rules via unified owner pool."""
     f, rule_keys = ledger_mod.facts_with_principles(ledger, include_principles=include_principles)
     if runner is None:
-        depth = gate.trusted_replay_depth()
+        depth = steps_mod.trusted_replay_depth(_suite_roots())
         if depth < 0 or depth >= _MAX_DEPTH:
             return {"problems": [M("replay.too_deep", depth=depth, limit=_MAX_DEPTH)],
                     "ok": 0, "attempts": 0, "ran": 0}
@@ -172,7 +195,7 @@ def replay_all(ledger, runner=None, *, include_principles=False):
         return {"problems": [M("replay.empty_ledger")],
                 "ok": 0, "attempts": 0, "ran": 0}
     if runner is None:
-        return gate.with_run_cache(lambda: _replay_body(f, rule_keys, gate.run_cmd_cached))
+        return _replay_body(f, rule_keys, None)
     return _replay_body(f, rule_keys, _dedup_runner(runner), runner_is_mock=True)
 
 
@@ -191,7 +214,7 @@ def run(argv):
     else:
         led = ledger_mod.load_or_fatal(p)
     import trust  # noqa: PLC0415
-    pre_probs = doc.local_rules_problems(repo()) + trust.check_principles_repo(repo()) + trust.check_knobs_anchor(repo())
+    pre_probs = doc.local_rules_problems(repo()) + trust.check_knobs_anchor(repo())
     if pre_probs:
         return finish(M("replay.title"), pre_probs, M("replay.ok", count=0))
     r = replay_all(led, include_principles=True)
@@ -204,14 +227,12 @@ def _selftest_principles_loaded_once():
     import trust  # noqa: PLC0415
     name = "principle.only_measured"
     rules = {name: {"value": "rule", "steps": [{"argv": ["python3", "-c", "print('ok')"]}], "kind": "principle"}}
-    with (patch.object(doc, "accepts_principles", return_value=True),
-          patch.object(doc, "facts_of_rules", return_value=rules) as load,
+    with (patch.object(doc, "facts_of_rules", return_value=rules) as load,
           patch.object(doc, "local_rules_problems", return_value=[]),
-          patch.object(trust, "check_principles_repo", return_value=[]),
           patch.object(trust, "check_knobs_anchor", return_value=[]),
           patch.object(os.path, "exists", return_value=True),
           patch.object(ledger_mod, "load_or_fatal", return_value={"facts": {}}),
-          patch.object(steps_mod, "run_steps", return_value=(0, "measured"))):
+          patch.object(steps_mod, "run_step", return_value=(0, "measured"))):
         return run([]) == 0 and load.call_count == 1
 
 
@@ -276,9 +297,13 @@ def _cases():
          lambda: [p.code for p in replay_all(led, runner=lambda c: (None, ""))["problems"]]
          == ["replay.timeout", none_ran]
          and hint_has(lambda c: (None, ""), "REFLECT_REPLAY_TIMEOUT")),
-        ("★ replay.no_cmd",
+        ("★ replay.no_steps",
          lambda: [p.code for p in replay_all({"facts": {"n": {"value": 1}}}, lambda c: (0, "1"))["problems"]]
-         == ["replay.no_cmd"]),
+         == ["replay.no_steps"]),
+        ("★ replay.missing_value_rejected",
+         lambda: [p.code for p in replay_all(
+             {"facts": {"n": {"steps": [{"argv": ["c"]}]}}},
+             runner=lambda _c: (0, "1"))["problems"]] == ["replay.command_failed"]),
         ("★ replay.empty_ledger",
          lambda: [p.code for p in replay_all({"facts": {}}, lambda c: (0, ""))["problems"]]
          == ["replay.empty_ledger"]),
@@ -329,12 +354,12 @@ def _bad_timeout_fatals_ok():
             gate.GATE_REPO = old_repo
 
 
-GATE = meta("Replay gate", "ledger fact and principle steps re-run verbatim (bare-value contract: stdout must equal the value)",
-            knobs=("REFLECT_FACTS", "REFLECT_QUESTIONS", "REFLECT_REPLAY_TIMEOUT"),
-            scopes=("FACTS.json", "PRINCIPLES.md", "reflect-local/principles.json"),
-            name_dependent=True,
-            off_reason="optional replay gate, disabled via REFLECT_OFF_GATES in knobs.json",
-            parallel=False)
+GATE = {
+    "knobs": ("REFLECT_FACTS", "REFLECT_QUESTIONS", "REFLECT_REPLAY_TIMEOUT"),
+    "scopes": ("FACTS.json", "reflect-local/principles.json"),
+    "optional": True,
+    "parallel": False,
+}
 
 if __name__ == "__main__":
     sys.exit(main_selftest_or(sys.argv[1:], M("gate.title.facts_replay"), _cases, run))
