@@ -1,9 +1,17 @@
 ```json
 {
-  "status": "ready-for-agent",
+  "status": "resolved",
   "settling": {
-    "kind": "none",
-    "first_deliverable": "Update zreflect/steps.py to support step-level continue: true in declaration order with local pending handles, remove _POOL_BUDGET/_POOL_SEM and run_owners() reordering, and collapse REFLECT_GATES magic phase keys into one flat steps list."
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "python3",
+          "zreflect/steps.py",
+          "--selftest"
+        ]
+      }
+    ]
   }
 }
 ```
@@ -45,3 +53,7 @@
 - `check_cache` example tests: cache miss runs once on success and hits on repeat; cache miss never caches failure; same-commit file edit invalidates cache key; concurrent misses remain race-free.
 
 **Blocked by:** None (layer cleanly after committing Q94-Q99 approvals `#1076`-`#1088`)
+
+## Resolution
+- Landed items 1-3: strict-bool `"continue": true` in declaration order, flat `REFLECT_GATES` list, and removal of `_POOL_BUDGET` / `_POOL_SEM` / `CHANGED_PHASE`.
+- Dropped item 4: `steps.json` and `reflect-local/check_cache.py` were intentionally removed after review (not needed alongside `continue` and `check_duplicate.py`).

@@ -1,4 +1,4 @@
-# <img src=".github/banner.svg" alt="Einfacht：一段终端会话，三次真实 rc=1 拦截及修法——check_facts 拦下 STATE.md 无出处裸数字（改为引用台账键）、check_secrets 拦下泄露的 AWS 访问密钥（删掉文件后解除）、trust.py --verify-seal 拦下被改动的封印核心文件（git restore 还原）；每次重跑都回到 rc=0。">
+# <img src=".github/banner.svg" alt="Einfacht 字标，下方极简终端逐条回放本仓真实采集的 pre-commit 执行链路命令与原始输出，每条执行完毕后渐隐切换至下一条。">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![attest-suite](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml)
@@ -33,7 +33,7 @@ python3 zreflect/facts.py --init
 
 # 3. 复制可选 pre-commit 模板，按你自己的方式接入
 #    （.git/hooks/pre-commit、husky、lefthook 或 pre-commit）
-cp zreflect/hook.py.tmpl reflect-local/hook.py
+mkdir -p reflect-local && cp zreflect/hook.py.tmpl reflect-local/hook.py
 # 例：printf '#!/bin/sh\nexec python3 "$(git rev-parse --show-toplevel)/reflect-local/hook.py"\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 ```
 
@@ -62,7 +62,7 @@ cp zreflect/hook.py.tmpl reflect-local/hook.py
 - **`argv`**（必填）：参数数组，任意可执行程序都行（无白名单——`python3`、`bash`、`node`、`cargo`、`uv`、`zig` 等均可）。`python3` / `python` 会自动映射到当前解释器（`sys.executable`），`"{python}"` 仍作为别名兼容。
 - **`rc`**（可选，`0..255`，默认 `0`）：期望退出码——`steps` 按**声明顺序**执行，首错即停。
 - **`continue`**（可选严格 JSON 布尔，默认 `false`）：`"continue": true` 把当前 step 立刻拉起进调用栈局部 `pending` 列表并继续跑下一条；普通 step（`false`/省略）作为天然屏障，先按声明顺序等待前面全部 `pending` 结束（无全局并发预算、零重排）。
-- **默认拒收多余键**：出现未知字段直接报错。可选仓级 `steps.json`（`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`，纳入 `ANCHORS.json`，禁止嵌套、无 `after`）通过 `zreflect/steps.py`（`run_step`、`run_steps_diag`、`run_steps_serial`）挂载同步前置守卫：每个守卫接收完整已校验 step JSON（`rc` 缺省补 `0`）的 `EINFACHT_STEP`，内核不解释自定义字段值；挂载字段**全返回 `0`** 时跳过 `execute`；首个失败/超时/硬错误立即短路，原因（`<field>!=0` / `<field>=timeout` / `<field>=error`）写入 `stderr`，随后移除 `EINFACHT_STEP` 并执行 `execute`（无隐式运行缓存；`reflect-local/check_cache.py` 仅为可选用户态示例，严格检查 `cache is True`）。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
+- **默认拒收多余键**：出现未知字段直接报错。可选仓级 `steps.json`（`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`，纳入 `ANCHORS.json`，禁止嵌套、无 `after`）通过 `zreflect/steps.py`（`run_step`、`run_steps_diag`、`run_steps_serial`）挂载同步前置守卫：每个守卫接收完整已校验 step JSON（`rc` 缺省补 `0`）的 `EINFACHT_STEP`，内核不解释自定义字段值；挂载字段**全返回 `0`** 时跳过 `execute`；首个失败/超时/硬错误立即短路，原因（`<field>!=0` / `<field>=timeout` / `<field>=error`）写入 `stderr`，随后移除 `EINFACHT_STEP` 并执行 `execute`（无隐式运行缓存）。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
 
 ## 🏗️ 锁定的 Rank-0 底座
 
@@ -88,6 +88,7 @@ cp zreflect/hook.py.tmpl reflect-local/hook.py
 | `2026-12-26` | 精简退役与可选并行旋钮 | 批量退役 12 个封装/表演性闸门（Q88），并将 `REFLECT_PARALLEL` 改为可选严格 JSON 布尔值（缺省默认 `false`）。 |
 | `2026-12-27` | `file.edit`、定格 `steps` 与纯 JSON 状态 | 控制面收归 `knobs.json`，`suite.switch` 升为 owner-only；普通审批收拢为 `file.edit`（保留旧名兼容）；`steps` 定格为 `[{argv, rc?}]` 并移除 `contains`/`not_contains`/`env` 与白名单；`{python}` 迁为 `python3`；砍掉时间戳等死字段，并退役 `STATE.md`/`PRINCIPLES.md` 渲染视图，只留 JSON 唯一真源。 |
 | `2026-12-28` | 一日拆迁：连斩 `impact`、`gate`、`registry`、`meta` | 锁定 `knobs.py` 与独立 `steps.py`（`run_step`/`run_steps_serial`、扁平 AND-skip `steps.json`、单飞去重、删隐式运行缓存，Q92），删掉 `impact.py`、`gate.py`、`registry.py`（收归 `i18n.py`、`steps.py`、`harness.py`），随后把刚拆出来的 `meta.py`（Q93）连同 `GATE`/`MODULE` 声明与 `REFLECT_PHASES` 一并退役——编排收归 `knobs.json`（`REFLECT_GATES`，复用 `steps` 语法），`harness.py` 从 1,072 行砍到 [[harness_lines]] 行。 |
+| `2026-12-29` | 刚冻上就拆掉 | 将 `ruff.toml` 迁至 `reflect-local/ruff.toml`；把 `hook.py` 挪进 `zreflect/` 后过了 4h04m33s 连同 `--chain`/`--uninstall` 一并删除（恢复 `hook.py.tmpl` → `reflect-local/hook.py`）；当天新增并删掉 `check_cache.py` / `steps.json`；`check_parallel.py` 改名 `check_duplicate.py`；新增 `REFLECT_MAX_DEPTH`、`min_upgrade_from: 48` 以及 `check_act.py` 失败日志落盘。 |
 
 ## 🗂️ 仓库文件地图
 

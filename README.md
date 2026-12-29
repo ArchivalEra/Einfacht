@@ -1,4 +1,4 @@
-# <img src=".github/banner.svg" alt="Einfacht: a terminal session with three real rc=1 rejections and their fixes: check_facts (unsourced number in STATE.md, fixed by citing a ledger key), check_secrets (leaked AWS access key, fixed by removing the file), and trust.py --verify-seal (tampered sealed core file, fixed by git restore); each re-run returns rc=0.">
+# <img src=".github/banner.svg" alt="Einfacht wordmark above a minimal terminal replaying real captured pre-commit commands and verbatim stdout from this repository, one command at a time, fading cleanly into the next.">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![attest-suite](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml)
@@ -33,7 +33,7 @@ python3 zreflect/facts.py --init
 
 # 3. Copy the optional pre-commit template and wire it however you prefer
 #    (.git/hooks/pre-commit, husky, lefthook, or pre-commit)
-cp zreflect/hook.py.tmpl reflect-local/hook.py
+mkdir -p reflect-local && cp zreflect/hook.py.tmpl reflect-local/hook.py
 # e.g.: printf '#!/bin/sh\nexec python3 "$(git rev-parse --show-toplevel)/reflect-local/hook.py"\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 ```
 
@@ -62,7 +62,7 @@ Not a YAML rival and not a workflow DSL — just a small JSON step format used b
 - **`argv`** (required): direct argument array for any executable (no allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig`, etc.). `python3` / `python` automatically use the current interpreter (`sys.executable`); `"{python}"` is still accepted as an alias.
 - **`rc`** (optional, `0..255`, default `0`): the expected exit code — steps run in **strict declaration order** and stop on the first mismatch.
 - **`continue`** (optional strict JSON bool, default `false`): `"continue": true` spawns the step immediately into a caller-local `pending` list and moves to the next step; any ordinary step (`false`/omitted) acts as a natural barrier joining prior `pending` in declaration order (zero global concurrency budget, zero reordering).
-- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}` — anchored in `ANCHORS.json`, no nesting, no `after`) attaches synchronous `before` guards executed via `zreflect/steps.py` (`run_step`, `run_steps_diag`, `run_steps_serial`): each guard receives the full validated step JSON (with `rc` defaulted to `0`) in `EINFACHT_STEP`, and the kernel never interprets custom field values. If **all** attached fields return `0`, `execute` is skipped; the first failure/timeout/error short-circuits remaining fields, logs `<field>!=0` / `<field>=timeout` / `<field>=error` to `stderr`, and runs `execute` with `EINFACHT_STEP` removed (no hidden run cache; `reflect-local/check_cache.py` is an opt-in user-space example checking `cache is True`). Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
+- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}` — anchored in `ANCHORS.json`, no nesting, no `after`) attaches synchronous `before` guards executed via `zreflect/steps.py` (`run_step`, `run_steps_diag`, `run_steps_serial`): each guard receives the full validated step JSON (with `rc` defaulted to `0`) in `EINFACHT_STEP`, and the kernel never interprets custom field values. If **all** attached fields return `0`, `execute` is skipped; the first failure/timeout/error short-circuits remaining fields, logs `<field>!=0` / `<field>=timeout` / `<field>=error` to `stderr`, and runs `execute` with `EINFACHT_STEP` removed (no hidden run cache). Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
 
 ## 🏗️ Locked rank-0 foundation
 
@@ -88,6 +88,7 @@ Earlier design notes (including the `2026-09-26` `Octave-Full-Wasm` origin) live
 | `2026-12-26` | Pruning & optional parallel knob | Retired 12 wrapper/theater gates (Q88) and switched `REFLECT_PARALLEL` to an optional strict JSON bool (defaults to `false` when omitted). |
 | `2026-12-27` | `file.edit`, frozen `steps` & JSON-only state | Consolidated the control plane into `knobs.json`, elevated `suite.switch` to owner-only, collapsed non-owner approval actions into `file.edit` (keeping legacy verification aliases), froze `steps` at `[{argv, rc?}]` without `contains`/`not_contains`/`env` or an `argv[0]` allowlist, migrated `{python}` to `python3`, stripped dead/timestamp fields, and retired rendered `STATE.md`/`PRINCIPLES.md` views in favor of `FACTS.json` + `reflect-local/principles.json`. |
 | `2026-12-28` | One-day demolition: retired `impact`, `gate`, `registry`, `meta` | Locked `knobs.py` and standalone `steps.py` (`run_step`/`run_steps_serial`, flat AND-skip `steps.json`, single-flight dedup, no run cache, Q92), deleted `impact.py`, `gate.py`, and `registry.py` (into `i18n.py`, `steps.py`, and `harness.py`), then also retired `meta.py` (briefly extracted as Q93), `GATE`/`MODULE` dicts, and `REFLECT_PHASES` — moving gate orchestration into `knobs.json` (`REFLECT_GATES`, `steps` syntax) and trimming `harness.py` from 1,072 to [[harness_lines]] lines. |
+| `2026-12-29` | Unfreezing & deleting what we just moved | Moved `ruff.toml` to `reflect-local/ruff.toml`; moved `hook.py` into `zreflect/` and deleted it 4h04m33s later along with `--chain`/`--uninstall` (restoring `hook.py.tmpl` → `reflect-local/hook.py`); added and removed `check_cache.py` / `steps.json` the same day; renamed `check_parallel.py` → `check_duplicate.py`; added `REFLECT_MAX_DEPTH`, set `min_upgrade_from: 48`, and saved `act` failure logs in `check_act.py`. |
 
 ## 🗂️ Repository map
 

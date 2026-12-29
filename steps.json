@@ -1,9 +1,0 @@
-{
-  "fields": {
-    "cache": [
-      {
-        "argv": ["{python}", "reflect-local/check_cache.py"]
-      }
-    ]
-  }
-}

@@ -1,9 +1,17 @@
 ```json
 {
-  "status": "ready-for-agent",
+  "status": "resolved",
   "settling": {
-    "kind": "none",
-    "first_deliverable": "Update zreflect/trust.py and zreflect/trust_core.py to enforce a zreflect/**-only SEAL.json boundary, read dst/zreflect/SEAL.json during upgrade, and safely delete unmodified retired suite files computed from old_dst_seal - new_src_seal."
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "python3",
+          "zreflect/trust.py",
+          "--verify-seal"
+        ]
+      }
+    ]
   }
 }
 ```
@@ -30,3 +38,6 @@
 - No hardcoded root-file assumptions remain in the manifest diff engine.
 
 **Blocked by:** None
+
+## Resolution
+- Landed: `zreflect/SEAL.json` contains `zreflect/**` entries only; `trust.py` reads `dst/zreflect/SEAL.json` (`_probe_retired_candidates`, `_safe_non_z_retired`, `_fs_backup_tx`); `*.pyo` is ignored in `copytree`.

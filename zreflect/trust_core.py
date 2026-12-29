@@ -737,18 +737,8 @@ def _check_plan_locks(snapshot, base_anc, contract, *, repo_name, now,
     return tr, switched, []
 
 
-def _plan_pre_hook_clean(base_anc, dst_local_scripts, hook_rel):
-    if not isinstance(base_anc, dict) or not isinstance(hook_rel, str) or not hook_rel:
-        return False
-    exp_ls = base_anc.get("local_scripts")
-    if not isinstance(exp_ls, dict) or hook_rel not in exp_ls:
-        return False
-    return dst_local_scripts.get(hook_rel) == exp_ls.get(hook_rel)
-
-
 def _plan_result(compat, err, *, tr=None, contract=None, switched=False,
-                 seal_data=None, migrated=None, pre_hook_clean=False, hook_rel=None,
-                 retired_plan=None):
+                 seal_data=None, migrated=None, retired_plan=None):
     return {
         "seal_data": seal_data,
         "transition": tr,
@@ -756,8 +746,6 @@ def _plan_result(compat, err, *, tr=None, contract=None, switched=False,
         "switched": switched,
         "compat": compat,
         "base_migrated_anchors": migrated,
-        "pre_hook_clean": pre_hook_clean,
-        "hook_rel": hook_rel,
         "retired_plan": retired_plan if retired_plan is not None else {
             "delete": [], "skip_modified": [], "skip_anchored": [], "skip_unsafe": [], "absent": [],
         },
@@ -822,8 +810,7 @@ def _plan_retired(snapshot, seal_d):
 
 def plan_upgrade(snapshot, *, repo_name="", target_workflow=None, target_ref=None,
                  now=None, verify_sig_fn=None, verify_attest_fn=None):
-    """Plan an upgrade/switch across seq 1..48; retired knobs are marked, never blocked/pruned."""
-    hook_rel = snapshot.get("hook_rel")
+    """Plan an upgrade/switch; retired knobs are marked, never blocked/pruned."""
     compat = classify_compat(
         snapshot.get("dst_head_anchors") or snapshot.get("dst_anchors"), snapshot.get("src_seal"),
         dst_gates=snapshot.get("dst_gates") or (), src_gates=snapshot.get("src_gates") or (),
@@ -833,13 +820,13 @@ def plan_upgrade(snapshot, *, repo_name="", target_workflow=None, target_ref=Non
     )
     base_anc, anc_err = _plan_base_anchors(snapshot)
     if anc_err is not None:
-        return _plan_result(compat, anc_err, hook_rel=hook_rel)
+        return _plan_result(compat, anc_err)
     unsafe = snapshot.get("unsafe_files") or ()
     if unsafe:
-        return _plan_result(compat, unsafe[0], hook_rel=hook_rel)
+        return _plan_result(compat, unsafe[0])
     seal_d, seal_err = _validate_plan_seal(snapshot)
     if seal_err is not None or seal_d is None:
-        return _plan_result(compat, seal_err, hook_rel=hook_rel)
+        return _plan_result(compat, seal_err)
     retired_plan = _plan_retired(snapshot, seal_d)
     contract = _resolve_plan_contract(
         base_anc, seal_d, snapshot.get("src_anchors"), target_workflow, target_ref,
@@ -854,35 +841,15 @@ def plan_upgrade(snapshot, *, repo_name="", target_workflow=None, target_ref=Non
         if lock_probs:
             return _plan_result(
                 compat, lock_probs[0], tr=tr, contract=contract, switched=switched,
-                hook_rel=hook_rel, retired_plan=retired_plan,
+                retired_plan=retired_plan,
             )
     migrated, mprobs = _plan_migrated_anchors(snapshot, contract, switched)
     if mprobs:
-        return _plan_result(compat, mprobs[0], hook_rel=hook_rel, retired_plan=retired_plan)
+        return _plan_result(compat, mprobs[0], retired_plan=retired_plan)
     return _plan_result(
         compat, None, tr=tr, contract=contract, switched=switched,
-        seal_data=seal_d, migrated=migrated,
-        pre_hook_clean=_plan_pre_hook_clean(base_anc, snapshot.get("dst_local_scripts") or {}, hook_rel),
-        hook_rel=hook_rel, retired_plan=retired_plan,
+        seal_data=seal_d, migrated=migrated, retired_plan=retired_plan,
     )
-
-
-def finalize_migrated_anchors(plan, *, post_local_scripts, hook_rel=None):
-    """Apply post-refresh hash for exact `hook_rel` without laundering tampered `hook.py` or touching `knobs_sha256`."""
-    base_mig = plan.get("base_migrated_anchors")
-    if base_mig is None:
-        return None, []
-    out = dict(base_mig)
-    ls = dict(out.get("local_scripts") or {})
-    hrel = plan.get("hook_rel") if hook_rel is None else hook_rel
-    if hook_rel is not None and plan.get("hook_rel") and hook_rel != plan.get("hook_rel"):
-        return None, [M("approval.anchors_broken")]
-    if (plan.get("pre_hook_clean") and isinstance(hrel, str) and hrel
-            and hrel in ls and isinstance(post_local_scripts, dict) and hrel in post_local_scripts
-            and post_local_scripts[hrel] != ls[hrel]):
-        ls[hrel] = post_local_scripts[hrel]
-    out["local_scripts"] = {k: ls[k] for k in sorted(ls)}
-    return out, []
 
 
 def eval_seal_files(expected_files, actual_hashes, expected_tree_sha=None):
@@ -1291,13 +1258,13 @@ def _selftest_bundle_candidate_selection():
     )
 
 
-def _selftest_upgrade_plan_hook():
+def _selftest_upgrade_plan_retired_knobs():
     files = {_T_FILE: sha256_text("a")}
     seal_d = {"upstream_repo": TRUSTED_UPSTREAM_REPO, "suite_seq": 48, "tree_sha256": compute_tree_sha(files), "files": files}
     dst_anc = {
         "schema": 2, "repo": _T_ORG, "approver_pub": "PUB", "upstream_repo": TRUSTED_UPSTREAM_REPO,
         "upstream_workflow": DEFAULT_UPSTREAM_WORKFLOW, "upstream_ref": DEFAULT_UPSTREAM_REF,
-        "revoked_ids": [], "suite_seq": 19, "suite_tree_sha256": "t19", "knobs_sha256": "k19",
+        "revoked_ids": [], "suite_seq": 48, "suite_tree_sha256": "t48", "knobs_sha256": "k48",
         "local_scripts": {"cfg-local/hook.py": "h_old"}, "questions": {},
     }
     snap: dict[str, object] = {
@@ -1306,25 +1273,18 @@ def _selftest_upgrade_plan_hook():
         "dst_anchors": dst_anc, "dst_head_anchors": dst_anc, "dst_head_err": None,
         "dst_knobs": {"REFLECT_DOCS": "AGENTS.md", "REFLECT_OLD_EMPTY": "", "REFLECT_OLD_BOOL": False, "REFLECT_OLD_ZERO": 0},
         "dst_gates": {"check_facts.py", "check_legacy.py"}, "dst_off_gates": ["check_legacy.py"],
-        "dst_local_scripts": {"cfg-local/hook.py": "h_old"}, "hook_rel": "cfg-local/hook.py",
+        "dst_local_scripts": {"cfg-local/hook.py": "h_old"},
         "receipt_bundle": {"receipts": []}, "unsafe_files": (),
     }
     ok_att = lambda _s, _c, _b: (True, [_fake_gh_entry(digest="s48")])  # noqa: E731
     plan = plan_upgrade(snap, repo_name=_T_ORG, verify_attest_fn=ok_att)
-    if (plan["blocking_errors"] or not plan["pre_hook_clean"]
-            or plan["compat"]["retired_knobs"] != ["REFLECT_OLD_BOOL", "REFLECT_OLD_EMPTY", "REFLECT_OLD_ZERO"]
-            or plan["compat"]["retired_carriers"] != ["REFLECT_OLD_BOOL=False", "REFLECT_OLD_ZERO=0"]):
-        return False
-    fin, _ = finalize_migrated_anchors(plan, post_local_scripts={"cfg-local/hook.py": "h_new"})
-    if not fin or fin["local_scripts"]["cfg-local/hook.py"] != "h_new" or fin["knobs_sha256"] != "k19":
-        return False
-    dirty_plan = plan_upgrade({**snap, "dst_local_scripts": {"cfg-local/hook.py": "h_tampered"}}, repo_name=_T_ORG, verify_attest_fn=ok_att)
-    dfin, _ = finalize_migrated_anchors(dirty_plan, post_local_scripts={"cfg-local/hook.py": "h_tampered"})
-    # Custom hook path must match exact hook_rel (not any */hook.py).
-    other_plan = plan_upgrade({**snap, "hook_rel": "reflect-local/hook.py"}, repo_name=_T_ORG, verify_attest_fn=ok_att)
-    return (not dirty_plan["pre_hook_clean"] and bool(dfin)
-            and dfin["local_scripts"]["cfg-local/hook.py"] == "h_old"
-            and not other_plan["pre_hook_clean"])
+    return (
+        not plan["blocking_errors"]
+        and plan["compat"]["retired_knobs"] == ["REFLECT_OLD_BOOL", "REFLECT_OLD_EMPTY", "REFLECT_OLD_ZERO"]
+        and plan["compat"]["retired_carriers"] == ["REFLECT_OLD_BOOL=False", "REFLECT_OLD_ZERO=0"]
+        and plan["base_migrated_anchors"]["local_scripts"]["cfg-local/hook.py"] == "h_old"
+        and plan["base_migrated_anchors"]["knobs_sha256"] == "k48"
+    )
 
 
 def _selftest_legacy_shapes_and_upgrade_plan():
@@ -1357,7 +1317,7 @@ def _selftest_legacy_shapes_and_upgrade_plan():
         return False
     if [p.code for p in verify_upgrade_commit(shapes[0], shapes[1], repo_name=_T_ORG, receipt=rec)] != [_T_BROKEN]:
         return False
-    return _selftest_upgrade_plan_hook()
+    return _selftest_upgrade_plan_retired_knobs()
 
 
 def _selftest_retired_and_schema():

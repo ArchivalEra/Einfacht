@@ -446,7 +446,7 @@ def boundary_problems(kind, root=None):
         return _module_boundary_problems(zdir, root=base) if os.path.isdir(zdir) else []
     ldir = os.path.join(base, knobs.dir_name("REFLECT_LOCAL_DIR", base))
     if kind == "hook_not_a_gate":
-        cands = [os.path.join(zdir, "hook.py"), os.path.join(ldir, "hook.py")]
+        cands = [os.path.join(ldir, "hook.py")]
         hits = [os.path.relpath(p, base) for p in cands if os.path.isfile(p) and "GATE" in _top_decl_names(p)]
         gate_rels = set(knobs.gate_scripts(base))
         hits.extend(
@@ -590,18 +590,12 @@ def _local_rules_rel(root=None):
 
 
 def _parse_rule_continue(item, rid):
-    has_cont = "continue" in item
-    has_par = "parallel" in item
-    if has_cont and has_par:
-        return None, f"rule {rid!r} cannot specify both continue and parallel"
-    if has_cont:
+    if "parallel" in item:
+        return None, f"rule {rid!r} unknown field 'parallel' (use 'continue')"
+    if "continue" in item:
         if not isinstance(item["continue"], bool):
             return None, f"rule {rid!r} continue must be boolean"
         return item["continue"], None
-    if has_par:
-        if not isinstance(item["parallel"], bool):
-            return None, f"rule {rid!r} parallel must be boolean"
-        return item["parallel"], None
     return None, None
 
 
@@ -755,14 +749,11 @@ def _local_rule_flag_cases_ok():
     cont_rows, cont_err = parse_local_rules([{"id": "local_cont", "text": "t", "continue": True, "steps": step}])
     if cont_err or len(cont_rows) != 1 or cont_rows[0].parallel is not True:
         return False
-    par_rows, par_err = parse_local_rules([{"id": "local_par", "text": "t", "parallel": False, "steps": step}])
-    if par_err or len(par_rows) != 1 or par_rows[0].parallel is not False:
-        return False
     if _rule_fact_entry(cont_rows[0]).get("continue") is not True:
         return False
     _, bad_cont = parse_local_rules([{"id": "bad_cont", "text": "t", "continue": "yes", "steps": step}])
-    _, both_err = parse_local_rules([{"id": "both_bad", "text": "t", "continue": True, "parallel": True, "steps": step}])
-    return bool(bad_cont and both_err)
+    _, par_err = parse_local_rules([{"id": "old_par", "text": "t", "parallel": False, "steps": step}])
+    return bool(bad_cont and par_err)
 
 
 def _local_rules_ok():

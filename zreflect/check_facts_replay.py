@@ -72,6 +72,7 @@ def _judge_ok(k, entry, cmd, stdout, out, stats, rule_keys=()):
 
 
 def _run_steps_cached(steps, *, seconds, steps_file, dedup_cache):
+    max_depth = knobs.positive_int("REFLECT_MAX_DEPTH", default=steps_mod.MAX_DEPTH)[0]
     return steps_mod.run_steps_diag(
         steps,
         timeout=seconds,
@@ -80,6 +81,7 @@ def _run_steps_cached(steps, *, seconds, steps_file, dedup_cache):
         tool_root=knobs.tool_repo(),
         steps_file=steps_file,
         dedup=dedup_cache,
+        max_depth=max_depth,
     )
 
 
@@ -128,13 +130,12 @@ def _replay_one(k, entry, seconds, out, stats, rule_keys=(), *, raw_runner=None,
 
 
 def _entry_flag_error(k, entry) -> i18n.Message | None:
-    if "continue" in entry and "parallel" in entry:
+    if "parallel" in entry:
         return M("replay.command_failed", key=k, return_code=2,
-                 command="continue+parallel", detail=quote("cannot specify both"))
-    for flag in ("continue", "parallel"):
-        if flag in entry and not isinstance(entry.get(flag), bool):
-            return M("replay.command_failed", key=k, return_code=2,
-                     command=flag, detail=quote(repr(entry.get(flag))[:60]))
+                 command="parallel", detail=quote("use continue"))
+    if "continue" in entry and not isinstance(entry.get("continue"), bool):
+        return M("replay.command_failed", key=k, return_code=2,
+                 command="continue", detail=quote(repr(entry.get("continue"))[:60]))
     return None
 
 
@@ -158,13 +159,8 @@ def _run_entry_replay(k, entry, run, seconds, rule_keys, runner_is_mock, dedup_c
 
 def _entry_continue_of(item) -> bool:
     entry = item[1]
-    if isinstance(entry, dict):
-        if isinstance(entry.get("continue"), bool) and isinstance(entry.get("parallel"), bool):
-            return False
-        if isinstance(entry.get("continue"), bool):
-            return bool(entry["continue"])
-        if isinstance(entry.get("parallel"), bool):
-            return bool(entry["parallel"])
+    if isinstance(entry, dict) and isinstance(entry.get("continue"), bool):
+        return bool(entry["continue"])
     return False
 
 
@@ -217,9 +213,10 @@ def replay_all(ledger, runner=None, *, include_principles=False):
     """Replay ledger entries and optionally active rules via unified owner pool."""
     f, rule_keys = ledger_mod.facts_with_principles(ledger, include_principles=include_principles)
     if runner is None:
-        depth, too_deep = steps_mod.check_replay_depth()
+        max_depth = knobs.positive_int("REFLECT_MAX_DEPTH", default=steps_mod.MAX_DEPTH)[0]
+        depth, too_deep = steps_mod.check_replay_depth(limit=max_depth)
         if too_deep:
-            return {"problems": [M("replay.too_deep", depth=depth, limit=steps_mod.MAX_DEPTH)],
+            return {"problems": [M("replay.too_deep", depth=depth, limit=max_depth)],
                     "ok": 0, "attempts": 0, "ran": 0}
     if not f:
         return {"problems": [M("replay.empty_ledger")],

@@ -41,6 +41,7 @@ REGISTRY = {
     "REFLECT_NAKED_MIN": ("positive_int", "100", "knobs.sem.reflect_naked_min"),
     "REFLECT_REPLAY_TIMEOUT": ("number", "10", "knobs.sem.reflect_replay_timeout"),
     "REFLECT_HARNESS_TIMEOUT": ("number", "600", "knobs.sem.reflect_harness_timeout"),
+    "REFLECT_MAX_DEPTH": ("positive_int", "4", "knobs.sem.reflect_max_depth"),
     "REFLECT_READMES": ("list", "README.md", "knobs.sem.reflect_readmes"),
     "REFLECT_QUESTIONS": ("dir", "questions", "knobs.sem.reflect_questions"),
     "REFLECT_HISTORY": ("path", "HISTORY.md", "knobs.sem.reflect_history"),
@@ -98,9 +99,6 @@ def repo_root(root: str | None = None) -> str:
     if root:
         return root
     return os.environ.get(ENV_ROOT) or tool_repo()
-
-
-GATE_REPO = repo_root()
 
 
 def repo(*parts: str) -> str:

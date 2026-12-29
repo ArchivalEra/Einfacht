@@ -1,9 +1,17 @@
 ```json
 {
-  "status": "ready-for-agent",
+  "status": "resolved",
   "settling": {
-    "kind": "none",
-    "first_deliverable": "Add a standalone cross-version upgrade verification step invoked via steps syntax in .github/workflows/gates.yml across Linux, macOS, and Windows using frozen historical git snapshots, and fix silent-pass guards when cryptography is absent."
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "python3",
+          "reflect-local/verify_upgrade.py",
+          "--selftest"
+        ]
+      }
+    ]
   }
 }
 ```
@@ -33,3 +41,6 @@
 - Runs in under ~20s per OS in `.github/workflows/gates.yml` without network flakiness.
 
 **Blocked by:** [questions/94-upgrade-manifest-and-safe-retirement.md](94-upgrade-manifest-and-safe-retirement.md), [questions/95-upgrade-version-contract-and-two-phase-handoff.md](95-upgrade-version-contract-and-two-phase-handoff.md)
+
+## Resolution
+- Landed: `reflect-local/verify_upgrade.py` runs across the 3-OS `.github/workflows/gates.yml` matrix (incl. `fc910cd` and `gh attestation verify` smoke check on `main`), and `_crypto_unavailable_ok()` fails under `CI` while emitting `SKIP` locally.

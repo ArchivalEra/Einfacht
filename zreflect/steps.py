@@ -218,9 +218,10 @@ def _read_regular_fd(leaf: str, steps_file: str, *, dir_fd: int | None = None) -
 
 
 def _open_posix_dirfd(base: str, parts: list[str], steps_file: str) -> tuple[str | None, str | None]:
-    dir_flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    o_dir = getattr(os, "O_DIRECTORY", 0)
+    dir_flags = os.O_RDONLY | o_dir | getattr(os, "O_NOFOLLOW", 0)
     try:
-        dfd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+        dfd = os.open(base, os.O_RDONLY | o_dir)
     except FileNotFoundError:
         return None, None
     except OSError as exc:
@@ -387,13 +388,6 @@ def is_reentrant_argv(
     return False
 
 
-def resolve_parallel(local_pref: bool | None, global_default: bool) -> bool:
-    """Resolve effective boolean preference: explicit `local_pref` overrides `global_default`."""
-    if isinstance(local_pref, bool):
-        return local_pref
-    return bool(global_default)
-
-
 def _env_lookup(env: Mapping[str, str], key: str) -> str | None:
     if key in env:
         return env[key]
@@ -466,11 +460,13 @@ def dedup_key(
     steps_file: str = STEPS_FILE,
     timeout: float | None = None,
     env: Mapping[str, str] | None = None,
+    max_depth: int | None = None,
 ) -> str:
     """Return canonical JSON key for step sequence deduplication."""
     eff_timeout, t_err = _validate_timeout(timeout)
     if t_err or eff_timeout is None:
         raise ValueError(t_err or "invalid_timeout")
+    eff_max_depth = _resolve_max_depth(max_depth)
     cwd_s = os.path.abspath(os.fspath(cwd)) if cwd is not None else None
     root_s = os.path.abspath(os.fspath(root)) if root is not None else cwd_s
     env_snap = sorted(env.items()) if env is not None else None
@@ -485,6 +481,7 @@ def dedup_key(
             "timeout": eff_timeout,
             "env": env_snap,
             "depth": trusted_replay_depth(env),
+            "max_depth": eff_max_depth,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -542,8 +539,11 @@ def _kill_proc_tree(proc: subprocess.Popen[str]) -> None:
         with contextlib.suppress(OSError):
             proc.kill()
         return
-    with contextlib.suppress(ProcessLookupError, OSError):
-        os.killpg(proc.pid, signal.SIGKILL)
+    killpg = getattr(os, "killpg", None)
+    sigkill = getattr(signal, "SIGKILL", None)
+    if killpg is not None and sigkill is not None:
+        with contextlib.suppress(ProcessLookupError, OSError):
+            killpg(proc.pid, sigkill)
     with contextlib.suppress(OSError):
         proc.kill()
 
@@ -680,6 +680,12 @@ def _prepare_run(
     return (eff_timeout, cwd_s if cwd_s is not None else root_s, cfg_root, fields), None
 
 
+def _resolve_max_depth(max_depth: int | None) -> int:
+    if isinstance(max_depth, int) and not isinstance(max_depth, bool) and max_depth > 0:
+        return max_depth
+    return MAX_DEPTH
+
+
 def _run_step_validated(
     step: object,
     eff_timeout: float,
@@ -688,10 +694,12 @@ def _run_step_validated(
     tool_root: str | None,
     steps_file: str,
     base_env: Mapping[str, str] | None = None,
+    max_depth: int | None = None,
 ) -> _StepRes:
-    depth, too_deep = check_replay_depth(base_env)
+    limit = _resolve_max_depth(max_depth)
+    depth, too_deep = check_replay_depth(base_env, limit=limit)
     if too_deep:
-        return 2, f"FATAL: replay_depth_exceeded(depth={depth}, limit={MAX_DEPTH})", ""
+        return 2, f"FATAL: replay_depth_exceeded(depth={depth}, limit={limit})", ""
     shape_errs = step_shape_problems([step], config=fields, steps_file=steps_file)
     if shape_errs:
         return 2, f"FATAL: {'; '.join(shape_errs)}", ""
@@ -719,13 +727,14 @@ def run_step_diag(
     tool_root: str | None = None,
     steps_file: str = STEPS_FILE,
     env: Mapping[str, str] | None = None,
+    max_depth: int | None = None,
 ) -> _StepRes:
     """Execute one step and return `(rc, out, guard_diag)` without writing to stderr."""
     prep, err = _prepare_run(timeout, cwd, root, config, steps_file)
     if err or prep is None:
         return 2, err or "FATAL: invalid_config", ""
     eff_timeout, run_cwd, _cfg_root, fields = prep
-    return _run_step_validated(step, eff_timeout, run_cwd, fields, tool_root, steps_file, env)
+    return _run_step_validated(step, eff_timeout, run_cwd, fields, tool_root, steps_file, env, max_depth)
 
 
 def run_step(
@@ -738,11 +747,12 @@ def run_step(
     tool_root: str | None = None,
     steps_file: str = STEPS_FILE,
     env: Mapping[str, str] | None = None,
+    max_depth: int | None = None,
 ) -> tuple[int | None, str]:
     """Execute one structured step; writes any guard diagnostic to stderr."""
     rc, out, diag = run_step_diag(
         step, timeout=timeout, cwd=cwd, root=root, config=config,
-        tool_root=tool_root, steps_file=steps_file, env=env,
+        tool_root=tool_root, steps_file=steps_file, env=env, max_depth=max_depth,
     )
     if diag:
         sys.stderr.write(f"{diag}\n")
@@ -851,6 +861,7 @@ def _exec_steps_diag(
     tool_root: str | None,
     steps_file: str,
     base_env: Mapping[str, str] | None,
+    max_depth: int | None = None,
 ) -> tuple[int | None, str, list[str]]:
     outputs: list[str] = []
     diags: list[str] = []
@@ -860,7 +871,7 @@ def _exec_steps_diag(
             if isinstance(step, dict) and step.get("continue") is True:
                 pending.append(_spawn_worker(
                     lambda s=step: _run_step_validated(  # type: ignore[misc]
-                        s, eff_timeout, run_cwd, fields, tool_root, steps_file, base_env,
+                        s, eff_timeout, run_cwd, fields, tool_root, steps_file, base_env, max_depth,
                     ),
                 ))
                 continue
@@ -868,7 +879,7 @@ def _exec_steps_diag(
             if failed:
                 return rc, "\n".join(outputs), diags
             rc, out, diag = _run_step_validated(
-                step, eff_timeout, run_cwd, fields, tool_root, steps_file, base_env,
+                step, eff_timeout, run_cwd, fields, tool_root, steps_file, base_env, max_depth,
             )
             if diag:
                 diags.append(diag)
@@ -896,6 +907,7 @@ def run_steps_diag(
     steps_file: str = STEPS_FILE,
     dedup: SingleFlight | dict[str, tuple[int | None, str]] | None = None,
     env: Mapping[str, str] | None = None,
+    max_depth: int | None = None,
 ) -> tuple[int | None, str, list[str]]:
     """Run a step sequence with barriers and optional caller-owned dedup; returns `(rc, out, diags)`."""
     prep, err = _prepare_run(timeout, cwd, root, config, steps_file)
@@ -908,14 +920,15 @@ def run_steps_diag(
     assert isinstance(steps, (list, tuple))
 
     def _go() -> tuple[int | None, str, list[str]]:
-        return _exec_steps_diag(steps, eff_timeout, run_cwd, fields, tool_root, steps_file, env)
+        return _exec_steps_diag(steps, eff_timeout, run_cwd, fields, tool_root, steps_file, env, max_depth)
 
     if dedup is None:
         return _go()
     try:
         key = dedup_key(
             steps, cwd=run_cwd or cfg_root, root=cfg_root, config=fields,
-            tool_root=tool_root, steps_file=steps_file, timeout=eff_timeout, env=env,
+            tool_root=tool_root, steps_file=steps_file, timeout=eff_timeout,
+            env=env, max_depth=max_depth,
         )
     except (TypeError, ValueError):
         return 2, "FATAL: step_not_serializable", []
@@ -940,11 +953,13 @@ def run_steps_serial(
     steps_file: str = STEPS_FILE,
     dedup: SingleFlight | dict[str, tuple[int | None, str]] | None = None,
     env: Mapping[str, str] | None = None,
+    max_depth: int | None = None,
 ) -> tuple[int | None, str]:
     """Run a step sequence (with `continue` barriers); writes guard diagnostics to stderr."""
     rc, out, diags = run_steps_diag(
         steps, timeout=timeout, cwd=cwd, root=root, config=config,
         tool_root=tool_root, steps_file=steps_file, dedup=dedup, env=env,
+        max_depth=max_depth,
     )
     if diags:
         sys.stderr.write("".join(f"{d}\n" for d in diags))
@@ -1205,11 +1220,6 @@ def _case_timeout_returns_none() -> bool:
     return rc is None
 
 
-def _case_resolve_parallel_truth_table() -> bool:
-    rows = [(True, None, True), (True, False, False), (False, None, False), (False, True, True)]
-    return all(resolve_parallel(loc, glob) is want for glob, loc, want in rows)
-
-
 def _cases() -> list[tuple[str, Callable[[], bool]]]:
     return [
         ("steps.no_global_mutable_state", _case_no_global_mutable_state),
@@ -1223,7 +1233,6 @@ def _cases() -> list[tuple[str, Callable[[], bool]]]:
         ("steps.continue_fail_short_circuits", _case_continue_fail_short_circuits),
         ("steps.run_owners_order", _case_run_owners_order),
         ("steps.timeout_returns_none", _case_timeout_returns_none),
-        ("steps.resolve_parallel_truth_table", _case_resolve_parallel_truth_table),
     ]
 
 

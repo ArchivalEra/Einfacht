@@ -42,12 +42,10 @@ def _check_upgrade_rollback() -> bool:
         "read_snapshot": lambda _s, _d: {
             "seal_data": None, "src_files": {}, "src_gates": set(), "dst_gates": set(),
             "unsafe": [], "head_anc": {}, "dst_anc": {}, "dst_knobs": {}, "src_registry": None,
-            "off_gates": [], "hook_rel": "reflect-local/hook.py", "cur_hook_sha": None,
-            "receipt": None, "bundle_data": None,
+            "off_gates": [], "receipt": None, "bundle_data": None,
         },
         "backup": lambda _d: {"tok": 1},
         "swap_and_refresh": lambda _s, _d, _t: 1,
-        "measure_post": lambda _d, _p: {},
         "write_anchors_atomic": lambda _d, _a: None,
         "verify_post": lambda _d, _a: [],
         "rollback": lambda _d, _t: rolled.append("rolled"),
@@ -59,7 +57,7 @@ def _check_upgrade_rollback() -> bool:
     orig = trust.trust_core.plan_upgrade
     trust.trust_core.plan_upgrade = lambda *_a, **_k: {
         "compat": {}, "blocking_errors": [], "seal_data": {}, "base_anchors": {},
-        "migrated_anchors": {}, "pre_hook_clean": False, "hook_rel": "reflect-local/hook.py",
+        "base_migrated_anchors": None,
     }
     try:
         res = trust.run_upgrade_tx("src", "dst", ports=ports)

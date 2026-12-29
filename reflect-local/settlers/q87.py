@@ -89,8 +89,8 @@ def _check_authors_rc():
     return None
 
 
-def _check_parallel_gate():
-    cp = _load_local("check_parallel")
+def _check_duplicate_gate():
+    cp = _load_local("check_duplicate")
     with tempfile.TemporaryDirectory() as td:
         os.makedirs(os.path.join(td, "zreflect"))
         os.makedirs(os.path.join(td, "reflect-local"))
@@ -104,9 +104,9 @@ def _check_parallel_gate():
         )
         probs = cp.problems(td, rules={})
     if not any("continue" in p or "config_invalid_value" in p for p in probs):
-        return f"check_parallel missed non-bool continue: {probs}"
+        return f"check_duplicate missed non-bool continue: {probs}"
     if not any("parallel.facts_unreadable" in p for p in probs):
-        return f"check_parallel swallowed corrupt FACTS.json: {probs}"
+        return f"check_duplicate swallowed corrupt FACTS.json: {probs}"
     return None
 
 
@@ -114,7 +114,6 @@ def _check_facts_accept_schema2():
     with (
         tempfile.TemporaryDirectory() as td,
         patch.dict(os.environ, {knobs.ENV_ROOT: td}),
-        patch.object(knobs, "GATE_REPO", td),
     ):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             if facts.cmd_accept(["--accept", "first", "10", "python3 -c 'print(10)'"]) != 0:
@@ -207,7 +206,7 @@ def main():
         ("doctor_docker_probe", _check_doctor_docker_probe),
         ("replay_failure_rows", _check_replay_failure_rows),
         ("authors_rc", _check_authors_rc),
-        ("check_parallel", _check_parallel_gate),
+        ("check_duplicate", _check_duplicate_gate),
         ("facts_accept_schema2", _check_facts_accept_schema2),
         ("check_facts", _check_facts_gate),
         ("questions_aligned", _check_questions_aligned),

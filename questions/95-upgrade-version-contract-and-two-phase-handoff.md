@@ -1,9 +1,17 @@
 ```json
 {
-  "status": "ready-for-agent",
+  "status": "resolved",
   "settling": {
-    "kind": "none",
-    "first_deliverable": "Add seal_schema and min_upgrade_from to zreflect/SEAL.json with attestation-time monotonicity enforcement, implement supervised two-phase upgrade handoff without os.execv, and add RETIRED_REGISTRY to zreflect/knobs.py."
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "python3",
+          "zreflect/knobs.py",
+          "--selftest"
+        ]
+      }
+    ]
   }
 }
 ```
@@ -34,3 +42,6 @@
 - Retired knob in `knobs.json` warns cleanly post-upgrade; misspelled knob still fails `phantom_token`.
 
 **Blocked by:** [questions/94-upgrade-manifest-and-safe-retirement.md](94-upgrade-manifest-and-safe-retirement.md)
+
+## Resolution
+- Landed: `seal_schema: 1`, `min_upgrade_from: 48`, monotonicity check in `.github/workflows/attest-suite.yml`, supervised two-phase `--upgrade-apply` handoff, and `RETIRED_REGISTRY` in `zreflect/knobs.py`. Releases use rolling `main` keyless OIDC attestations without git tags.

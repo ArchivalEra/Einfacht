@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step-control safety gate: validate flat REFLECT_GATES, strict booleans, and step shapes."""
+"""Step-control & duplicate-gate safety check for flat `REFLECT_GATES`, strict booleans, and step shapes."""
 from __future__ import annotations
 
 import ast
@@ -14,8 +14,8 @@ import i18n  # noqa: E402
 import knobs  # noqa: E402
 import steps as steps_mod  # noqa: E402
 
-_ORCH_CALL_NAMES = frozenset({"run_owners", "pool_map"})
-_BOOL_FLAGS = ("continue", "parallel")
+_ORCH_CALL_NAMES = frozenset({"run_owners"})
+_BOOL_FLAGS = ("continue",)
 
 
 def _is_orchestrator_ast(path):
@@ -130,15 +130,40 @@ def _check_orchestrator_bools(orchs):
     return out
 
 
+_PY_TOKENS = frozenset({"python", "python3", "{python}"})
+
+
+def _norm_gate_argv(st):
+    argv = st.get("argv") if isinstance(st, dict) else None
+    if not (isinstance(argv, list) and argv and all(isinstance(a, str) for a in argv)):
+        return None
+    head = "<python>" if argv[0] in _PY_TOKENS else argv[0]
+    return (head, *argv[1:], st.get("rc", 0))
+
+
+def _duplicate_gate_problems(root):
+    seen: dict[tuple[object, ...], int] = {}
+    out: list[str] = []
+    for idx, st in enumerate(knobs.gate_list(root), 1):
+        key = _norm_gate_argv(st)
+        if key is None:
+            continue
+        if key in seen:
+            out.append(f"duplicate.gate_argv: gate[{idx}] duplicates gate[{seen[key]}] ({' '.join(st['argv'])})")
+        else:
+            seen[key] = idx
+    return out
+
+
 def problems(root=None, *, orchestrators=None, rules=None, facts=None):
-    """Return step-control, strict-bool, and step-shape problems across gates, rules, and facts."""
+    """Return duplicate-gate, strict-bool, and step-shape problems across gates, rules, and facts."""
     base = root or knobs.repo_root()
     disc_errs: list[str] = []
     if orchestrators is None:
         orchs, _orch_names, disc_errs = _discover_orchestrators(base)
     else:
         orchs = list(orchestrators)
-    probs = [str(p) for p in knobs.config_problems(base)] + list(disc_errs)
+    probs = [str(p) for p in knobs.config_problems(base)] + list(disc_errs) + _duplicate_gate_problems(base)
     probs += _check_orchestrator_bools(orchs)
     rule_map = doc.facts_of_rules(base) if rules is None else rules
     probs += _check_entries(rule_map, "rules", base)
@@ -154,7 +179,7 @@ def problems(root=None, *, orchestrators=None, rules=None, facts=None):
 def run(argv):
     _ = argv
     probs = problems(knobs.repo_root())
-    return i18n.finish("Step-control safety gate", probs, "parallel_safety=ok")
+    return i18n.finish("Step-control & duplicate gate", probs, "duplicate_and_safety=ok")
 
 
 def _selftest_orchestrators_and_continue_ok():
@@ -178,7 +203,7 @@ def _selftest_non_bool_rejected():
     p_orch = problems(base, orchestrators=[{"file": "zreflect/check_questions.py", "continue": "yes"}], rules={}, facts={})
     p_rule = problems(base, orchestrators=[], rules={"r": {"continue": 1, "steps": [{"argv": ["{python}", "-V"]}]}}, facts={})
     p_step = problems(base, orchestrators=[], rules={"r": {"steps": [{"argv": ["{python}", "-V"], "continue": "true"}]}}, facts={})
-    p_fact = problems(base, orchestrators=[], rules={}, facts={"f": {"value": "1", "steps": [{"argv": ["{python}", "-V"]}], "parallel": "false"}})
+    p_fact = problems(base, orchestrators=[], rules={}, facts={"f": {"value": "1", "steps": [{"argv": ["{python}", "-V"]}], "continue": "false"}})
     return all(any("parallel.non_bool" in p for p in probs) for probs in (p_orch, p_rule, p_step, p_fact))
 
 
@@ -224,7 +249,7 @@ def _selftest_local_flat_gates_and_corrupt_facts():
         with open(os.path.join(td, "reflect-local", "check_local_orch.py"), "w", encoding="utf-8") as fh:
             fh.write("import steps\ndef run(_a): return steps.run_owners([], lambda x: x)\n")
         with open(os.path.join(td, "reflect-local", "check_pool_orch.py"), "w", encoding="utf-8") as fh:
-            fh.write("import steps\ndef run(_a): return steps.pool_map([], lambda x: x)\n")
+            fh.write("import steps\ndef run(_a): return steps.run_owners([], lambda x: x)\n")
         _orchs, names, disc_errs = _discover_orchestrators(td)
         probs = problems(td, rules={})
         if disc_errs or not ({"check_local_orch.py", "check_pool_orch.py"} <= names):
@@ -234,15 +259,31 @@ def _selftest_local_flat_gates_and_corrupt_facts():
     return True
 
 
+def _selftest_duplicate_gate_rejected():
+    import tempfile  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as td:
+        os.makedirs(os.path.join(td, "zreflect"))
+        with open(os.path.join(td, "knobs.json"), "w", encoding="utf-8") as fh:
+            fh.write(
+                '{"REFLECT_GATES": ['
+                '{"argv": ["{python}", "zreflect/check_i18n.py"]},'
+                '{"argv": ["python3", "zreflect/check_i18n.py"], "continue": true}'
+                ']}\n'
+            )
+        probs = problems(td, orchestrators=[], rules={}, facts={})
+        return any("duplicate.gate_argv" in p for p in probs)
+
+
 def _cases():
     return [
         ("★ parallel.orchestrators_and_continue_ok", _selftest_orchestrators_and_continue_ok),
         ("★ parallel.non_bool_rejected", _selftest_non_bool_rejected),
         ("★ parallel.malformed_steps_reported", _selftest_malformed_steps_reported),
         ("★ parallel.local_flat_gates_and_corrupt_facts", _selftest_local_flat_gates_and_corrupt_facts),
+        ("★ duplicate.gate_argv_rejected", _selftest_duplicate_gate_rejected),
         ("parallel.real_repo_clean_and_ast_accurate", _selftest_real_repo_ast),
     ]
 
 
 if __name__ == "__main__":
-    raise SystemExit(i18n.main_selftest_or(sys.argv[1:], "Step-control safety gate", _cases, run))
+    raise SystemExit(i18n.main_selftest_or(sys.argv[1:], "Step-control & duplicate gate", _cases, run))

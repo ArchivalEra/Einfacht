@@ -3,8 +3,8 @@
 
 Wire it however you prefer (plain `.git/hooks/pre-commit`, husky, lefthook, or
 pre-commit). `trust.py --upgrade` never overwrites `<REFLECT_LOCAL_DIR>/hook.py`.
-Customize `run_commit()` to own your per-commit `start -> run -> finally` lifecycle
-(e.g. an in-memory cache or cleanup scope). Zero `--chain` / `--uninstall` wrappers.
+This file is simply the process root: wrap `harness.py --run-all` in plain Python
+`with`/`try`/`finally` to own your per-commit lifecycle (e.g. `LOCAL_RUN_DIR`).
 """
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ import os
 import subprocess
 import sys
 import tempfile
+
+_RUN_DIR_ENV = "LOCAL_RUN_DIR"
 
 
 def _find_repo_root(start: str) -> str:
@@ -82,20 +84,17 @@ def _check_staged_readmes(repo: str) -> bool:
 
 
 def run_commit(repo: str) -> int:
-    """Owner-controlled commit lifecycle (`start -> run -> finally`)."""
+    """Owner-controlled commit lifecycle with an auto-cleaned per-run dir."""
     if not _check_staged_hygiene(repo) or not _check_staged_readmes(repo):
         return 1
-    ctx: dict[str, object] = {}  # optional per-run in-memory state/cache scope
-    try:
-        # Pre-gate setup: initialize per-commit resources into `ctx` if needed.
+    with tempfile.TemporaryDirectory(prefix="einfacht-run-", ignore_cleanup_errors=True) as run_dir:
+        run_env = dict(os.environ)
+        run_env[_RUN_DIR_ENV] = run_dir
         cp = subprocess.run(
             [sys.executable, "-u", os.path.join(repo, "zreflect", "harness.py"), "--run-all"],
-            cwd=repo, check=False,
+            cwd=repo, env=run_env, check=False,
         )
         return 0 if cp.returncode == 0 else 1
-    finally:
-        # Post-gate cleanup: always runs even on failure or interrupt.
-        ctx.clear()
 
 
 def main(argv: list[str]) -> int:

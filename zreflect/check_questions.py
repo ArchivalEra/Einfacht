@@ -48,13 +48,11 @@ def _json_status_problems(name, meta):
 
 
 def _json_parallel_problems(name, meta):
-    if "continue" in meta and "parallel" in meta:
-        return [M("questions.bad_parallel", name=name, actual="continue+parallel")]
-    out = []
-    for key in ("continue", "parallel"):
-        if key in meta and not isinstance(meta.get(key), bool):
-            out.append(M("questions.bad_parallel", name=name, actual=str(meta.get(key))))
-    return out
+    if "parallel" in meta:
+        return [M("questions.bad_parallel", name=name, actual="parallel")]
+    if "continue" in meta and not isinstance(meta.get("continue"), bool):
+        return [M("questions.bad_parallel", name=name, actual=str(meta.get("continue")))]
+    return []
 
 
 _UNSET = object()
@@ -137,6 +135,7 @@ def _json_settling_problems(name, meta, st, chk, runner=None, verify_resolved=Fa
             config=eff_cfg_fields,
             tool_root=knobs.tool_repo(),
             steps_file=knobs.get("REFLECT_STEPS"),
+            max_depth=knobs.positive_int("REFLECT_MAX_DEPTH", default=steps_mod.MAX_DEPTH)[0],
         )
     if rc != 0:
         out.append(_settler_failed(name, display, rc, cmd_out))
@@ -156,16 +155,9 @@ def _check_one_json_question(name, meta, err, chk, runner, verify, steps_cfg=_UN
 def _parallel_pref_of(meta, err):
     if err:
         return None
-    for key in ("continue", "parallel"):
-        if key in meta and isinstance(meta.get(key), bool):
-            return meta[key]
+    if "continue" in meta and isinstance(meta.get("continue"), bool):
+        return meta["continue"]
     return None
-
-
-def parallel_pref(text):
-    """Return tri-state parallel preference (`True`, `False`, or `None` to inherit global)."""
-    meta, _body, err = doc.parse_question_record(text)
-    return _parallel_pref_of(meta, err)
 
 
 def _verify_set(verify_resolved, files):
@@ -194,7 +186,7 @@ def _calls_pool_ast(path):
             continue
         if isinstance(node, ast.Call):
             fn = node.func
-            if (getattr(fn, "id", "") or getattr(fn, "attr", "")) in ("run_owners", "pool_map"):
+            if (getattr(fn, "id", "") or getattr(fn, "attr", "")) == "run_owners":
                 return True
         stack.extend(ast.iter_child_nodes(node))
     return False
@@ -306,9 +298,10 @@ def _check_all_questions(files, qdir, depth, *, parsed=None):
 
 
 def run(argv):
-    depth, too_deep = steps_mod.check_replay_depth()
+    max_depth = knobs.positive_int("REFLECT_MAX_DEPTH", default=steps_mod.MAX_DEPTH)[0]
+    depth, too_deep = steps_mod.check_replay_depth(limit=max_depth)
     if too_deep:
-        return fatal(M("replay.too_deep", depth=depth, limit=steps_mod.MAX_DEPTH))
+        return fatal(M("replay.too_deep", depth=depth, limit=max_depth))
     qdir = argv[0] if argv else knobs.get("REFLECT_QUESTIONS")
     files = doc.collect_questions(argv[0] if argv else None)
     if not files:
@@ -415,11 +408,9 @@ def _cases():
              {"questions/16.md": _q(cont=True, parallel=False)}, exists=lambda p: True)]
          == ["questions.bad_parallel"]),
         ("questions.parallel_pref",
-         lambda: parallel_pref(_q(cont=True)) is True
-         and parallel_pref(_q(cont=False)) is False
-         and parallel_pref(_q(parallel=True)) is True
-         and parallel_pref(_q(parallel=False)) is False
-         and parallel_pref(_q()) is None),
+         lambda: _parallel_pref_of(doc.parse_question_record(_q(cont=True))[0], None) is True
+         and _parallel_pref_of(doc.parse_question_record(_q(cont=False))[0], None) is False
+         and _parallel_pref_of(doc.parse_question_record(_q())[0], None) is None),
         ("★ questions.anchor_checked_before_resolved_exec", _anchor_before_exec_case),
         ("★ questions.json_header_contract", _json_header_cases),
     ]

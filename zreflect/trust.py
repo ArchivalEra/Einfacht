@@ -1122,10 +1122,6 @@ def cmd_migrate(argv=()):
     return 0
 
 
-def _fs_hook_rel(dst):
-    return f"{knobs.dir_name('REFLECT_LOCAL_DIR', dst)}/hook.py"
-
-
 def _has_legacy_gates_dict(dst):
     raw = _load_json_dict(os.path.join(dst, _CONFIG_NAME))
     return isinstance(raw, dict) and isinstance(raw.get("REFLECT_GATES"), dict)
@@ -1321,7 +1317,6 @@ def _read_upgrade_snapshot(src, dst):
         "dst_gates": _dir_gates(dst_z, read_config=True),
         "dst_off_gates": dst_off_gates,
         "dst_local_scripts": {k: v for k, v in local_scripts_map(dst).items() if v},
-        "hook_rel": _fs_hook_rel(dst),
         "receipt_bundle": load_receipt(root=dst),
         "unsafe_files": unsafe,
     }
@@ -1358,20 +1353,6 @@ def _restore_file_bytes(path, raw, mode=None):
         os.unlink(path)
 
 
-def _fs_git_hook_paths(dst):
-    if not _has_git(dst):
-        return None, None
-    r = _git_run(dst, "rev-parse", "--git-path", "hooks")
-    if r is not None and r.returncode == 0 and r.stdout.strip():
-        hdir = r.stdout.strip()
-        if not os.path.isabs(hdir):
-            hdir = os.path.join(dst, hdir)
-    else:
-        hdir = os.path.join(dst, ".git", "hooks")
-    pre = os.path.join(hdir, "pre-commit")
-    return pre, pre + ".einfacht-prev"
-
-
 def _safe_non_z_retired(dst, retired_delete):
     out = []
     for rel in retired_delete or ():
@@ -1386,14 +1367,9 @@ def _safe_non_z_retired(dst, retired_delete):
 def _fs_backup_tx(dst, retired_delete=()):
     stage = tempfile.mkdtemp(prefix=".zreflect-stage-", dir=dst)
     dst_z = os.path.join(dst, "zreflect")
-    hook_p = os.path.join(dst, _fs_hook_rel(dst))
     facts_p = knobs.repo_path("REFLECT_FACTS", dst) or os.path.join(dst, knobs.default("REFLECT_FACTS"))
-    git_hook_p, git_prev_p = _fs_git_hook_paths(dst)
-    old_hook, _ = _backup_file_state(hook_p)
     old_facts, _ = _backup_file_state(facts_p)
     old_anc, _ = _backup_file_state(os.path.join(dst, ANCHORS_FILE))
-    old_git_hook, git_hook_mode = _backup_file_state(git_hook_p)
-    old_git_prev, git_prev_mode = _backup_file_state(git_prev_p)
     bak_retired = {
         rel: _backup_file_state(os.path.join(dst, rel))
         for rel in _safe_non_z_retired(dst, retired_delete)
@@ -1406,10 +1382,7 @@ def _fs_backup_tx(dst, retired_delete=()):
         "bak_retired": bak_retired,
         "retired_delete": tuple(bak_retired),
         "old_anc": old_anc,
-        "hook_p": hook_p, "old_hook": old_hook,
         "facts_p": facts_p, "old_facts": old_facts,
-        "git_hook_p": git_hook_p, "old_git_hook": old_git_hook, "git_hook_mode": git_hook_mode,
-        "git_prev_p": git_prev_p, "old_git_prev": old_git_prev, "git_prev_mode": git_prev_mode,
     }
 
 
@@ -1424,10 +1397,7 @@ def _fs_restore_tx(dst, tok):
     for rel, (raw, mode) in (tok.get("bak_retired") or {}).items():
         _restore_file_bytes(os.path.join(dst, rel), raw, mode)
     _restore_file_bytes(os.path.join(dst, ANCHORS_FILE), tok["old_anc"])
-    _restore_file_bytes(tok["hook_p"], tok["old_hook"])
     _restore_file_bytes(tok["facts_p"], tok["old_facts"])
-    _restore_file_bytes(tok.get("git_hook_p"), tok.get("old_git_hook"), tok.get("git_hook_mode"))
-    _restore_file_bytes(tok.get("git_prev_p"), tok.get("old_git_prev"), tok.get("git_prev_mode"))
 
 
 def _fs_cleanup_tx(tok):
@@ -1523,7 +1493,6 @@ def default_upgrade_ports(src, *, verify_attest_fn=None, swap_fn=None):
         "read_snapshot": _read_upgrade_snapshot,
         "backup": _fs_backup_tx,
         "swap_and_refresh": lambda s, d, tok: _default_swap_and_refresh(s, d, tok, swap_fn),
-        "measure_post": lambda d, _p: {k: v for k, v in local_scripts_map(d).items() if v},
         "write_anchors_atomic": write_anchors,
         "verify_post": _fs_verify_post,
         "rollback": _fs_restore_tx,
@@ -1550,10 +1519,7 @@ def _tx_apply_stage(src, dst, plan, ports, tok, hints):
             errors=(rc if isinstance(rc, int) else M("trust.refresh_failed", rc=str(rc)),),
             hints=hints,
         )
-    post_ls = ports["measure_post"](dst, plan)
-    final_anc, fprobs = trust_core.finalize_migrated_anchors(plan, post_local_scripts=post_ls)
-    if fprobs:
-        return None, _tx_result(False, plan, rolled_back=True, stage_failed="anchor", errors=fprobs, hints=hints)
+    final_anc = plan.get("base_migrated_anchors")
     if final_anc is not None:
         ports["write_anchors_atomic"](dst, final_anc)
     vprobs = ports["verify_post"](dst, plan)
@@ -2132,8 +2098,10 @@ def _selftest_happy_upgrade():
                 shutil.copy2(os.path.join(src, fn), os.path.join(dst, fn))
         _write_json_atomic(os.path.join(dst, knobs.default("REFLECT_FACTS")),
                            {"schema": 1, "facts": {"obsolete_key": {"value": 1}}})
+        src_seal = load_seal(seal_path(src_z))[0] or {}
         write_anchors(dst, _mk_anc(
             _TEST_CONSUMER, local_pub, schema=1, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
+            suite_seq=max(1, int(src_seal.get("min_upgrade_from", 1))),
             suite_tree_sha256="0" * 64, local_scripts={"reflect-local/hook.py": _sha256_norm_file(dst_hook)},
             principles={"principles_md_sha256": "old"},
         ))
@@ -2218,23 +2186,17 @@ def _check_atomic_upgrade_rollback(rt, pub_pem):
     open(os.path.join(src, "zreflect", _DOC_NAME), "w", encoding="utf-8").write("RULES = ()\n")
     reseal([_DOC_REL], force_all=True, root=src, zdir=os.path.join(src, "zreflect"), bump_seq=True)
     _write_stub_oidc_bundle(os.path.join(src, "zreflect"))
-    # Test rollback when dst originally had NO zreflect/ (had_z=False), AND git pre-commit hook restored.
+    # Test rollback when dst originally had NO zreflect/ (had_z=False).
     genv = _mk_git_repo(dst)
-    pre_hook = os.path.join(dst, ".git", "hooks", "pre-commit")
-    os.makedirs(os.path.dirname(pre_hook), exist_ok=True)
-    open(pre_hook, "w", encoding="utf-8").write("#!/bin/sh\necho orig-hook\n")
-    os.chmod(pre_hook, 0o755)
     write_anchors(dst, _mk_anc(_TEST_CONSUMER, pub_pem, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO))
     # 1. Fail after swap -> dst_z must be removed since had_z=False
     ports_fail = default_upgrade_ports(src, verify_attest_fn=_offline_oidc_stub)
     def _fail_refresh(_s, d, tok):
         _atomic_swap_upgrade(src, d, tok)
-        open(pre_hook, "w", encoding="utf-8").write("#!/bin/sh\necho mutated\n")
         return 9
     ports_fail["swap_and_refresh"] = _fail_refresh
     res_fail = run_upgrade_tx(src, dst, ports=ports_fail)
     if (res_fail["ok"] or os.path.exists(os.path.join(dst, "zreflect"))
-            or open(pre_hook, encoding="utf-8").read() != "#!/bin/sh\necho orig-hook\n"
             or any(n.startswith(".zreflect-stage-") for n in os.listdir(dst))):
         return False
     # 2. Exception during move with existing dst_z -> original preserved, single rollback (no double call)
@@ -2290,8 +2252,10 @@ def _check_pq_hybrid_upgrade(rt, pub_pem, pq_pub_pem):
     dst = os.path.join(rt, "up_dst")
     os.makedirs(os.path.join(dst, "zreflect"))
     open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write("{}\n")
+    src_seal = load_seal(seal_path(os.path.join(src, "zreflect")))[0] or {}
     write_anchors(dst, _mk_anc(_TEST_CONSUMER, pub_pem, pq_pub=pq_pub_pem,
                                upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
+                               suite_seq=max(1, int(src_seal.get("min_upgrade_from", 1))),
                                suite_tree_sha256="0" * 64, knobs_sha256=_sha256_norm_file(os.path.join(dst, _CONFIG_NAME)) or "NONE"))
     init_rt = os.path.join(rt, "init_repo")
     os.makedirs(init_rt)
@@ -2830,14 +2794,13 @@ def _selftest_upgrade_tx_memory_matrix():
                 "dst_anchors": st["anc"], "dst_head_anchors": st["head"], "dst_head_err": None,
                 "dst_knobs": st["knobs"], "dst_gates": {"check_facts.py", "check_legacy.py"},
                 "dst_off_gates": ["check_legacy.py"], "dst_local_scripts": {"reflect-local/hook.py": st["hook"]},
-                "hook_rel": "reflect-local/hook.py", "receipt_bundle": st["rec"], "unsafe_files": (),
+                "receipt_bundle": st["rec"], "unsafe_files": (),
             },
             "backup": lambda _d: dict(st),
             "swap_and_refresh": lambda _s, _d, _t: (
                 (st.update(hook="partial_hook", facts="partial_facts"), 7)[1] if fail_refresh
-                else (st.update(hook="h_new", facts="facts_new"), 0)[1]
+                else (st.update(facts="facts_new"), 0)[1]
             ),
-            "measure_post": lambda _d, _p: {"reflect-local/hook.py": st["hook"]},
             "write_anchors_atomic": lambda _d, anc: st.__setitem__("anc", anc),
             "verify_post": lambda _d, _p: [],
             "rollback": lambda _d, bak: (st.clear(), st.update(bak)),
@@ -2850,7 +2813,7 @@ def _selftest_upgrade_tx_memory_matrix():
     st: dict[str, Any] = {"anc": dict(anc_legacy), "head": dict(anc_legacy), "knobs": dict(knobs_orig), "hook": "h_old", "facts": "facts_old", "rec": {"receipts": []}}
     res = run_upgrade_tx("mem://src", "mem://dst", ports=_ports(st))
     if (not res["ok"] or res["rolled_back"] or st["knobs"] != knobs_orig or st["anc"]["knobs_sha256"] != "k19"
-            or st["anc"]["local_scripts"]["reflect-local/hook.py"] != "h_new"
+            or st["anc"]["local_scripts"]["reflect-local/hook.py"] != "h_old"
             or st["anc"]["questions"] != {"questions/01.md": "q1"}
             or trust_core.is_legacy_anchor_shape(st["anc"])
             or res["plan"]["compat"]["retired_knobs"] != ["REFLECT_EMPTY_OLD", "REFLECT_OLD_VAL"]):

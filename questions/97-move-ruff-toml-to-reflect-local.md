@@ -1,9 +1,17 @@
 ```json
 {
-  "status": "ready-for-agent",
+  "status": "resolved",
   "settling": {
-    "kind": "none",
-    "first_deliverable": "Move root ruff.toml to reflect-local/ruff.toml, anchor it in Einfacht's ANCHORS.json policy_files, switch CI to explicit --config reflect-local/ruff.toml, and remove all root ruff.toml seal/distribution/doc couplings."
+    "kind": "command",
+    "steps": [
+      {
+        "argv": [
+          "python3",
+          "-c",
+          "import json, pathlib; assert not pathlib.Path('ruff.toml').exists() and pathlib.Path('reflect-local/ruff.toml').is_file() and 'reflect-local/ruff.toml' in json.loads(pathlib.Path('ANCHORS.json').read_text(encoding='utf-8')).get('policy_files', {})"
+        ]
+      }
+    ]
   }
 }
 ```
@@ -28,3 +36,6 @@
 - Q96 upgrade matrix passes from `N+1` (with root `ruff.toml`) to `N+2` (without root `ruff.toml`).
 
 **Blocked by:** [questions/94-upgrade-manifest-and-safe-retirement.md](94-upgrade-manifest-and-safe-retirement.md), [questions/95-upgrade-version-contract-and-two-phase-handoff.md](95-upgrade-version-contract-and-two-phase-handoff.md), [questions/96-real-cross-version-upgrade-ci-matrix.md](96-real-cross-version-upgrade-ci-matrix.md)
+
+## Resolution
+- Landed: `ruff.toml` moved to `reflect-local/ruff.toml`, anchored in `ANCHORS.json["policy_files"]`, CI uses explicit `--config reflect-local/ruff.toml`, and `_RUFF_TOML` / root `ruff.toml` seal couplings are removed.

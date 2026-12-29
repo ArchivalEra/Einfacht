@@ -1,126 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 398" width="620" height="398" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 196" width="820" height="196" role="img" aria-labelledby="t d">
   <title id="t">Einfacht</title>
-  <desc id="d">One terminal session: three real rc=1 rejections, each followed by its fix and a real rc=0 re-run. check_facts flags an unsourced number in STATE.md until it cites a ledger key; check_secrets catches a leaked AWS access key until the file is removed; trust.py --verify-seal catches a modified sealed core file until the edit is reverted.</desc>
+  <desc id="d">Einfacht wordmark above a minimal terminal replaying real captured pre-commit commands and verbatim stdout from this repository, one command at a time, fading cleanly into the next.</desc>
+  <defs>
+    <clipPath id="cp0"><rect class="cl0" x="-482.0" y="88" width="500" height="22"/></clipPath><clipPath id="cp1"><rect class="cl1" x="-482.0" y="88" width="500" height="22"/></clipPath><clipPath id="cp2"><rect class="cl2" x="-482.0" y="88" width="500" height="22"/></clipPath><clipPath id="cp3"><rect class="cl3" x="-482.0" y="88" width="500" height="22"/></clipPath><clipPath id="cp4"><rect class="cl4" x="-482.0" y="88" width="500" height="22"/></clipPath><clipPath id="cp5"><rect class="cl5" x="-482.0" y="88" width="500" height="22"/></clipPath>
+  </defs>
   <style>
-    .term{--bg:#fff;--bar:#f6f8fa;--line:#d0d7de;--rule:#d8dee4;--ink:#1f2328;--mut:#57606a;--pr:#1a7f37;--err:#a40e26}
-    @media (prefers-color-scheme: dark){.term{--bg:#0d1117;--bar:#161b22;--line:#30363d;--rule:#21262d;--ink:#e6edf3;--mut:#9da7b3;--pr:#3fb950;--err:#ffa198}}
-    .term{box-sizing:border-box;width:620px;height:398px;overflow:hidden;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:12.5px/18px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
-    .bar{height:33px;padding:0 15px;display:flex;align-items:center;justify-content:space-between;background:var(--bar);border-bottom:1px solid var(--rule);color:var(--mut);font-size:12px}
-    .bar b{color:var(--ink);font:700 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-    .vp{margin:10px 15px 0;height:342px;overflow:hidden}
-    .l{position:relative;height:18px;white-space:pre;font-weight:600}
-    .p{color:var(--pr)}
-    .t{display:inline-block;overflow:hidden;white-space:pre;vertical-align:top;height:18px}
-    .o{white-space:pre}
-    .o.err{color:var(--err)}
-    .h{font-weight:700}
-    .rc{position:absolute;right:0;top:0;font-size:11.5px;font-weight:700}
-    .rc1{color:var(--err)} .rc0{color:var(--pr)}
-    .k,.w{display:inline-block;width:1ch;height:18px;vertical-align:top;opacity:0}
-    .w{position:absolute;left:0;top:18px}
-    .kf{display:inline-block;width:1ch;height:18px;vertical-align:top}
-    .k b,.w b,.kf b{display:block;margin-top:2px;height:15px;background:var(--ink);animation:bl 1s steps(1) infinite}
-    @keyframes bl{50%{opacity:0}}
-
-    /* one clock for everything: frame 0 is the finished session, held, then cleared and replayed */
-    .scr,.l,.o,.t,.k,.w,.rc{animation-duration:40.73s;animation-timing-function:step-end;animation-iteration-count:infinite}
-    .scr{animation-name:sc}
-    @keyframes sc{0%{transform:translateY(-180px)}9.821%{transform:translateY(0)}59.735%{transform:translateY(-18px)}67.309%{transform:translateY(-36px)}69.028%{transform:translateY(-54px)}76.528%{transform:translateY(-72px)}82.310%{transform:translateY(-90px)}85.011%{transform:translateY(-108px)}85.011%{transform:translateY(-126px)}91.517%{transform:translateY(-144px)}97.299%{transform:translateY(-162px)}100.000%{transform:translateY(-180px)}100%{transform:translateY(-180px)}}
-    @keyframes p1{0%{opacity:1}9.821%{opacity:0}10.557%{opacity:1}100%{opacity:1}}
-    @keyframes t1{0%{width:52ch}9.821%{width:0}11.417%{width:0;animation-timing-function:steps(52,end)}17.162%{width:52ch}100%{width:52ch}}
-    @keyframes k1{0%{opacity:0}10.557%{opacity:1}17.776%{opacity:0}100%{opacity:0}}
-    @keyframes p2{0%{opacity:1}9.821%{opacity:0}17.923%{opacity:1}100%{opacity:1}}
-    @keyframes t2{0%{width:31ch}9.821%{width:0}18.782%{width:0;animation-timing-function:steps(31,end)}22.207%{width:31ch}100%{width:31ch}}
-    @keyframes k2{0%{opacity:0}17.923%{opacity:1}22.821%{opacity:0}100%{opacity:0}}
-    @keyframes o2{0%{opacity:1}9.821%{opacity:0}25.031%{opacity:1}100%{opacity:1}}
-    @keyframes w2{0%{opacity:0}22.821%{opacity:1}25.031%{opacity:0}100%{opacity:0}}
-    @keyframes p3{0%{opacity:1}9.821%{opacity:0}25.031%{opacity:1}100%{opacity:1}}
-    @keyframes t3{0%{width:39ch}9.821%{width:0}27.240%{width:0;animation-timing-function:steps(39,end)}31.549%{width:39ch}100%{width:39ch}}
-    @keyframes k3{0%{opacity:0}25.031%{opacity:1}32.163%{opacity:0}100%{opacity:0}}
-    @keyframes p4{0%{opacity:1}9.821%{opacity:0}32.310%{opacity:1}100%{opacity:1}}
-    @keyframes t4{0%{width:31ch}9.821%{width:0}33.170%{width:0;animation-timing-function:steps(31,end)}36.595%{width:31ch}100%{width:31ch}}
-    @keyframes k4{0%{opacity:0}32.310%{opacity:1}37.208%{opacity:0}100%{opacity:0}}
-    @keyframes o4{0%{opacity:1}9.821%{opacity:0}39.418%{opacity:1}100%{opacity:1}}
-    @keyframes w4{0%{opacity:0}37.208%{opacity:1}39.418%{opacity:0}100%{opacity:0}}
-    @keyframes p5{0%{opacity:1}9.821%{opacity:0}39.418%{opacity:1}100%{opacity:1}}
-    @keyframes t5{0%{width:15ch}9.821%{width:0}41.628%{width:0;animation-timing-function:steps(15,end)}44.500%{width:15ch}100%{width:15ch}}
-    @keyframes k5{0%{opacity:0}39.418%{opacity:1}45.114%{opacity:0}100%{opacity:0}}
-    @keyframes o5{0%{opacity:1}9.821%{opacity:0}45.482%{opacity:1}100%{opacity:1}}
-    @keyframes w5{0%{opacity:0}45.114%{opacity:1}45.482%{opacity:0}100%{opacity:0}}
-    @keyframes p6{0%{opacity:1}9.821%{opacity:0}45.482%{opacity:1}100%{opacity:1}}
-    @keyframes t6{0%{width:33ch}9.821%{width:0}47.692%{width:0;animation-timing-function:steps(33,end)}53.106%{width:33ch}100%{width:33ch}}
-    @keyframes k6{0%{opacity:0}45.482%{opacity:1}53.720%{opacity:0}100%{opacity:0}}
-    @keyframes o6{0%{opacity:1}9.821%{opacity:0}55.438%{opacity:1}100%{opacity:1}}
-    @keyframes w6{0%{opacity:0}53.720%{opacity:1}55.438%{opacity:0}100%{opacity:0}}
-    @keyframes p7{0%{opacity:1}9.821%{opacity:0}55.438%{opacity:1}100%{opacity:1}}
-    @keyframes t7{0%{width:14ch}9.821%{width:0}57.648%{width:0;animation-timing-function:steps(14,end)}58.753%{width:14ch}100%{width:14ch}}
-    @keyframes k7{0%{opacity:0}55.438%{opacity:1}59.367%{opacity:0}100%{opacity:0}}
-    @keyframes o7{0%{opacity:1}9.821%{opacity:0}59.735%{opacity:1}100%{opacity:1}}
-    @keyframes w7{0%{opacity:0}59.367%{opacity:1}59.735%{opacity:0}100%{opacity:0}}
-    @keyframes p8{0%{opacity:1}9.821%{opacity:0}59.735%{opacity:1}100%{opacity:1}}
-    @keyframes t8{0%{width:33ch}9.821%{width:0}61.945%{width:0;animation-timing-function:steps(33,end)}66.695%{width:33ch}100%{width:33ch}}
-    @keyframes k8{0%{opacity:0}59.735%{opacity:1}67.309%{opacity:0}100%{opacity:0}}
-    @keyframes o8{0%{opacity:1}9.821%{opacity:0}69.028%{opacity:1}100%{opacity:1}}
-    @keyframes w8{0%{opacity:0}67.309%{opacity:1}69.028%{opacity:0}100%{opacity:0}}
-    @keyframes p9{0%{opacity:1}9.821%{opacity:0}69.028%{opacity:1}100%{opacity:1}}
-    @keyframes t9{0%{width:46ch}9.821%{width:0}71.237%{width:0;animation-timing-function:steps(46,end)}75.767%{width:46ch}100%{width:46ch}}
-    @keyframes k9{0%{opacity:0}69.028%{opacity:1}76.381%{opacity:0}100%{opacity:0}}
-    @keyframes p10{0%{opacity:1}9.821%{opacity:0}76.528%{opacity:1}100%{opacity:1}}
-    @keyframes t10{0%{width:39ch}9.821%{width:0}77.388%{width:0;animation-timing-function:steps(39,end)}81.697%{width:39ch}100%{width:39ch}}
-    @keyframes k10{0%{opacity:0}76.528%{opacity:1}82.310%{opacity:0}100%{opacity:0}}
-    @keyframes o10{0%{opacity:1}9.821%{opacity:0}85.011%{opacity:1}100%{opacity:1}}
-    @keyframes w10{0%{opacity:0}82.310%{opacity:1}85.011%{opacity:0}100%{opacity:0}}
-    @keyframes p11{0%{opacity:1}9.821%{opacity:0}85.011%{opacity:1}100%{opacity:1}}
-    @keyframes t11{0%{width:37ch}9.821%{width:0}87.221%{width:0;animation-timing-function:steps(37,end)}90.756%{width:37ch}100%{width:37ch}}
-    @keyframes k11{0%{opacity:0}85.011%{opacity:1}91.370%{opacity:0}100%{opacity:0}}
-    @keyframes p12{0%{opacity:1}9.821%{opacity:0}91.517%{opacity:1}100%{opacity:1}}
-    @keyframes t12{0%{width:39ch}9.821%{width:0}92.377%{width:0;animation-timing-function:steps(39,end)}96.685%{width:39ch}100%{width:39ch}}
-    @keyframes k12{0%{opacity:0}91.517%{opacity:1}97.299%{opacity:0}100%{opacity:0}}
-    @keyframes o12{0%{opacity:1}9.821%{opacity:0}100.000%{opacity:1}100%{opacity:1}}
-    @keyframes w12{0%{opacity:0}97.299%{opacity:1}100.000%{opacity:0}100%{opacity:0}}
-    @keyframes pf{0%{opacity:1}9.821%{opacity:0}100.000%{opacity:1}100%{opacity:1}}
-
-    /* no motion: no replay, no scrolling; the three rejections stay on screen */
+    :root{--ink:#1f2328;--mut:#59636e;--rule:#d0d7de;--pr:#1a7f37;--ok:#1a7f37;--err:#cf222e;--cur:#1f2328}
+    @media (prefers-color-scheme: dark){
+      :root{--ink:#e6edf3;--mut:#9198a1;--rule:#30363d;--pr:#3fb950;--ok:#3fb950;--err:#ff7b72;--cur:#e6edf3}
+    }
+    .word{fill:var(--ink);font:700 42px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;letter-spacing:-0.035em}
+    .rule{stroke:var(--rule);stroke-width:1}
+    .pr,.cmd,.out,.rc{font:11.5px ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace}
+    .pr{fill:var(--pr);font-weight:700}
+    .cmd{fill:var(--ink);font-weight:600}
+    .out{fill:var(--ink)}
+    .out.mut{fill:var(--mut)}
+    .out.ok{fill:var(--ok)}
+    .out.err{fill:var(--err)}
+    .rc{font-size:11px;font-weight:700}
+    .rc0{fill:var(--ok)}
+    .rc1{fill:var(--err)}
+    .cur{fill:var(--cur)}
+    .blink{animation:bl 1s steps(1,end) infinite}
+    @keyframes bl{0%,49%{opacity:1}50%,100%{opacity:0}}
+    .sc0{animation:sc0 30.0s infinite}@keyframes sc0{0%,14.333%{opacity:1;transform:translateY(0px);animation-timing-function:ease-out}16.333%,100%{opacity:0;transform:translateY(-2px)}}.cl0{animation:cl0 30.0s infinite}@keyframes cl0{0%,0.667%{transform:translateX(0px);animation-timing-function:steps(21,end)}4.333%,100%{transform:translateX(144.9px)}}.cu0{animation:cu0 30.0s infinite}@keyframes cu0{0%,0.667%{opacity:1;transform:translateX(0px);animation-timing-function:steps(21,end)}4.333%{opacity:1;transform:translateX(144.9px)}5.167%,100%{opacity:0;transform:translateX(144.9px)}}.ln0_0{animation:ln0_0 30.0s infinite step-end}@keyframes ln0_0{0%,5.163%{opacity:0}5.167%,100%{opacity:1}}.rc_0{animation:rc_0 30.0s infinite step-end}@keyframes rc_0{0%,5.163%{opacity:0}5.167%,100%{opacity:1}}.sc1{animation:sc1 30.0s infinite}@keyframes sc1{0%,16.663%{opacity:0;transform:translateY(2px)}16.667%{opacity:0;transform:translateY(2px);animation-timing-function:ease-out}17.500%,31.000%{opacity:1;transform:translateY(0px);animation-timing-function:ease-out}33.000%,100%{opacity:0;transform:translateY(-2px)}}.cl1{animation:cl1 30.0s infinite}@keyframes cl1{0%,17.833%{transform:translateX(0px);animation-timing-function:steps(37,end)}21.000%,100%{transform:translateX(255.3px)}}.cu1{animation:cu1 30.0s infinite}@keyframes cu1{0%,16.663%{opacity:0;transform:translateX(0px)}16.667%,17.833%{opacity:1;transform:translateX(0px);animation-timing-function:steps(37,end)}21.000%{opacity:1;transform:translateX(255.3px)}21.833%,100%{opacity:0;transform:translateX(255.3px)}}.ln1_0{animation:ln1_0 30.0s infinite step-end}@keyframes ln1_0{0%,21.830%{opacity:0}21.833%,100%{opacity:1}}.rc_1{animation:rc_1 30.0s infinite step-end}@keyframes rc_1{0%,21.830%{opacity:0}21.833%,100%{opacity:1}}.sc2{animation:sc2 30.0s infinite}@keyframes sc2{0%,33.330%{opacity:0;transform:translateY(2px)}33.333%{opacity:0;transform:translateY(2px);animation-timing-function:ease-out}34.167%,47.667%{opacity:1;transform:translateY(0px);animation-timing-function:ease-out}49.667%,100%{opacity:0;transform:translateY(-2px)}}.cl2{animation:cl2 30.0s infinite}@keyframes cl2{0%,34.500%{transform:translateX(0px);animation-timing-function:steps(39,end)}37.667%,100%{transform:translateX(269.1px)}}.cu2{animation:cu2 30.0s infinite}@keyframes cu2{0%,33.330%{opacity:0;transform:translateX(0px)}33.333%,34.500%{opacity:1;transform:translateX(0px);animation-timing-function:steps(39,end)}37.667%{opacity:1;transform:translateX(269.1px)}38.500%,100%{opacity:0;transform:translateX(269.1px)}}.ln2_0{animation:ln2_0 30.0s infinite step-end}@keyframes ln2_0{0%,38.497%{opacity:0}38.500%,100%{opacity:1}}.rc_2{animation:rc_2 30.0s infinite step-end}@keyframes rc_2{0%,38.497%{opacity:0}38.500%,100%{opacity:1}}.sc3{animation:sc3 30.0s infinite}@keyframes sc3{0%,49.997%{opacity:0;transform:translateY(2px)}50.000%{opacity:0;transform:translateY(2px);animation-timing-function:ease-out}50.833%,64.333%{opacity:1;transform:translateY(0px);animation-timing-function:ease-out}66.333%,100%{opacity:0;transform:translateY(-2px)}}.cl3{animation:cl3 30.0s infinite}@keyframes cl3{0%,51.167%{transform:translateX(0px);animation-timing-function:steps(33,end)}54.333%,100%{transform:translateX(227.7px)}}.cu3{animation:cu3 30.0s infinite}@keyframes cu3{0%,49.997%{opacity:0;transform:translateX(0px)}50.000%,51.167%{opacity:1;transform:translateX(0px);animation-timing-function:steps(33,end)}54.333%{opacity:1;transform:translateX(227.7px)}55.167%,100%{opacity:0;transform:translateX(227.7px)}}.ln3_0{animation:ln3_0 30.0s infinite step-end}@keyframes ln3_0{0%,55.163%{opacity:0}55.167%,100%{opacity:1}}.rc_3{animation:rc_3 30.0s infinite step-end}@keyframes rc_3{0%,55.163%{opacity:0}55.167%,100%{opacity:1}}.sc4{animation:sc4 30.0s infinite}@keyframes sc4{0%,66.663%{opacity:0;transform:translateY(2px)}66.667%{opacity:0;transform:translateY(2px);animation-timing-function:ease-out}67.500%,81.000%{opacity:1;transform:translateY(0px);animation-timing-function:ease-out}83.000%,100%{opacity:0;transform:translateY(-2px)}}.cl4{animation:cl4 30.0s infinite}@keyframes cl4{0%,67.833%{transform:translateX(0px);animation-timing-function:steps(35,end)}71.000%,100%{transform:translateX(241.5px)}}.cu4{animation:cu4 30.0s infinite}@keyframes cu4{0%,66.663%{opacity:0;transform:translateX(0px)}66.667%,67.833%{opacity:1;transform:translateX(0px);animation-timing-function:steps(35,end)}71.000%{opacity:1;transform:translateX(241.5px)}71.833%,100%{opacity:0;transform:translateX(241.5px)}}.ln4_0{animation:ln4_0 30.0s infinite step-end}@keyframes ln4_0{0%,71.830%{opacity:0}71.833%,100%{opacity:1}}.rc_4{animation:rc_4 30.0s infinite step-end}@keyframes rc_4{0%,71.830%{opacity:0}71.833%,100%{opacity:1}}.sc5{animation:sc5 30.0s infinite}@keyframes sc5{0%,83.330%{opacity:0;transform:translateY(2px)}83.333%{opacity:0;transform:translateY(2px);animation-timing-function:ease-out}84.167%,97.667%{opacity:1;transform:translateY(0px);animation-timing-function:ease-out}99.667%,100%{opacity:0;transform:translateY(-2px)}}.cl5{animation:cl5 30.0s infinite}@keyframes cl5{0%,84.500%{transform:translateX(0px);animation-timing-function:steps(34,end)}87.667%,100%{transform:translateX(234.6px)}}.cu5{animation:cu5 30.0s infinite}@keyframes cu5{0%,83.330%{opacity:0;transform:translateX(0px)}83.333%,84.500%{opacity:1;transform:translateX(0px);animation-timing-function:steps(34,end)}87.667%{opacity:1;transform:translateX(234.6px)}88.500%,100%{opacity:0;transform:translateX(234.6px)}}.ln5_0{animation:ln5_0 30.0s infinite step-end}@keyframes ln5_0{0%,88.497%{opacity:0}88.500%,100%{opacity:1}}.ln5_1{animation:ln5_1 30.0s infinite step-end}@keyframes ln5_1{0%,88.963%{opacity:0}88.967%,100%{opacity:1}}.ln5_2{animation:ln5_2 30.0s infinite step-end}@keyframes ln5_2{0%,89.430%{opacity:0}89.433%,100%{opacity:1}}.ln5_3{animation:ln5_3 30.0s infinite step-end}@keyframes ln5_3{0%,89.897%{opacity:0}89.900%,100%{opacity:1}}.rc_5{animation:rc_5 30.0s infinite step-end}@keyframes rc_5{0%,89.897%{opacity:0}89.900%,100%{opacity:1}}
     @media (prefers-reduced-motion: reduce){
-      .scr,.l,.o,.t,.k,.w,.rc,.k b,.w b,.kf b{animation:none!important}
-      .fix{display:none}
+      .scene,.blink,.out,.rc,[class^="cl"],[class^="cu"]{animation:none!important}
+      .scene{opacity:0!important}
+      .sc5{opacity:1!important}
+      .cl5{transform:translateX(500px)}
+      .sc5 .out,.sc5 .rc{opacity:1!important}
+      .cu5{opacity:0!important}
     }
   </style>
-  <foreignObject x="0" y="0" width="620" height="398">
-    <div xmlns="http://www.w3.org/1999/xhtml" class="term">
-      <div class="bar"><b>Einfacht</b><span>zreflect/</span></div>
-      <div class="vp">
-        <div class="scr">
-          <div class="l" style="animation-name:p1"><span class="p">$</span> <span class="t" style="animation-name:t1">sed -i '6i &gt; The unmeasured total is 9999.' STATE.md</span><i class="k" style="animation-name:k1"><b></b></i></div>
-          <div class="l" style="animation-name:p2"><span class="rc rc1" style="animation-name:o2">rc=1</span><span class="p">$</span> <span class="t" style="animation-name:t2">python3 zreflect/check_facts.py</span><i class="k" style="animation-name:k2"><b></b></i><i class="w" style="animation-name:w2"><b></b></i></div>
-          <div class="o err" style="animation-name:o2"><span class="h">Facts gate: 1 problem(s)</span>
-  · STATE.md:6 has a number 9999 with no provenance — it is not in the ledger
- and has no [[key]] citation / provenance marker. Measure it into the ledger 
-(with a replay command) and cite it, or confirm a harmless shape (version / p
-ort / date).</div>
-          <div class="l fix" style="animation-name:p3"><span class="p">$</span> <span class="t" style="animation-name:t3">sed -i '6s/9999/[[py_lines]]/' STATE.md</span><i class="k" style="animation-name:k3"><b></b></i></div>
-          <div class="l fix" style="animation-name:p4"><span class="rc rc0" style="animation-name:o4">rc=0</span><span class="p">$</span> <span class="t" style="animation-name:t4">python3 zreflect/check_facts.py</span><i class="k" style="animation-name:k4"><b></b></i><i class="w" style="animation-name:w4"><b></b></i></div>
-          <div class="o ok fix" style="animation-name:o4">Facts gate: OK (5 facts; block consistent, no bare numbers, no bad citations)</div>
-          <div class="l" style="animation-name:p5"><span class="p">$</span> <span class="t" style="animation-name:t5">cat src/cfg.txt</span><i class="k" style="animation-name:k5"><b></b></i><i class="w" style="animation-name:w5"><b></b></i></div>
-          <div class="o plain" style="animation-name:o5">aws_access_key_id = AKIAIOSFODNN7EXAMPLE</div>
-          <div class="l" style="animation-name:p6"><span class="rc rc1" style="animation-name:o6">rc=1</span><span class="p">$</span> <span class="t" style="animation-name:t6">python3 zreflect/check_secrets.py</span><i class="k" style="animation-name:k6"><b></b></i><i class="w" style="animation-name:w6"><b></b></i></div>
-          <div class="o err" style="animation-name:o6"><span class="h">Secrets gate: 1 problem(s)</span>
-  · src/cfg.txt:1 matches aws-access-key; matched material is intentionally
- not printed</div>
-          <div class="l fix" style="animation-name:p7"><span class="p">$</span> <span class="t" style="animation-name:t7">rm src/cfg.txt</span><i class="k" style="animation-name:k7"><b></b></i><i class="w" style="animation-name:w7"><b></b></i></div>
-          <div class="o plain fix" style="animation-name:o7">removed src/cfg.txt</div>
-          <div class="l fix" style="animation-name:p8"><span class="rc rc0" style="animation-name:o8">rc=0</span><span class="p">$</span> <span class="t" style="animation-name:t8">python3 zreflect/check_secrets.py</span><i class="k" style="animation-name:k8"><b></b></i><i class="w" style="animation-name:w8"><b></b></i></div>
-          <div class="o ok fix" style="animation-name:o8">ok(scanned=12, binary=0, symlinks=0, allowed=0)</div>
-          <div class="l" style="animation-name:p9"><span class="p">$</span> <span class="t" style="animation-name:t9">echo '# tampered' &gt;&gt; zreflect/check_secrets.py</span><i class="k" style="animation-name:k9"><b></b></i></div>
-          <div class="l" style="animation-name:p10"><span class="rc rc1" style="animation-name:o10">rc=1</span><span class="p">$</span> <span class="t" style="animation-name:t10">python3 zreflect/trust.py --verify-seal</span><i class="k" style="animation-name:k10"><b></b></i><i class="w" style="animation-name:w10"><b></b></i></div>
-          <div class="o err" style="animation-name:o10">  · sealed core file modified: `zreflect/check_secrets.py` (sha256 mismatch;
- run `trust.py --reseal=zreflect/check_secrets.py` only after authorized edit)</div>
-          <div class="l fix" style="animation-name:p11"><span class="p">$</span> <span class="t" style="animation-name:t11">git restore zreflect/check_secrets.py</span><i class="k" style="animation-name:k11"><b></b></i></div>
-          <div class="l fix" style="animation-name:p12"><span class="rc rc0" style="animation-name:o12">rc=0</span><span class="p">$</span> <span class="t" style="animation-name:t12">python3 zreflect/trust.py --verify-seal</span><i class="k" style="animation-name:k12"><b></b></i><i class="w" style="animation-name:w12"><b></b></i></div>
-          <div class="o ok fix" style="animation-name:o12">117cac104b1d8de4e9f0f2f4e8d82aae2cf68a848b90027daa9ef4945f45df58</div>
-          <div class="l" style="animation-name:pf"><span class="p">$</span> <i class="kf"><b></b></i></div>
-        </div>
-      </div>
-    </div>
-  </foreignObject>
+  <text class="word" x="2" y="54">Einfacht</text>
+  <line class="rule" x1="2" y1="74" x2="818" y2="74"/>
+  <g class="scene sc0"><text class="pr" x="4" y="104">$</text><text class="cmd" clip-path="url(#cp0)" x="18.0" y="104" textLength="144.9" lengthAdjust="spacing">.git/hooks/pre-commit</text><g class="cu0"><rect class="cur blink" x="18.0" y="94" width="6.5" height="12.5"/></g><text class="rc rc1 rc_0" x="816" y="104" text-anchor="end">rc=1</text><text class="out err ln0_0" x="4" y="126" xml:space="preserve">hook: unstaged changes in FACTS.json</text></g><g class="scene sc1"><text class="pr" x="4" y="104">$</text><text class="cmd" clip-path="url(#cp1)" x="18.0" y="104" textLength="255.3" lengthAdjust="spacing">python3 zreflect/harness.py --run-all</text><g class="cu1"><rect class="cur blink" x="18.0" y="94" width="6.5" height="12.5"/></g><text class="rc rc1 rc_1" x="816" y="104" text-anchor="end">rc=1</text><text class="out err ln1_0" x="4" y="126" xml:space="preserve">  · out-of-band Ed25519 approval receipt required for file.edit on secrets.json</text></g><g class="scene sc2"><text class="pr" x="4" y="104">$</text><text class="cmd" clip-path="url(#cp2)" x="18.0" y="104" textLength="269.1" lengthAdjust="spacing">python3 zreflect/trust.py --verify-seal</text><g class="cu2"><rect class="cur blink" x="18.0" y="94" width="6.5" height="12.5"/></g><text class="rc rc0 rc_2" x="816" y="104" text-anchor="end">rc=0</text><text class="out ok ln2_0" x="4" y="126" xml:space="preserve">a2ebf7294f48bece72694c45048d1a1a96d8242ddbd65b347de09c7e4768be66</text></g><g class="scene sc3"><text class="pr" x="4" y="104">$</text><text class="cmd" clip-path="url(#cp3)" x="18.0" y="104" textLength="227.7" lengthAdjust="spacing">python3 zreflect/check_secrets.py</text><g class="cu3"><rect class="cur blink" x="18.0" y="94" width="6.5" height="12.5"/></g><text class="rc rc0 rc_3" x="816" y="104" text-anchor="end">rc=0</text><text class="out ok ln3_0" x="4" y="126" xml:space="preserve">ok(scanned=141, binary=0, symlinks=0, allowed=0)</text></g><g class="scene sc4"><text class="pr" x="4" y="104">$</text><text class="cmd" clip-path="url(#cp4)" x="18.0" y="104" textLength="241.5" lengthAdjust="spacing">python3 zreflect/check_questions.py</text><g class="cu4"><rect class="cur blink" x="18.0" y="94" width="6.5" height="12.5"/></g><text class="rc rc0 rc_4" x="816" y="104" text-anchor="end">rc=0</text><text class="out ok ln4_0" x="4" y="126" xml:space="preserve">Question ledger gate: OK (57 questions, 8 still open)</text></g><g class="scene sc5"><text class="pr" x="4" y="104">$</text><text class="cmd" clip-path="url(#cp5)" x="18.0" y="104" textLength="234.6" lengthAdjust="spacing">python3 reflect-local/check_act.py</text><g class="cu5"><rect class="cur blink" x="18.0" y="94" width="6.5" height="12.5"/></g><text class="rc rc1 rc_5" x="816" y="104" text-anchor="end">rc=1</text><text class="out mut ln5_0" x="4" y="126" xml:space="preserve">act.failed (full log: /mnt/hdd/zcode-projects/Einfacht/.git/einfacht-act-last.log)</text><text class="out err ln5_1" x="4" y="144" xml:space="preserve">[gates/gates]   | FATAL: registry.roster_problems(count=1)</text><text class="out err ln5_2" x="4" y="162" xml:space="preserve">[gates/gates]   ❌  Failure - Main 事实块与台账一致 + 发现式名录的全部闸门全绿 [313.882498ms]</text><text class="out err ln5_3" x="4" y="180" xml:space="preserve">Error: Job 'gates' failed</text></g>
 </svg>

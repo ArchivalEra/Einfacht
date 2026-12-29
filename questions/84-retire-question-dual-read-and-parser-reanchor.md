@@ -1,6 +1,6 @@
 ```json
 {
-  "status": "ready-for-human",
+  "status": "resolved",
   "settling": {
     "kind": "command",
     "steps": [

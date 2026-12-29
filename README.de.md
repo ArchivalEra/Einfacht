@@ -1,4 +1,4 @@
-# <img src=".github/banner.svg" alt="Einfacht: eine Terminal-Sitzung mit drei realen rc=1-Abbrüchen und ihren Korrekturen — check_facts (unbelegte Zahl in STATE.md, behoben per Ledger-Zitat), check_secrets (geleakter AWS-Zugriffsschlüssel, behoben per Löschen der Datei) und trust.py --verify-seal (veränderte versiegelte Kerndatei, behoben per git restore); jeder erneute Lauf endet mit rc=0.">
+# <img src=".github/banner.svg" alt="Einfacht-Wortmarke über einem minimalen Terminal, das echte aufgezeichnete pre-commit-Befehle und Originalausgaben dieses Repositories einzeln abspielt und sanft in den nächsten Befehl überblendet.">
 
 [![gates](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/gates.yml)
 [![attest-suite](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml/badge.svg)](https://github.com/ArchivalEra/Einfacht/actions/workflows/attest-suite.yml)
@@ -33,7 +33,7 @@ python3 zreflect/facts.py --init
 
 # 3. Optionales pre-commit-Template kopieren und nach eigener Wahl einbinden
 #    (.git/hooks/pre-commit, husky, lefthook oder pre-commit)
-cp zreflect/hook.py.tmpl reflect-local/hook.py
+mkdir -p reflect-local && cp zreflect/hook.py.tmpl reflect-local/hook.py
 # z. B.: printf '#!/bin/sh\nexec python3 "$(git rev-parse --show-toplevel)/reflect-local/hook.py"\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 ```
 
@@ -62,7 +62,7 @@ Kein YAML-Konkurrent und keine Workflow-DSL — nur ein einfaches JSON-Step-Form
 - **`argv`** (Pflicht): Argumentliste für jedes beliebige ausführbare Programm (keine Allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig` usw.). `python3` / `python` nutzen automatisch den aktuellen Interpreter (`sys.executable`); `"{python}"` wird weiterhin als Alias akzeptiert.
 - **`rc`** (optional, `0..255`, Standard `0`): erwarteter Exit-Code — Steps laufen in **strikter Deklarationsreihenfolge** und brechen bei der ersten Abweichung ab.
 - **`continue`** (optionales striktes JSON-Boolean, Standard `false`): `"continue": true` startet den Step sofort in einer lokalen `pending`-Liste und läuft weiter; jeder normale Step (`false`/weggelassen) wirkt als natürliche Barriere und wartet zuerst auf alle vorherigen `pending`-Steps (kein globales Budget, keine Umsortierung).
-- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`, in `ANCHORS.json` verankert, ohne Verschachtelung und ohne `after`) hängt synchrone Vorab-Wächter über `zreflect/steps.py` (`run_step`, `run_steps_diag`, `run_steps_serial`) an: Jeder Wächter erhält das vollständige validierte Step-JSON (mit `rc` Standard `0`) in `EINFACHT_STEP`, ohne dass der Kern Feldwerte interpretiert; liefern **alle** angehängten Felder `0`, wird `execute` übersprungen; der erste Fehler/Timeout/Abbruch schließt übrige Felder kurz, schreibt `<field>!=0` / `<field>=timeout` / `<field>=error` nach `stderr` und führt `execute` ohne `EINFACHT_STEP` aus (ohne versteckten Lauf-Cache; `reflect-local/check_cache.py` ist ein optionales Benutzerbeispiel und prüft `cache is True`). Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
+- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`, in `ANCHORS.json` verankert, ohne Verschachtelung und ohne `after`) hängt synchrone Vorab-Wächter über `zreflect/steps.py` (`run_step`, `run_steps_diag`, `run_steps_serial`) an: Jeder Wächter erhält das vollständige validierte Step-JSON (mit `rc` Standard `0`) in `EINFACHT_STEP`, ohne dass der Kern Feldwerte interpretiert; liefern **alle** angehängten Felder `0`, wird `execute` übersprungen; der erste Fehler/Timeout/Abbruch schließt übrige Felder kurz, schreibt `<field>!=0` / `<field>=timeout` / `<field>=error` nach `stderr` und führt `execute` ohne `EINFACHT_STEP` aus (ohne versteckten Lauf-Cache). Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
 
 ## 🏗️ Festgezogenes Rank-0-Fundament
 
@@ -88,6 +88,7 @@ Frühere Notizen (inklusive der Vorgeschichte ab `2026-09-26` in `Octave-Full-Wa
 | `2026-12-26` | Rückbau & optionaler Parallel-Schalter | 12 Wrapper-/Theater-Tore zurückgebaut (Q88) und `REFLECT_PARALLEL` auf optionales striktes JSON-Bool umgestellt (Standard `false`, falls weggelassen). |
 | `2026-12-27` | `file.edit`, eingefrorene `steps` & reines JSON | Steuerung in `knobs.json` gebündelt, `suite.switch` auf owner-only angehoben, normale Freigaben zu `file.edit` vereint (alte Namen bleiben prüfbar), `steps` auf `[{argv, rc?}]` ohne `contains`/`not_contains`/`env` und Allowlist eingefroren, `{python}` auf `python3` umgestellt, tote Zeitstempel entfernt und gerenderte `STATE.md`/`PRINCIPLES.md`-Ansichten zugunsten von JSON-Einzelquellen abgeschafft. |
 | `2026-12-28` | Ein-Tages-Rückbau: `impact`, `gate`, `registry`, `meta` raus | `knobs.py` und eigenständiges `steps.py` (`run_step`/`run_steps_serial`, flaches AND-Skip-`steps.json`, Single-Flight-Dedup, ohne Lauf-Cache, Q92) festgezogen, `impact.py`, `gate.py` und `registry.py` entfernt (in `i18n.py`, `steps.py` und `harness.py` überführt) und anschließend das kurz zuvor extrahierte `meta.py` (Q93) samt `GATE`/`MODULE`-Dicts und `REFLECT_PHASES` ebenfalls zurückgebaut — Gate-Orchestrierung liegt jetzt in `knobs.json` (`REFLECT_GATES`, `steps`-Syntax), `harness.py` von 1.072 auf [[harness_lines]] Zeilen geschrumpft. |
+| `2026-12-29` | Eingefroren und wieder gelöscht | `ruff.toml` nach `reflect-local/ruff.toml` verschoben; `hook.py` nach `zreflect/` verlegt und 4h04m33s später samt `--chain`/`--uninstall` entfernt (`hook.py.tmpl` → `reflect-local/hook.py` wiederhergestellt); `check_cache.py` / `steps.json` am selben Tag ergänzt und wieder gelöscht; `check_parallel.py` → `check_duplicate.py`; `REFLECT_MAX_DEPTH`, `min_upgrade_from: 48` und `act`-Fehlerprotokolle in `check_act.py` ergänzt. |
 
 ## 🗂️ Repository-Karte
 

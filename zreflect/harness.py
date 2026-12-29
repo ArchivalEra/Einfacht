@@ -111,8 +111,11 @@ def _run_step_cmd_diag(
 ) -> tuple[int | None, str, str]:
     eff_root = root or cwd
     timeout = knobs.positive_number(timeout_knob, eff_root)[0]
+    max_depth = knobs.positive_int("REFLECT_MAX_DEPTH", default=steps.MAX_DEPTH, root=eff_root)[0]
     steps_file = knobs.get("REFLECT_STEPS", eff_root)
-    return steps.run_step_diag(step_dict, timeout=timeout, cwd=cwd, root=eff_root, steps_file=steps_file)
+    return steps.run_step_diag(
+        step_dict, timeout=timeout, cwd=cwd, root=eff_root, steps_file=steps_file, max_depth=max_depth,
+    )
 
 
 def _run_step_cmd(
@@ -234,16 +237,14 @@ def _continue_flag(item: Any, default_parallel: bool) -> bool:
     return default_parallel
 
 
-def run_phase(phase: str, entries: list[Any], runner=None, repo_root=None, *, default_parallel=None) -> dict[str, Any]:
+def run_phase(entries: list[Any], runner=None, repo_root=None) -> dict[str, Any]:
     """Run entries in strict declaration order; `"continue": True` spawns asynchronously until the next barrier."""
-    _ = phase
     eff_root = knobs.repo_root(repo_root)
     res: dict[str, Any] = {
         "ran": 0, "off": 0, "skipped": 0, "failed": 0, "fatal": 0, "error": 0,
         "off_list": [], "skip_list": [], "fail_list": [], "fatal_list": [],
         "error_list": [], "fail_out": {},
     }
-    base = bool(default_parallel) if isinstance(default_parallel, bool) else False
 
     def _exec(item) -> tuple[int | None, str, str]:
         if runner is not None:
@@ -251,7 +252,7 @@ def run_phase(phase: str, entries: list[Any], runner=None, repo_root=None, *, de
             return rc, out, ""
         return _run_step_cmd_diag(_step_of(item), cwd=eff_root, root=eff_root)
 
-    outputs = steps.run_owners(entries, _exec, continue_of=lambda item: _continue_flag(item, base))
+    outputs = steps.run_owners(entries, _exec, continue_of=lambda item: _continue_flag(item, False))
     for item, (rc, out, diag) in zip(entries, outputs, strict=True):
         if diag:
             sys.stderr.write(f"{diag}\n")
@@ -416,7 +417,7 @@ def _main_run_all(*, root=None, runner=None) -> int:
         for p in probs:
             print(f"  · {p}", file=sys.stderr)
         return 1
-    return _emit_run_result("gates", run_phase("gates", entries, runner=runner, repo_root=root), root=root)
+    return _emit_run_result("gates", run_phase(entries, runner=runner, repo_root=root), root=root)
 
 
 def _main_gates(root=None) -> int:
@@ -554,7 +555,7 @@ def _t_off_and_skip_policy() -> bool:
     d = _fixture({}, [{"argv": ["{python}", "zreflect/check_a.py"]}])
     try:
         undecl = _off_policy_error(["zreflect/check_a.py"], root=d)
-        ph = run_phase("gates", ["s.py"], runner=lambda _f: (0, "ok\nSKIP: hidden\n"), default_parallel=False)
+        ph = run_phase(["s.py"], runner=lambda _f: (0, "ok\nSKIP: hidden\n"))
         return undecl is not None and ph["skipped"] == 1 and ph["ran"] == 0
     finally:
         shutil.rmtree(d, True)
@@ -598,7 +599,7 @@ def _t_diag_order_and_fail_out() -> bool:
     err_buf = io.StringIO()
     with patch.object(sys.modules[__name__], "_run_step_cmd_diag", side_effect=_fake_diag), \
             contextlib.redirect_stderr(err_buf):
-        ph = run_phase("gates", [
+        ph = run_phase([
             {"argv": ["x", "first"], "continue": True},
             {"argv": ["x", "second"], "continue": True},
             {"argv": ["x", "first"]},

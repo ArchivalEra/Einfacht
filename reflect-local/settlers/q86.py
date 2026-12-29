@@ -57,17 +57,19 @@ def _check_strict_parallel_knob():
 
 def _check_question_parallel_strict():
     q_false = (doc.JSON_HDR_OPEN
-               + json.dumps({"status": "ready-for-agent", "parallel": False,
+               + json.dumps({"status": "ready-for-agent", "continue": False,
                              "settling": {"kind": "none", "first_deliverable": "x"}})
                + "\n```\n# q\n")
-    if check_questions.parallel_pref(q_false) is not False:
-        return "question JSON parallel failed"
+    meta_ok, _b, err_ok = doc.parse_question_record(q_false)
+    if check_questions._parallel_pref_of(meta_ok, err_ok) is not False:
+        return "question JSON continue failed"
     q_bad = (doc.JSON_HDR_OPEN
-             + json.dumps({"status": "ready-for-agent", "parallel": "false",
+             + json.dumps({"status": "ready-for-agent", "continue": "false",
                            "settling": {"kind": "none", "first_deliverable": "x"}})
              + "\n```\n# q\n")
-    if check_questions.parallel_pref(q_bad) is not None:
-        return "question JSON string parallel not rejected"
+    meta_bad, _b2, err_bad = doc.parse_question_record(q_bad)
+    if check_questions._parallel_pref_of(meta_bad, err_bad) is not None:
+        return "question JSON string continue not rejected"
     return None
 
 
@@ -96,12 +98,12 @@ def _check_gates_and_steps_schema():
 
 def _check_four_owner_schemas():
     # 1. doc.Rule / principles.json
-    rules, probs = doc.parse_local_rules([{"id": "ok_rule", "text": "t", "steps": [{"argv": ["{python}", "-V"]}], "parallel": False}])
+    rules, probs = doc.parse_local_rules([{"id": "ok_rule", "text": "t", "steps": [{"argv": ["{python}", "-V"]}], "continue": False}])
     if probs or not rules or rules[0].parallel is not False:
-        return "principles.json bool parallel failed"
-    _, bad_p = doc.parse_local_rules([{"id": "bad_rule", "text": "t", "steps": [{"argv": ["{python}", "-V"]}], "parallel": "true"}])
+        return "principles.json bool continue failed"
+    _, bad_p = doc.parse_local_rules([{"id": "bad_rule", "text": "t", "steps": [{"argv": ["{python}", "-V"]}], "parallel": False}])
     if not bad_p:
-        return "principles.json non-bool parallel accepted"
+        return "principles.json legacy parallel accepted"
     # 2. knobs.py + steps.step_shape_problems
     err = _check_gates_and_steps_schema()
     if err:
@@ -147,12 +149,6 @@ def _check_multi_step_serial():
 
 
 def _check_local_over_global_and_steps_serial():
-    rows = [
-        (True, None, True), (True, True, True), (True, False, False),
-        (False, None, False), (False, False, False), (False, True, True),
-    ]
-    if any(steps.resolve_parallel(loc, glob) is not want for glob, loc, want in rows):
-        return "Local > Global truth table mismatch"
     lock = threading.Lock()
     active = 0
     overlap = False
@@ -206,7 +202,7 @@ def _check_local_gates_follow_local_over_global():
             p_log.append(f"e:{gf}")
         return 0, ""
 
-    ph = harness.run_phase("gates", p_gates, runner=_p_run)
+    ph = harness.run_phase(p_gates, runner=_p_run)
     if (ph["ran"] != 3
             or p_log.index("e:reflect-local/check_a.py") > p_log.index("s:reflect-local/check_s.py")
             or p_log.index("e:zreflect/check_p.py") > p_log.index("s:reflect-local/check_s.py")):

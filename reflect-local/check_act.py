@@ -62,6 +62,35 @@ def _docker_ready() -> tuple[bool, str]:
     return True, ""
 
 
+_LOG_NAME = "einfacht-act-last.log"
+_ERR_MARKERS = ("❌", "Failure", "FATAL:", "FAIL", "fail |", "Error:", "error:", "Job 'gates' failed")
+
+
+def _write_last_log(text: str) -> str:
+    log_path = os.path.join(ROOT, ".git", _LOG_NAME)
+    try:
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        with open(log_path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return log_path
+    except OSError:
+        return ""
+
+
+def _failure_summary(text: str, log_path: str = "", limit: int = 5) -> str:
+    lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
+    hits = [ln for ln in lines if any(m in ln for m in _ERR_MARKERS)]
+    picked = hits[-limit:] if hits else lines[-limit:]
+    head = f"act.failed (full log: {log_path})" if log_path else "act.failed"
+    return "\n".join([head, *picked])
+
+
+def _as_text(val: str | bytes | None) -> str:
+    if isinstance(val, bytes):
+        return val.decode("utf-8", errors="replace")
+    return val or ""
+
+
 def _run_act(env: dict[str, str]) -> int:
     if _in_ci(env):
         print("act.skip_in_ci")
@@ -79,15 +108,18 @@ def _run_act(env: dict[str, str]) -> int:
             argv, cwd=ROOT, env=env, capture_output=True, text=True,
             timeout=DEFAULT_TIMEOUT, check=False, encoding="utf-8", errors="replace",
         )
-    except subprocess.TimeoutExpired:
-        print(f"FATAL: act timed out after {DEFAULT_TIMEOUT}s", file=sys.stderr)
+    except subprocess.TimeoutExpired as exc:
+        raw = _as_text(exc.stdout) + _as_text(exc.stderr)
+        log_path = _write_last_log(raw)
+        print(_failure_summary(f"FATAL: act timed out after {DEFAULT_TIMEOUT}s\n{raw}", log_path), file=sys.stderr)
         return 1
     except OSError as exc:
         print(f"FATAL: act failed to launch: {exc}", file=sys.stderr)
         return 1
     if cp.returncode != 0:
-        tail = "\n".join(((cp.stdout or "") + (cp.stderr or "")).splitlines()[-40:])
-        print(tail, file=sys.stderr)
+        combined = (cp.stdout or "") + (cp.stderr or "")
+        log_path = _write_last_log(combined)
+        print(_failure_summary(combined, log_path), file=sys.stderr)
         return cp.returncode
     print("act.ok(job=gates, os=ubuntu-latest)")
     return 0
@@ -119,11 +151,31 @@ def _selftest_run_skips_when_act_true() -> bool:
     return _run_act({"ACT": "true"}) == 0 and _run_act({"GITHUB_ACTIONS": "true"}) == 0
 
 
+def _selftest_failure_summary_prioritizes_errors() -> bool:
+    sample = "\n".join([
+        "[gates/gates] | harness.heading",
+        *[f"[gates/gates] | harness.gate_ok(file='g{i}.py')" for i in range(10)],
+        "[gates/gates] | fail | trust.something",
+        "[gates/gates] ❌ Failure - Main 全量自证 [1.2s]",
+        "Error: Job 'gates' failed",
+    ])
+    out = _failure_summary(sample, ".git/einfacht-act-last.log")
+    lines = out.splitlines()
+    return (
+        len(lines) <= 6
+        and ".git/einfacht-act-last.log" in lines[0]
+        and any("trust.something" in ln for ln in lines)
+        and any("Job 'gates' failed" in ln for ln in lines)
+        and not any("harness.gate_ok" in ln for ln in lines)
+    )
+
+
 def _cases() -> list[tuple[str, Any]]:
     return [
         ("act.skip_in_ci_flag", _selftest_skip_in_ci),
         ("act.argv_shape", _selftest_argv_shape),
         ("act.run_skips_inside_act", _selftest_run_skips_when_act_true),
+        ("act.failure_summary_prioritizes_errors", _selftest_failure_summary_prioritizes_errors),
     ]
 
 

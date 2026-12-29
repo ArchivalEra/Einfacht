@@ -19,10 +19,8 @@ def main() -> int:
     off_set = {pathlib.Path(x).name for x in knobs.get_list("REFLECT_OFF_GATES")}
     off_ok = not (CORE_REQUIRED & off_set)
     ph = harness.run_phase(
-        "gates",
         ["s.py"],
         runner=lambda _f: (0, "ok line\nSKIP: hidden on stderr\n"),
-        default_parallel=False,
     )
     no_skip_downgrade = ph["skipped"] == 1 and ph["ran"] == 0 and ph["skip_list"] == ["s.py"]
     harness_ok = callable(getattr(harness, "run_phase", None)) and callable(getattr(i18n, "off", None))
