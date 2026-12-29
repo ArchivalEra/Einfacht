@@ -108,7 +108,13 @@
     "questions/90-plugin-generalization-hygiene-and-docs-single-source.md": "a1804bffc9b8aaf7998f4232d76c7b74f86e04d47cfbf88053f1dc859e362050",
     "questions/91-archive-legacy-receipt-questions-and-rewrite-q18-q20-q42.md": "317d5500145562640fc4b7462ed4bd05c254f66e226e938385f4cd7a20fbdb8e",
     "questions/92-pure-steps-lifecycle-and-remove-run-cache.md": "3ed07cc4e503416d28568a37b0f32b7745c3a22dd49da1ab2fd0870b8183c59d",
-    "questions/93-extract-pure-meta-literal-dict-contract.md": "e7ce1b0b13dca34ba37e473a868cae334bd2958d4de4a9db742112fcf317c70b"
+    "questions/93-extract-pure-meta-literal-dict-contract.md": "e7ce1b0b13dca34ba37e473a868cae334bd2958d4de4a9db742112fcf317c70b",
+    "questions/94-upgrade-manifest-and-safe-retirement.md": "9767b6258474104026af139aee8a0e742656d2b36ceeecfa56ea04994ba6fe05",
+    "questions/95-upgrade-version-contract-and-two-phase-handoff.md": "c18dbd4771d885d4bbfd7af2bd11948a7919d1b0472d846ca0ea8e37235d0e09",
+    "questions/96-real-cross-version-upgrade-ci-matrix.md": "f40b8d833cd21e501050f08d877adb637ab20cdc1fa7969745949b271f737c9e",
+    "questions/97-move-ruff-toml-to-reflect-local.md": "4f7cfd32a5c5e29454790d537ac81c8ebff15048b0d108c50d1db7d7fe8c866d",
+    "questions/98-language-agnostic-local-hooks-and-steps-contract.md": "519f0c3bccd09e5ef3fe7aeb29b728bf23e747643e9ee5b38bf22ea84416ba3f",
+    "questions/99-fix-ci-attestation-drift-and-docs-sync.md": "5d8d1e3e2b09a7a58882ea3970496bedca90396ec924c533b4c95792eed60c53"
   },
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
