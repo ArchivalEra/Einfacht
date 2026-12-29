@@ -41,13 +41,13 @@ Optional:
 
 ## 📘 Zentrales Handbuch & austauschbare Freigaben
 
-Die Kernprüfungen brauchen nur Python 3.11+ und die Standardbibliothek. CLI-Regeln und Betriebsdetails werden hier absichtlich **nicht** wiederholt — ein zweites Handbuch veraltet immer. Das eine lebende Handbuch, das wir für Mensch und Coding-Agent aktuell halten, ist [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): dort stehen `REFLECT_PARALLEL`, schlüssellose Rolling-OIDC-Upgrades auf `main` (`gh attestation verify` gegen `upstream_workflow`, ohne manuelle GitHub Releases) und Out-of-Band-Freigaben. Willst du dein eigenes Einfacht? Einfach forken, anpassen und auf das eigene `main` pushen — OIDC testiert deine eigenen Releases automatisch, ganz ohne zentrale Release-Schlüssel. Auf einen Fork wechseln, downgraden oder jederzeit zurück zum Upstream geht über ein signiertes `suite.switch`.
+Die Kernprüfungen brauchen nur Python 3.11+ und die Standardbibliothek. CLI-Regeln und Betriebsdetails werden hier absichtlich **nicht** wiederholt — ein zweites Handbuch veraltet immer. Das eine lebende Handbuch, das wir für Mensch und Coding-Agent aktuell halten, ist [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): dort stehen `continue`-Steuerung, schlüssellose Rolling-OIDC-Upgrades auf `main` (`gh attestation verify` gegen `upstream_workflow`, ohne manuelle GitHub Releases) und Out-of-Band-Freigaben. Willst du dein eigenes Einfacht? Einfach forken, anpassen und auf das eigene `main` pushen — OIDC testiert deine eigenen Releases automatisch, ganz ohne zentrale Release-Schlüssel. Auf einen Fork wechseln, downgraden oder jederzeit zurück zum Upstream geht über ein signiertes `suite.switch`.
 
 Auch die Freigabe-Signatur ist kein Zwangspaket. Du kannst eigene Signier-Queues, Hardware-Key-Prüfungen oder beliebige Workflows direkt gegen [zreflect/trust.py](zreflect/trust.py) und [zreflect/trust_core.py](zreflect/trust_core.py) bauen. [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) ist nur eine optionale Referenzimplementierung (Ed25519 + ML-DSA-65; unter POSIX als `root`, unter Windows als `SYSTEM`/Administrator mit `icacls`-NTFS-ACLs). Die optionale Vertrauensprüfung nutzt unverändertes, nicht mitgeliefertes `cryptography` (optional: `ruff`, `mypy`).
 
 ## 🧱 Minimale `steps`: explizites `raw -> result`
 
-Kein YAML-Konkurrent und keine Workflow-DSL — nur ein einfaches JSON-Step-Format für `FACTS.json`, `principles.json` und `questions/`, das einen rohen Befehlsaufruf explizit in ein Exit-Code-Urteil übersetzt. Jeder Step kennt nur **zwei Schlüssel**:
+Kein YAML-Konkurrent und keine Workflow-DSL — nur ein einfaches JSON-Step-Format für `FACTS.json`, `principles.json` und `questions/`, das einen rohen Befehlsaufruf explizit in ein Exit-Code-Urteil übersetzt. Jeder Step kennt nur **drei Schlüssel**:
 
 ```json
 [
@@ -57,9 +57,10 @@ Kein YAML-Konkurrent und keine Workflow-DSL — nur ein einfaches JSON-Step-Form
 ]
 ```
 
-- **`argv`** (Pflicht): Argumentliste für jedes beliebige ausführbare Programm (keine Allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig` usw.). `python3` / `python` nutzen automatisch den aktuellen Interpreter (`sys.executable`) — ganz ohne `{}`-Platzhalter.
-- **`rc`** (optional, `0..255`, Standard `0`): erwarteter Exit-Code — Steps laufen **strikt seriell** und brechen bei der ersten Abweichung ab.
-- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`, in `ANCHORS.json` verankert, ohne Verschachtelung und ohne `after`) hängt serielle Vorab-Wächter über `zreflect/steps.py` (`run_step`, `run_steps_serial`) an: Jeder Wächter erhält `EINFACHT_STEP`; liefern **alle** angehängten Felder `0`, wird `execute` übersprungen; der erste Fehler/Timeout/Abbruch schließt übrige Felder kurz, schreibt `<field>!=0` / `<field>=timeout` / `<field>=error` nach `stderr` und führt `execute` ohne `EINFACHT_STEP` aus (ohne versteckten Lauf-Cache). Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
+- **`argv`** (Pflicht): Argumentliste für jedes beliebige ausführbare Programm (keine Allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig` usw.). `python3` / `python` nutzen automatisch den aktuellen Interpreter (`sys.executable`); `"{python}"` wird weiterhin als Alias akzeptiert.
+- **`rc`** (optional, `0..255`, Standard `0`): erwarteter Exit-Code — Steps laufen in **strikter Deklarationsreihenfolge** und brechen bei der ersten Abweichung ab.
+- **`continue`** (optionales striktes JSON-Boolean, Standard `false`): `"continue": true` startet den Step sofort in einer lokalen `pending`-Liste und läuft weiter; jeder normale Step (`false`/weggelassen) wirkt als natürliche Barriere und wartet zuerst auf alle vorherigen `pending`-Steps (kein globales Budget, keine Umsortierung).
+- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`, in `ANCHORS.json` verankert, ohne Verschachtelung und ohne `after`) hängt synchrone Vorab-Wächter über `zreflect/steps.py` (`run_step`, `run_steps_serial`) an: Jeder Wächter erhält `EINFACHT_STEP`; liefern **alle** angehängten Felder `0`, wird `execute` übersprungen; der erste Fehler/Timeout/Abbruch schließt übrige Felder kurz, schreibt `<field>!=0` / `<field>=timeout` / `<field>=error` nach `stderr` und führt `execute` ohne `EINFACHT_STEP` aus (ohne versteckten Lauf-Cache; `reflect-local/check_cache.py` ist ein optionales Benutzerbeispiel). Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
 
 ## 🏗️ Festgezogenes Rank-0-Fundament
 
@@ -67,7 +68,7 @@ Zwei reine Rank-0-Module ohne Suite-Imports bilden nur mit der Standardbibliothe
 
 | Modul | Ebene | Vertrag |
 |---|---|---|
-| [zreflect/knobs.py](zreflect/knobs.py) | Repo-Konfiguration & Gate-Orchestrierung | Einzelnes `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `positive_int`, `bool`, `map`, `value`), `knobs.json`-Auflösung mit Env-Verboten (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), strikt booleschem `REFLECT_PARALLEL`, `REFLECT_GATES` (Phasen-Orchestrierung in `steps`-Syntax), `positive_number`, `get_list`, `get_optional` und `dir_name` |
+| [zreflect/knobs.py](zreflect/knobs.py) | Repo-Konfiguration & Gate-Orchestrierung | Einzelnes `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `positive_int`, `bool`, `map`, `value`), `knobs.json`-Auflösung mit Env-Verboten (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), flaches `REFLECT_GATES` mit `continue`, `positive_number`, `get_list`, `get_optional` und `dir_name` |
 | [zreflect/steps.py](zreflect/steps.py) | Einzelschritt-Runner | Reiner Interpreter für `{argv, rc?}` und flaches AND-Skip-`steps.json` mit `run_step` und `run_steps_serial` (`Popen(shell=False)`, Timeout, Prozessbaum-Abbruch, Tiefenschutz, ohne versteckten Lauf-Cache) |
 
 ## 🧭 Entwicklungspfad

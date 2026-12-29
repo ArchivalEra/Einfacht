@@ -21,5 +21,5 @@ knob tables, schema prose, or tutorials here (`README.md` owns onboarding).
 - Edit `zreflect/hook.py` directly and re-run `python3 zreflect/hook.py --chain`.
 - Never hand-copy `zreflect/` to upgrade a consumer; prefer the caller's `python3 zreflect/trust.py --upgrade <new> --repo <consumer>` (verifies OIDC provenance before supervised two-phase handoff); invoking `<new>/zreflect/trust.py --upgrade <new> --repo <consumer>` directly requires out-of-band `gh attestation verify` first (retired knobs warn via `RETIRED_REGISTRY`, never auto-deleted).
 - `docs/` is outside the suite's scan surface; keep `REFLECT_DOCS` non-empty.
-- `REFLECT_PARALLEL` defaults to `false` when omitted; when set, it must be strict native JSON `true` or `false` in `knobs.json` (`os.environ` is `FATAL`).
+- `REFLECT_GATES` is one flat ordered `steps` list (`argv`, optional `rc`, optional strict-bool `continue` where omitted/`false` is a barrier; `REFLECT_PARALLEL` is retired via `RETIRED_REGISTRY`).
 - After editing `reflect-local/settlers/q*.py` or `zreflect/`, run `python3 zreflect/trust.py --reseal=<paths>` (core changes only) and `python3 zreflect/trust.py --auto` (out-of-band approval) before committing.

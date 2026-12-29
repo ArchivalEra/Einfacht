@@ -95,7 +95,7 @@ def _check_parallel_gate():
         os.makedirs(os.path.join(td, "zreflect"))
         os.makedirs(os.path.join(td, "reflect-local"))
         open(os.path.join(td, "knobs.json"), "w", encoding="utf-8").write(
-            '{"REFLECT_PARALLEL": false, "REFLECT_GATES": {"commit": [{"argv": ["{python}", "reflect-local/check_local_orch.py"]}]}}\n'
+            '{"REFLECT_GATES": [{"argv": ["{python}", "reflect-local/check_local_orch.py"], "continue": "bad"}]}\n'
         )
         open(os.path.join(td, "FACTS.json"), "w", encoding="utf-8").write("{bad json")
         open(os.path.join(td, "reflect-local", "check_local_orch.py"), "w", encoding="utf-8").write(
@@ -103,8 +103,8 @@ def _check_parallel_gate():
             "def run(_a): return steps.run_owners([], lambda x: x)\n"
         )
         probs = cp.problems(td, rules={})
-    if not any("check_local_orch.py" in p and "parallel.orchestrator_not_serial" in p for p in probs):
-        return f"check_parallel missed reflect-local orchestrator: {probs}"
+    if not any("continue" in p or "config_invalid_value" in p for p in probs):
+        return f"check_parallel missed non-bool continue: {probs}"
     if not any("parallel.facts_unreadable" in p for p in probs):
         return f"check_parallel swallowed corrupt FACTS.json: {probs}"
     return None

@@ -25,7 +25,8 @@ def _check_retirements():
     for gone in ("prewarm_cmds", "prewarm_steps", "jobs_with_status", "resolve_workers"):
         if hasattr(steps, gone):
             return f"steps.{gone} still exists"
-    if "REFLECT_JOBS" in knobs.REGISTRY or "REFLECT_PARALLEL" not in knobs.REGISTRY:
+    if ({"REFLECT_JOBS", "REFLECT_PARALLEL"} & set(knobs.REGISTRY)
+            or "REFLECT_PARALLEL" not in knobs.RETIRED_REGISTRY):
         return "knobs registry mismatch"
     for gone_q in ("_prewarm_for_one", "_collect_prewarm_items", "is_parallel"):
         if hasattr(check_questions, gone_q):
@@ -37,36 +38,21 @@ def _check_retirements():
 
 
 def _check_knob_values(d):
-    if knobs.config_problems(d) or knobs.parallel_default(d) is not False:
-        return "missing knobs.json did not default to false"
+    if knobs.config_problems(d):
+        return "missing knobs.json failed validation"
     kp = os.path.join(d, "knobs.json")
     open(kp, "w", encoding="utf-8").write("{}\n")
-    if knobs.config_problems(d) or knobs.parallel_default(d) is not False:
-        return "empty knobs.json did not default to false"
-    for raw in ('{"REFLECT_PARALLEL": "true"}', '{"REFLECT_PARALLEL": 1}', '{"REFLECT_PARALLEL": null}'):
-        open(kp, "w", encoding="utf-8").write(raw + "\n")
-        if not knobs.config_problems(d):
-            return f"bad knobs.json accepted: {raw}"
+    if knobs.config_problems(d):
+        return "empty knobs.json failed validation"
     open(kp, "w", encoding="utf-8").write('{"REFLECT_PARALLEL": true}\n')
-    if knobs.config_problems(d) or knobs.parallel_default(d) is not True:
-        return "valid true rejected"
-    open(kp, "w", encoding="utf-8").write('{"REFLECT_PARALLEL": false}\n')
-    if knobs.config_problems(d) or knobs.parallel_default(d) is not False:
-        return "valid false rejected"
+    if knobs.config_problems(d) or not knobs.retired_knob_warnings(d):
+        return "retired REFLECT_PARALLEL did not warn without blocking"
     return None
 
 
 def _check_strict_parallel_knob():
-    with unittest.mock.patch.dict(os.environ, clear=True):
-        with tempfile.TemporaryDirectory() as d:
-            err = _check_knob_values(d)
-            if err:
-                return err
-            for env_v in ("true", "false", "True", "1", ""):
-                os.environ[knobs.PARALLEL_KNOB] = env_v
-                if not knobs.config_problems(d):
-                    return f"env override accepted: {env_v!r}"
-        return None
+    with unittest.mock.patch.dict(os.environ, clear=True), tempfile.TemporaryDirectory() as d:
+        return _check_knob_values(d)
 
 
 def _check_question_parallel_strict():
@@ -85,6 +71,29 @@ def _check_question_parallel_strict():
     return None
 
 
+def _check_gates_and_steps_schema():
+    # knobs.py validates flat list + valid argv (rejecting dict phase maps);
+    # steps.step_shape_problems validates strict-bool continue and rejects parallel.
+    with tempfile.TemporaryDirectory() as td:
+        kp = os.path.join(td, "knobs.json")
+        json.dump(
+            {"REFLECT_GATES": [{"argv": ["{python}", "zreflect/check_ok.py"], "continue": True}]},
+            open(kp, "w", encoding="utf-8"),
+        )
+        g_ok = knobs.gate_list(td)
+        if knobs.config_problems(td) or g_ok[0]["continue"] is not True:
+            return "knobs.REFLECT_GATES valid flat list failed"
+        dict_cfg = {"REFLECT_GATES": {"commit": [{"argv": ["{python}", "zreflect/check_bad.py"]}]}}
+        json.dump(dict_cfg, open(kp, "w", encoding="utf-8"))
+        if not knobs.config_problems(td) or knobs.gate_list(td):
+            return "knobs.REFLECT_GATES dict phase map accepted"
+    if not steps.step_shape_problems([{"argv": ["{python}", "zreflect/check_bad.py"], "continue": "true"}], config={}):
+        return "steps.step_shape_problems string continue accepted"
+    if not steps.step_shape_problems([{"argv": ["{python}", "zreflect/check_bad.py"], "parallel": False}], config={}):
+        return "steps.step_shape_problems parallel field accepted"
+    return None
+
+
 def _check_four_owner_schemas():
     # 1. doc.Rule / principles.json
     rules, probs = doc.parse_local_rules([{"id": "ok_rule", "text": "t", "steps": [{"argv": ["{python}", "-V"]}], "parallel": False}])
@@ -93,22 +102,10 @@ def _check_four_owner_schemas():
     _, bad_p = doc.parse_local_rules([{"id": "bad_rule", "text": "t", "steps": [{"argv": ["{python}", "-V"]}], "parallel": "true"}])
     if not bad_p:
         return "principles.json non-bool parallel accepted"
-    # 2. knobs.json REFLECT_GATES strict-bool parallel validation
-    with tempfile.TemporaryDirectory() as td:
-        kp = os.path.join(td, "knobs.json")
-        json.dump(
-            {"REFLECT_GATES": {"commit": [{"argv": ["{python}", "zreflect/check_ok.py"], "parallel": True}]}},
-            open(kp, "w", encoding="utf-8"),
-        )
-        g_ok = knobs.gates_map(td)
-        if knobs.config_problems(td) or g_ok["commit"][0]["parallel"] is not True:
-            return "knobs.REFLECT_GATES valid parallel failed"
-        json.dump(
-            {"REFLECT_GATES": {"commit": [{"argv": ["{python}", "zreflect/check_bad.py"], "parallel": "true"}]}},
-            open(kp, "w", encoding="utf-8"),
-        )
-        if not knobs.config_problems(td) or knobs.gates_map(td):
-            return "knobs.REFLECT_GATES non-bool parallel not rejected"
+    # 2. knobs.py + steps.step_shape_problems
+    err = _check_gates_and_steps_schema()
+    if err:
+        return err
     # 3. questions JSON strict bool
     err = _check_question_parallel_strict()
     if err:
@@ -161,17 +158,17 @@ def _check_local_over_global_and_steps_serial():
     overlap = False
     log: list[str] = []
     barrier = threading.Barrier(2, timeout=5)
-    owners = [{"id": "p1", "p": True}, {"id": "s1", "p": False}, {"id": "p2", "p": True}]
+    owners = [{"id": "c1", "c": True}, {"id": "c2", "c": True}, {"id": "b1", "c": False}, {"id": "a1", "c": False}]
 
     def _run(it):
         nonlocal active, overlap
         with lock:
-            if not it["p"] and active > 0:
+            if not it["c"] and active > 0:
                 overlap = True
             active += 1
             log.append(f"start:{it['id']}")
         try:
-            if it["p"]:
+            if it["c"]:
                 barrier.wait()
             return it["id"]
         finally:
@@ -179,8 +176,11 @@ def _check_local_over_global_and_steps_serial():
                 active -= 1
                 log.append(f"end:{it['id']}")
 
-    out = steps.run_owners(owners, _run, parallel_of=lambda x: bool(x["p"]), default_parallel=False)
-    if overlap or out != ["p1", "s1", "p2"] or log.index("end:s1") > log.index("start:p1"):
+    out = steps.run_owners(owners, _run, continue_of=lambda x: bool(x["c"]))
+    if (overlap or out != ["c1", "c2", "b1", "a1"]
+            or log.index("end:c1") > log.index("start:b1")
+            or log.index("end:c2") > log.index("start:b1")
+            or log.index("end:b1") > log.index("start:a1")):
         return f"barrier/order failed: overlap={overlap} out={out} log={log}"
     return _check_multi_step_serial()
 
@@ -192,9 +192,9 @@ def _check_local_gates_follow_local_over_global():
     p_lock = threading.Lock()
     p_bar = threading.Barrier(2, timeout=5)
     p_gates = [
-        {"file": "reflect-local/check_s.py", "runs_at": "commit", "parallel": False},
-        {"file": "reflect-local/check_a.py", "runs_at": "commit"},
-        {"file": "zreflect/check_p.py", "runs_at": "commit"},
+        {"file": "reflect-local/check_a.py", "continue": True},
+        {"file": "zreflect/check_p.py", "continue": True},
+        {"file": "reflect-local/check_s.py"},
     ]
 
     def _p_run(gf):
@@ -206,11 +206,11 @@ def _check_local_gates_follow_local_over_global():
             p_log.append(f"e:{gf}")
         return 0, ""
 
-    ph = harness.run_phase("commit", p_gates, runner=_p_run, default_parallel=True)
+    ph = harness.run_phase("gates", p_gates, runner=_p_run)
     if (ph["ran"] != 3
-            or p_log.index("e:reflect-local/check_s.py") > p_log.index("s:reflect-local/check_a.py")
-            or p_log.index("e:reflect-local/check_s.py") > p_log.index("s:zreflect/check_p.py")):
-        return f"Local > Global gate scheduling failed: {p_log}"
+            or p_log.index("e:reflect-local/check_a.py") > p_log.index("s:reflect-local/check_s.py")
+            or p_log.index("e:zreflect/check_p.py") > p_log.index("s:reflect-local/check_s.py")):
+        return f"continue barrier gate scheduling failed: {p_log}"
     return None
 
 

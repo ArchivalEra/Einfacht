@@ -41,13 +41,13 @@ Optional:
 
 ## 📘 Single manual & pluggable trust
 
-Core checks run on Python 3.11+ with the standard library alone. CLI rules and operational details are intentionally **not** copied into this README — a second manual always rots. The one living manual we keep up to date for both humans and coding agents is [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): start there for `REFLECT_PARALLEL`, rolling keyless OIDC upgrades from `main` (`gh attestation verify` against `upstream_workflow`, with no manual GitHub Releases), and out-of-band approval loops. Want your own Einfacht? Fork it, tweak it, push to your fork's `main`, and OIDC attests your releases automatically — no gatekept release keys required. Consumers can switch to a fork, downgrade, or switch right back upstream anytime with owner-signed `suite.switch`.
+Core checks run on Python 3.11+ with the standard library alone. CLI rules and operational details are intentionally **not** copied into this README — a second manual always rots. The one living manual we keep up to date for both humans and coding agents is [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md): start there for `continue` step scheduling, rolling keyless OIDC upgrades from `main` (`gh attestation verify` against `upstream_workflow`, with no manual GitHub Releases), and out-of-band approval loops. Want your own Einfacht? Fork it, tweak it, push to your fork's `main`, and OIDC attests your releases automatically — no gatekept release keys required. Consumers can switch to a fork, downgrade, or switch right back upstream anytime with owner-signed `suite.switch`.
 
 Approval signing is also pluggable, not welded to one backend. You can build your own signing queues, hardware-key gates, or custom workflows directly against [zreflect/trust.py](zreflect/trust.py) and [zreflect/trust_core.py](zreflect/trust_core.py). [PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) is just one optional reference implementation (Ed25519 + ML-DSA-65; `root` on POSIX, `SYSTEM` / Administrator with `icacls` NTFS ACLs on Windows). Opt-in trust verification uses unmodified, unbundled `cryptography` (optional static checks: `ruff`, `mypy`).
 
 ## 🧱 Minimal `steps`: explicit `raw -> result`
 
-Not a YAML rival and not a workflow DSL — just a small JSON step format used by `FACTS.json`, `principles.json`, and `questions/` to turn a raw command invocation into an explicit exit-code verdict. Each step takes only **two keys**:
+Not a YAML rival and not a workflow DSL — just a small JSON step format used by `FACTS.json`, `principles.json`, and `questions/` to turn a raw command invocation into an explicit exit-code verdict. Each step takes only **three keys**:
 
 ```json
 [
@@ -57,9 +57,10 @@ Not a YAML rival and not a workflow DSL — just a small JSON step format used b
 ]
 ```
 
-- **`argv`** (required): direct argument array for any executable (no allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig`, etc.). `python3` / `python` automatically use the current interpreter (`sys.executable`) — no `{}` placeholder syntax needed.
-- **`rc`** (optional, `0..255`, default `0`): the expected exit code — steps run **strictly serially** and stop on the first mismatch.
-- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}` — anchored in `ANCHORS.json`, no nesting, no `after`) attaches serial per-step guards executed via `zreflect/steps.py` (`run_step`, `run_steps_serial`): each guard receives `EINFACHT_STEP`, and if **all** attached fields return `0`, `execute` is skipped; the first failure/timeout/error short-circuits remaining fields, logs `<field>!=0` / `<field>=timeout` / `<field>=error` to `stderr`, and runs `execute` with `EINFACHT_STEP` removed (no hidden run cache). Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
+- **`argv`** (required): direct argument array for any executable (no allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig`, etc.). `python3` / `python` automatically use the current interpreter (`sys.executable`); `"{python}"` is still accepted as an alias.
+- **`rc`** (optional, `0..255`, default `0`): the expected exit code — steps run in **strict declaration order** and stop on the first mismatch.
+- **`continue`** (optional strict JSON bool, default `false`): `"continue": true` spawns the step immediately into a caller-local `pending` list and moves to the next step; any ordinary step (`false`/omitted) acts as a natural barrier joining prior `pending` in declaration order (zero global concurrency budget, zero reordering).
+- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}` — anchored in `ANCHORS.json`, no nesting, no `after`) attaches synchronous `before` guards executed via `zreflect/steps.py` (`run_step`, `run_steps_serial`): each guard receives `EINFACHT_STEP`, and if **all** attached fields return `0`, `execute` is skipped; the first failure/timeout/error short-circuits remaining fields, logs `<field>!=0` / `<field>=timeout` / `<field>=error` to `stderr`, and runs `execute` with `EINFACHT_STEP` removed (no hidden run cache; `reflect-local/check_cache.py` is an opt-in user-space example). Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
 
 ## 🏗️ Locked rank-0 foundation
 
@@ -67,7 +68,7 @@ Two stdlib-only, zero-suite-import rank-0 modules form the locked base layer:
 
 | Module | Scope | Contract |
 |---|---|---|
-| [zreflect/knobs.py](zreflect/knobs.py) | Repo-level config & gate orchestration | Single `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `positive_int`, `bool`, `map`, `value`), `knobs.json` resolution with env bans (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), strict-bool `REFLECT_PARALLEL`, `REFLECT_GATES` (`steps`-syntax phase orchestration), `positive_number`, `get_list`, `get_optional`, and `dir_name` |
+| [zreflect/knobs.py](zreflect/knobs.py) | Repo-level config & gate orchestration | Single `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `positive_int`, `bool`, `map`, `value`), `knobs.json` resolution with env bans (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), flat `REFLECT_GATES` with `continue`, `positive_number`, `get_list`, `get_optional`, and `dir_name` |
 | [zreflect/steps.py](zreflect/steps.py) | Step-level runner | Pure `{argv, rc?}` and flat `steps.json` AND-skip interpreter exposing `run_step` and `run_steps_serial` (`Popen(shell=False)`, timeout, process-tree kill, depth guard, no hidden run cache) |
 
 ## 🧭 Evolution

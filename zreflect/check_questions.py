@@ -13,7 +13,7 @@ Rules:
   - `settling.kind` must be `"command"` (with structured `steps` whose path-like
     arguments exist) or `"none"` (with a non-empty `first_deliverable`, forbidden
     when `status` is `"resolved"`).
-  - Optional `parallel` must be a strict JSON boolean.
+  - Optional `continue` (or legacy `parallel`, never both) must be a strict JSON boolean.
   - After closing, set `status` to `"resolved"`; keep the file in place.
 """
 import ast
@@ -48,12 +48,13 @@ def _json_status_problems(name, meta):
 
 
 def _json_parallel_problems(name, meta):
-    if "parallel" not in meta:
-        return []
-    val = meta.get("parallel")
-    if not isinstance(val, bool):
-        return [M("questions.bad_parallel", name=name, actual=str(val))]
-    return []
+    if "continue" in meta and "parallel" in meta:
+        return [M("questions.bad_parallel", name=name, actual="continue+parallel")]
+    out = []
+    for key in ("continue", "parallel"):
+        if key in meta and not isinstance(meta.get(key), bool):
+            out.append(M("questions.bad_parallel", name=name, actual=str(meta.get(key))))
+    return out
 
 
 _UNSET = object()
@@ -153,9 +154,12 @@ def _check_one_json_question(name, meta, err, chk, runner, verify, steps_cfg=_UN
 
 
 def _parallel_pref_of(meta, err):
-    if err or "parallel" not in meta or not isinstance(meta.get("parallel"), bool):
+    if err:
         return None
-    return meta["parallel"]
+    for key in ("continue", "parallel"):
+        if key in meta and isinstance(meta.get(key), bool):
+            return meta[key]
+    return None
 
 
 def parallel_pref(text):
@@ -243,24 +247,24 @@ def _problems_inner(files, chk, runner, targets, parsed=None, steps_cfg=_UNSET):
     eff_cfg = _batch_steps_config() if steps_cfg is _UNSET else steps_cfg
     cfg_fields = None if eff_cfg[1] else eff_cfg[0]
     reentrant = _reentrant_targets() if (targets and runner is None) else frozenset()
-    base_par = False if (not targets or runner is not None) else knobs.parallel_default()
+    base_par = False
 
-    def _par_of(item):
+    def _continue_of(item):
         name = item[0]
         if not targets or runner is not None or name not in targets:
             return False
         meta, _body, err = records[name]
         if _record_is_reentrant(meta, err, cfg=cfg_fields, reentrant=reentrant):
             return False
-        return _parallel_pref_of(meta, err)
+        pref = _parallel_pref_of(meta, err)
+        return pref if isinstance(pref, bool) else base_par
 
     results = steps_mod.run_owners(
         ordered,
         lambda it: _check_one_json_question(
             it[0], records[it[0]][0], records[it[0]][2], chk, runner, it[0] in targets, steps_cfg=eff_cfg,
         ),
-        parallel_of=_par_of,
-        default_parallel=base_par,
+        continue_of=_continue_of,
     )
     return [p for chunk in results for p in chunk]
 
@@ -316,7 +320,7 @@ def run(argv):
                   M("questions.ok", count=len(files), open=n_open))
 
 
-def _q(status="ready-for-agent", settling=None, *, parallel=None):
+def _q(status="ready-for-agent", settling=None, *, cont=None, parallel=None):
     import json  # noqa: PLC0415
     meta_obj: dict[str, object] = {
         "status": status,
@@ -325,6 +329,8 @@ def _q(status="ready-for-agent", settling=None, *, parallel=None):
             "steps": [{"argv": ["python3", "zreflect/facts.py", "--selftest"]}],
         },
     }
+    if cont is not None:
+        meta_obj["continue"] = cont
     if parallel is not None:
         meta_obj["parallel"] = parallel
     return doc.JSON_HDR_OPEN + json.dumps(meta_obj, ensure_ascii=False) + "\n```\n\n# 01: sample\n"
@@ -401,9 +407,17 @@ def _cases():
          == ["questions.bad_parallel"]
          and [p.code for p in problems(
              {"questions/14.md": _q(parallel=1)}, exists=lambda p: True)]
+         == ["questions.bad_parallel"]
+         and [p.code for p in problems(
+             {"questions/15.md": _q(cont="yes")}, exists=lambda p: True)]
+         == ["questions.bad_parallel"]
+         and [p.code for p in problems(
+             {"questions/16.md": _q(cont=True, parallel=False)}, exists=lambda p: True)]
          == ["questions.bad_parallel"]),
         ("questions.parallel_pref",
-         lambda: parallel_pref(_q(parallel=True)) is True
+         lambda: parallel_pref(_q(cont=True)) is True
+         and parallel_pref(_q(cont=False)) is False
+         and parallel_pref(_q(parallel=True)) is True
          and parallel_pref(_q(parallel=False)) is False
          and parallel_pref(_q()) is None),
         ("★ questions.anchor_checked_before_resolved_exec", _anchor_before_exec_case),
@@ -423,7 +437,7 @@ def _json_header_edge_cases():
 
 def _json_header_cases():
     ok_j = (doc.JSON_HDR_OPEN
-            + '{"status":"ready-for-agent","parallel":true,"settling":{"kind":"command",'
+            + '{"status":"ready-for-agent","continue":true,"settling":{"kind":"command",'
             + '"steps":[{"argv":["{python}","zreflect/facts.py","--check"]}]}}\n```\n\n# 1: sample\n')
     ok_min = (doc.JSON_HDR_OPEN
               + '{"status":"ready-for-agent","settling":{"kind":"command",'

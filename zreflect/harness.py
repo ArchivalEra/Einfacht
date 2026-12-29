@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin runner over `knobs.json` `REFLECT_GATES` (`steps` syntax), `--run-changed`, and selftests."""
+"""Thin runner over `knobs.json` `REFLECT_GATES` (`steps` syntax) and selftests."""
 from __future__ import annotations
 
 import os
@@ -17,7 +17,6 @@ from i18n import M, fatal, main_selftest_or  # noqa: E402
 
 _MAX_GATE_BULLETS = 5
 _MAX_GATE_LINES = 6
-_CHANGED_TOKEN = "{changed}"
 _LANG_INVARIANT_MODULES = frozenset({"trust.py", "facts.py"})
 
 
@@ -72,47 +71,58 @@ def _plugin_files(repo: str) -> list[str]:
     return out
 
 
-def _gate_step_problems(base_root: str, gates_map: dict[str, list[dict[str, Any]]]) -> list[str]:
+def _gate_step_problems(base_root: str, entries: list[Any]) -> list[str]:
     out: list[str] = []
-    if not any(p != knobs.CHANGED_PHASE for p in gates_map):
+    if not entries:
         out.append(str(M("registry.empty_roster")))
         return out
     steps_file = knobs.get("REFLECT_STEPS", base_root)
     fields, cfg_errs = steps.load_config(base_root, steps_file=steps_file)
     if cfg_errs or fields is None:
         return list(cfg_errs)
-    for phase, entries in gates_map.items():
-        out.extend(
-            f"{phase}: {e}"
-            for e in steps.step_shape_problems(
-                [_step_of(st) for st in entries], root=base_root, config=fields, steps_file=steps_file,
-            )
-        )
-        for st in entries:
-            rel = knobs.step_script_path(st)
-            if rel and not os.path.isfile(os.path.join(base_root, rel)):
-                out.append(str(M("harness.missing_file", file=rel)))
+    out.extend(steps.step_shape_problems(entries, root=base_root, config=fields, steps_file=steps_file))
+    for st in entries:
+        if not isinstance(st, dict):
+            continue
+        rel = knobs.step_script_path(st)
+        if rel and not os.path.isfile(os.path.join(base_root, rel)):
+            out.append(str(M("harness.missing_file", file=rel)))
     return out
 
 
-def _validated_state(root=None) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
+def _validated_state(root=None) -> tuple[list[dict[str, Any]], list[str]]:
     import trust  # noqa: PLC0415
     base_root = knobs.repo_root(root)
     probs = [str(i18n.format_issue(p)) for p in knobs.config_problems(base_root)]
-    gmap = knobs.gates_map(base_root)
-    if not any(isinstance(p, str) and "REFLECT_GATES" in p for p in probs):
-        probs += _gate_step_problems(base_root, gmap)
+    raw_val = knobs._config_data(base_root).get(knobs.GATES_KNOB)
+    entries = knobs.gate_list(base_root)
+    if isinstance(raw_val, list):
+        probs += _gate_step_problems(base_root, raw_val)
+    elif not any(isinstance(p, str) and "REFLECT_GATES" in p for p in probs):
+        probs += _gate_step_problems(base_root, entries)
     if trust.seal_exists() or os.path.isfile(os.path.join(knobs.zdir(), "trust.py")):
         probs += [str(p) for p in trust.verify_problems()]
     probs += [str(p) for p in trust.check_knobs_anchor(root=base_root)]
-    return gmap, probs
+    return entries, probs
 
 
-def _run_step_cmd(step_dict: dict[str, Any], *, cwd: str, root=None, timeout_knob="REFLECT_HARNESS_TIMEOUT"):
+def _run_step_cmd_diag(
+    step_dict: dict[str, Any], *, cwd: str, root=None, timeout_knob="REFLECT_HARNESS_TIMEOUT",
+) -> tuple[int | None, str, str]:
     eff_root = root or cwd
     timeout = knobs.positive_number(timeout_knob, eff_root)[0]
     steps_file = knobs.get("REFLECT_STEPS", eff_root)
-    return steps.run_step(step_dict, timeout=timeout, cwd=cwd, root=eff_root, steps_file=steps_file)
+    return steps.run_step_diag(step_dict, timeout=timeout, cwd=cwd, root=eff_root, steps_file=steps_file)
+
+
+def _run_step_cmd(
+    step_dict: dict[str, Any], *, cwd: str, root=None, timeout_knob="REFLECT_HARNESS_TIMEOUT",
+) -> tuple[int | None, str]:
+    rc, out, diag = _run_step_cmd_diag(step_dict, cwd=cwd, root=root, timeout_knob=timeout_knob)
+    if diag:
+        sys.stderr.write(f"{diag}\n")
+        sys.stderr.flush()
+    return rc, out
 
 
 def _format_gate_output(text: str) -> list[str]:
@@ -192,7 +202,12 @@ def _record_gate_result(res: dict[str, Any], f: str, rc: int | None, out: str) -
     else:
         res["failed"] += 1
         res["fail_list"].append(f)
-    res["fail_out"][f] = out or ""
+    text = out or ""
+    prev = res["fail_out"].get(f)
+    if prev and text:
+        res["fail_out"][f] = f"{prev.rstrip()}\n{text}"
+    elif prev is None or text:
+        res["fail_out"][f] = text
 
 
 def _label_of(item: Any) -> str:
@@ -208,13 +223,19 @@ def _label_of(item: Any) -> str:
 
 
 def _step_of(item: Any) -> dict[str, Any]:
-    if isinstance(item, dict) and isinstance(item.get("argv"), list):
-        return {k: v for k, v in item.items() if k != "parallel"}
+    if isinstance(item, dict):
+        return item
     return {"argv": [sys.executable, _label_of(item)]}
 
 
+def _continue_flag(item: Any, default_parallel: bool) -> bool:
+    if isinstance(item, dict) and isinstance(item.get("continue"), bool):
+        return bool(item.get("continue"))
+    return default_parallel
+
+
 def run_phase(phase: str, entries: list[Any], runner=None, repo_root=None, *, default_parallel=None) -> dict[str, Any]:
-    """Run phase entries via unified owner pool (`Local > Global`, serial group then parallel group)."""
+    """Run entries in strict declaration order; `"continue": True` spawns asynchronously until the next barrier."""
     _ = phase
     eff_root = knobs.repo_root(repo_root)
     res: dict[str, Any] = {
@@ -222,18 +243,19 @@ def run_phase(phase: str, entries: list[Any], runner=None, repo_root=None, *, de
         "off_list": [], "skip_list": [], "fail_list": [], "fatal_list": [],
         "error_list": [], "fail_out": {},
     }
-    base = default_parallel if isinstance(default_parallel, bool) else knobs.parallel_default(eff_root)
+    base = bool(default_parallel) if isinstance(default_parallel, bool) else False
 
-    def _exec(item):
+    def _exec(item) -> tuple[int | None, str, str]:
         if runner is not None:
-            return runner(_label_of(item))
-        return _run_step_cmd(_step_of(item), cwd=eff_root, root=eff_root)
+            rc, out = runner(_label_of(item))
+            return rc, out, ""
+        return _run_step_cmd_diag(_step_of(item), cwd=eff_root, root=eff_root)
 
-    def _par_of(item):
-        return item.get("parallel") if isinstance(item, dict) else None
-
-    outputs = steps.run_owners(entries, _exec, parallel_of=_par_of, default_parallel=base)
-    for item, (rc, out) in zip(entries, outputs, strict=True):
+    outputs = steps.run_owners(entries, _exec, continue_of=lambda item: _continue_flag(item, base))
+    for item, (rc, out, diag) in zip(entries, outputs, strict=True):
+        if diag:
+            sys.stderr.write(f"{diag}\n")
+            sys.stderr.flush()
         _record_gate_result(res, _label_of(item), rc, out)
     return res
 
@@ -241,13 +263,6 @@ def run_phase(phase: str, entries: list[Any], runner=None, repo_root=None, *, de
 def _tail(text: str, n: int = 5) -> list[str]:
     lines = [ln for ln in (text or "").splitlines() if ln.strip()]
     return lines[-n:] if lines else []
-
-
-def _parallel_pref(repo: str) -> tuple[bool, str | None]:
-    par, err = knobs.parallel_with_status(repo)
-    if err is not None:
-        return False, str(i18n.format_issue(err))
-    return bool(par), None
 
 
 def _run_selftest_target(repo: str, rel: str, *, check_advert: bool = False) -> tuple[bool, list[str]]:
@@ -283,43 +298,34 @@ def _format_results(empty_msg: object, results: list[tuple[bool, list[str]]]) ->
     return ok, lines
 
 
-def _run_group(repo: str, targets: list[str], *, parallel_map: dict[str, bool | None] | None = None,
+def _run_group(repo: str, targets: list[str], *,
                check_advert: bool = False, empty_msg: object) -> tuple[bool, list[str]]:
-    use_par, par_err = _parallel_pref(repo)
-    if par_err is not None:
-        return False, [par_err]
-    pmap = parallel_map or {}
     results = steps.run_owners(
         targets,
         lambda rel: _run_selftest_target(repo, rel, check_advert=check_advert),
-        parallel_of=lambda rel: pmap.get(rel),
-        default_parallel=use_par,
+        continue_of=lambda _rel: False,
     )
     return _format_results(empty_msg, results)
 
 
-def _gate_parallel_map(repo: str) -> dict[str, bool | None]:
-    out: dict[str, bool | None] = {}
-    for entries in knobs.gates_map(repo).values():
-        for st in entries:
-            rel = knobs.step_script_path(st)
-            if rel and isinstance(st.get("parallel"), bool):
-                out[rel] = st["parallel"] if out.get(rel) is None else (out[rel] and st["parallel"])
+def _gate_continue_map(repo: str) -> dict[str, bool]:
+    out: dict[str, bool] = {}
+    for st in knobs.gate_list(repo):
+        rel = knobs.step_script_path(st)
+        if rel:
+            val = st.get("continue") is True
+            out[rel] = val if rel not in out else (out[rel] and val)
     return out
 
 
 def run_gates(repo: str, listing: list[str] | None = None) -> tuple[bool, int, int, list[str]]:
     """Run selftests for scheduled gates in `REFLECT_GATES` (or explicit `listing`)."""
     targets = knobs.gate_scripts(repo) if listing is None else list(listing)
-    use_par, par_err = _parallel_pref(repo)
-    if par_err is not None:
-        return False, 0, 1, [par_err]
-    pmap = _gate_parallel_map(repo)
+    cmap = _gate_continue_map(repo)
     results = steps.run_owners(
         targets,
         lambda rel: _run_selftest_target(repo, rel, check_advert=True),
-        parallel_of=lambda rel: pmap.get(rel),
-        default_parallel=use_par,
+        continue_of=lambda rel: cmap.get(rel, False),
     )
     n = len(results)
     bad = sum(0 if passed else 1 for passed, _ in results)
@@ -359,59 +365,10 @@ def _run_all_sections(repo: str, *, lang_smoke: bool = False) -> int:
     return max(rc_g, rc_p, rc_m)
 
 
-def _subst_changed(step_dict: dict[str, Any], eff_path: str) -> dict[str, Any]:
-    out = {k: v for k, v in step_dict.items() if k != "parallel"}
-    out["argv"] = [eff_path if tok == _CHANGED_TOKEN else tok for tok in step_dict["argv"]]
-    return out
-
-
-def _exec_changed(repo: str, entries: list[dict[str, Any]], eff_path: str, runner) -> int:
-    rc_max = 0
-    for st in entries:
-        rel = knobs.step_script_path(st) or ""
-        if runner is not None:
-            rc, out = runner(rel, eff_path)
-        else:
-            rc, out = _run_step_cmd(_subst_changed(st, eff_path), cwd=repo, root=repo,
-                                    timeout_knob="REFLECT_REPLAY_TIMEOUT")
-        if rc != 0:
-            if out:
-                sys.stderr.write(out if out.endswith("\n") else out + "\n")
-            rc_max = max(rc_max, 2 if rc is None or rc == 2 else 1)
-    return rc_max
-
-
-def run_changed(repo: str, changed_path: str, *, runner=None) -> int:
-    """Run `REFLECT_GATES["changed"]` entries against `changed_path` (skipping `REFLECT_OFF_GATES`)."""
-    entries = knobs.gate_entries(knobs.CHANGED_PHASE, repo)
-    if not entries:
+def _smoke_rc(rc: int | None) -> int:
+    if rc == 0:
         return 0
-    shape_errs = steps.step_shape_problems(
-        [_step_of(st) for st in entries], root=repo, steps_file=knobs.get("REFLECT_STEPS", repo),
-    )
-    if shape_errs:
-        for err in shape_errs:
-            print(f"  · {err}", file=sys.stderr)
-        return 1
-    off = {os.path.basename(x) for x in knobs.get_list("REFLECT_OFF_GATES", repo)}
-    active = [st for st in entries if os.path.basename(knobs.step_script_path(st) or "") not in off]
-    if not active:
-        return 0
-    tmp_path = None
-    eff_path = changed_path
-    if changed_path == "-":
-        fd, tmp_path = tempfile.mkstemp()
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(sys.stdin.read())
-        eff_path = tmp_path
-    try:
-        return _exec_changed(repo, active, eff_path, runner)
-    finally:
-        if tmp_path is not None:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
+    return 2 if rc is None or rc < 0 or rc >= 2 else 1
 
 
 def run_lang_smoke_all(repo: str) -> int:
@@ -422,9 +379,6 @@ def run_lang_smoke_all(repo: str) -> int:
     script = os.path.join(repo, "zreflect", "harness.py")
     if not os.path.isfile(script):
         script = os.path.abspath(__file__)
-    use_par, par_err = _parallel_pref(repo)
-    if par_err is not None:
-        return fatal(par_err)
 
     def _one_lang(lang: str) -> tuple[str, int | None, str]:
         code = (
@@ -445,67 +399,35 @@ def run_lang_smoke_all(repo: str) -> int:
         return lang, rc, out
 
     rc_max = 0
-    for lang, rc, out in steps.run_owners(langs, _one_lang, default_parallel=use_par):
+    for lang, rc, out in steps.run_owners(langs, _one_lang, default_parallel=True):
         if rc != 0:
             print(i18n.emit("fail", f"lang-smoke:{lang} (rc={rc})"))
             for ln in _tail(out, 8):
                 print(f"      {ln}")
-            rc_max = max(rc_max, 2 if rc is None or rc == 2 else 1)
+            rc_max = max(rc_max, _smoke_rc(rc))
         else:
             print(i18n.emit("pass", f"lang-smoke:{lang}"))
     return rc_max
 
 
-def _arg_after(argv: list[str], flag: str) -> str | None:
-    if flag not in argv:
-        return None
-    idx = argv.index(flag)
-    if idx + 1 >= len(argv) or argv[idx + 1].startswith("-"):
-        return None
-    return argv[idx + 1]
-
-
-def _main_run(argv: list[str], *, root=None) -> int:
-    phase = _arg_after(argv, "--run")
-    if not phase:
-        return fatal(M("registry.unknown_flag", flag="--run"))
-    gmap, probs = _validated_state(root)
-    if probs:
-        for p in probs:
-            print(f"  · {p}", file=sys.stderr)
-        return 1
-    entries = gmap.get(phase)
-    if not entries or phase == knobs.CHANGED_PHASE:
-        return fatal(M("registry.empty_phase", phase=phase))
-    return _emit_run_result(phase, run_phase(phase, entries, repo_root=root), root=root)
-
-
 def _main_run_all(*, root=None, runner=None) -> int:
-    gmap, probs = _validated_state(root)
+    entries, probs = _validated_state(root)
     if probs:
         for p in probs:
             print(f"  · {p}", file=sys.stderr)
         return 1
-    rc_max = 0
-    for phase, entries in gmap.items():
-        if phase == knobs.CHANGED_PHASE:
-            continue
-        rc = _emit_run_result(phase, run_phase(phase, entries, runner=runner, repo_root=root), root=root)
-        if rc != 0:
-            rc_max = max(rc_max, rc)
-    return rc_max
+    return _emit_run_result("gates", run_phase("gates", entries, runner=runner, repo_root=root), root=root)
 
 
 def _main_gates(root=None) -> int:
-    gmap, probs = _validated_state(root)
+    entries, probs = _validated_state(root)
     for x in probs:
         print(f"  · {x}", file=sys.stderr)
     if probs:
         return fatal(M("registry.roster_problems", count=len(probs)))
-    for phase, entries in gmap.items():
-        for st in entries:
-            rel = knobs.step_script_path(st) or " ".join(st.get("argv") or ())
-            print(f"{phase}\t{rel}")
+    for st in entries:
+        rel = knobs.step_script_path(st) or " ".join(st.get("argv") or ())
+        print(rel)
     return 0
 
 
@@ -523,30 +445,16 @@ def _main_selftest_mods(root=None) -> int:
 
 
 _KNOWN_FLAGS = frozenset({
-    "--run", "--run-all", "--run-changed", "--selftest-modules",
+    "--run-all", "--selftest-modules",
     "--gates", "--lang-smoke", "--lang-smoke-all", "--selftest",
 })
 
 
 def _unknown_flag(argv: list[str]) -> str | None:
-    skip = False
     for tok in argv:
-        if skip:
-            skip = False
-            continue
-        if tok in ("--run", "--run-changed"):
-            skip = True
-            continue
         if tok.startswith("-") and tok not in _KNOWN_FLAGS:
             return tok
     return None
-
-
-def _main_run_changed(argv: list[str], repo: str) -> int:
-    cp = _arg_after(argv, "--run-changed")
-    if not cp:
-        return fatal(M("registry.unknown_flag", flag="--run-changed"))
-    return run_changed(repo, cp)
 
 
 def main(argv: list[str]) -> int:
@@ -554,10 +462,6 @@ def main(argv: list[str]) -> int:
     if bad is not None:
         return fatal(M("registry.unknown_flag", flag=bad))
     repo = knobs.repo_root()
-    if "--run" in argv:
-        return _main_run(argv, root=repo)
-    if "--run-changed" in argv:
-        return _main_run_changed(argv, repo)
     simple = {
         "--run-all": lambda: _main_run_all(root=repo),
         "--gates": lambda: _main_gates(root=repo),
@@ -570,7 +474,7 @@ def main(argv: list[str]) -> int:
     return _run_all_sections(repo, lang_smoke="--lang-smoke" in argv)
 
 
-def _fixture(files: dict[str, str], gates_cfg: dict[str, list[dict[str, Any]]] | None = None):
+def _fixture(files: dict[str, str], gates_cfg: list[dict[str, Any]] | None = None):
     d = tempfile.mkdtemp()
     zd = os.path.join(d, "zreflect")
     os.makedirs(zd)
@@ -582,14 +486,14 @@ def _fixture(files: dict[str, str], gates_cfg: dict[str, list[dict[str, Any]]] |
     if gates_cfg is not None:
         with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
             import json  # noqa: PLC0415
-            json.dump({"REFLECT_PARALLEL": False, "REFLECT_GATES": gates_cfg}, fh)
+            json.dump({"REFLECT_GATES": gates_cfg}, fh)
     return d
 
 
 def _t_good() -> bool:
     d = _fixture(
         {"zreflect/check_ok.py": 'import sys\nif "--selftest" in sys.argv:\n    print("=== 1 PASS / 0 FAIL ===")\n'},
-        {"commit": [{"argv": ["{python}", "zreflect/check_ok.py"]}]},
+        [{"argv": ["{python}", "zreflect/check_ok.py"], "continue": True}],
     )
     try:
         ok, n, bad, _ = run_gates(d)
@@ -601,7 +505,7 @@ def _t_good() -> bool:
 def _t_no_selftest() -> bool:
     d = _fixture(
         {"zreflect/check_bare.py": "print('hi')\n"},
-        {"commit": [{"argv": ["{python}", "zreflect/check_bare.py"]}]},
+        [{"argv": ["{python}", "zreflect/check_bare.py"]}],
     )
     try:
         ok, n, bad, lines = run_gates(d)
@@ -614,7 +518,7 @@ def _t_no_selftest() -> bool:
 def _t_cannot_go_red() -> bool:
     d = _fixture(
         {"zreflect/check_red.py": 'import sys\nif "--selftest" in sys.argv:\n    print("=== 0 PASS / 1 FAIL ===")\n    sys.exit(1)\n'},
-        {"commit": [{"argv": ["{python}", "zreflect/check_red.py"]}]},
+        [{"argv": ["{python}", "zreflect/check_red.py"]}],
     )
     try:
         ok, n, bad, _ = run_gates(d)
@@ -626,7 +530,7 @@ def _t_cannot_go_red() -> bool:
 def _t_no_summary() -> bool:
     d = _fixture(
         {"zreflect/check_ns.py": 'import sys\nif "--selftest" in sys.argv:\n    print("done")\n'},
-        {"commit": [{"argv": ["{python}", "zreflect/check_ns.py"]}]},
+        [{"argv": ["{python}", "zreflect/check_ns.py"]}],
     )
     try:
         ok, _n, bad, lines = run_gates(d)
@@ -637,8 +541,8 @@ def _t_no_summary() -> bool:
 
 
 def _t_missing_and_empty() -> bool:
-    d1 = _fixture({}, {"commit": [{"argv": ["{python}", "zreflect/check_gone.py"]}]})
-    d2 = _fixture({}, {})
+    d1 = _fixture({}, [{"argv": ["{python}", "zreflect/check_gone.py"]}])
+    d2 = _fixture({}, [])
     try:
         return (not run_gates(d1)[0]) and (not run_gates(d2)[0])
     finally:
@@ -647,31 +551,67 @@ def _t_missing_and_empty() -> bool:
 
 
 def _t_off_and_skip_policy() -> bool:
-    d = _fixture({}, {"commit": [{"argv": ["{python}", "zreflect/check_a.py"]}]})
+    d = _fixture({}, [{"argv": ["{python}", "zreflect/check_a.py"]}])
     try:
         undecl = _off_policy_error(["zreflect/check_a.py"], root=d)
-        ph = run_phase("commit", ["s.py"], runner=lambda _f: (0, "ok\nSKIP: hidden\n"), default_parallel=False)
+        ph = run_phase("gates", ["s.py"], runner=lambda _f: (0, "ok\nSKIP: hidden\n"), default_parallel=False)
         return undecl is not None and ph["skipped"] == 1 and ph["ran"] == 0
     finally:
         shutil.rmtree(d, True)
 
 
-def _t_run_changed() -> bool:
+def _t_continue_map_and_validation() -> bool:
     d = _fixture(
-        {"zreflect/check_c.py": 'import sys\nprint(" ".join(sys.argv[1:]))\n'},
-        {"changed": [{"argv": ["{python}", "zreflect/check_c.py", "--changed", "{changed}"]}]},
+        {},
+        [
+            {"argv": ["{python}", "zreflect/check_a.py"], "continue": True},
+            {"argv": ["{python}", "zreflect/check_a.py"]},
+            {"argv": ["{python}", "zreflect/check_b.py"], "continue": True},
+        ],
     )
+    d_bad = _fixture({}, [{"argv": "not-a-list"}])
     try:
-        seen: list[tuple[str, str]] = []
-
-        def _rec(rel: str, p: str) -> tuple[int, str]:
-            seen.append((rel, p))
-            return 0, ""
-
-        rc = run_changed(d, "list.txt", runner=_rec)
-        return rc == 0 and seen == [("zreflect/check_c.py", "list.txt")]
+        cmap = _gate_continue_map(d)
+        _, probs = _validated_state(d_bad)
+        return (
+            cmap == {"zreflect/check_a.py": False, "zreflect/check_b.py": True}
+            and _step_of({"argv": "not-a-list"}) == {"argv": "not-a-list"}
+            and any("step 1" in p for p in probs)
+        )
     finally:
         shutil.rmtree(d, True)
+        shutil.rmtree(d_bad, True)
+
+
+def _t_diag_order_and_fail_out() -> bool:
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    import time  # noqa: PLC0415
+    from unittest.mock import patch  # noqa: PLC0415
+
+    def _fake_diag(step_dict: dict[str, Any], **_kw: Any) -> tuple[int | None, str, str]:
+        label = step_dict["argv"][-1]
+        if label == "first":
+            time.sleep(0.05)
+        return 1, f"out-{label}", f"diag-{label}"
+
+    err_buf = io.StringIO()
+    with patch.object(sys.modules[__name__], "_run_step_cmd_diag", side_effect=_fake_diag), \
+            contextlib.redirect_stderr(err_buf):
+        ph = run_phase("gates", [
+            {"argv": ["x", "first"], "continue": True},
+            {"argv": ["x", "second"], "continue": True},
+            {"argv": ["x", "first"]},
+        ])
+    diag_lines = err_buf.getvalue().splitlines()
+    return (
+        diag_lines == ["diag-first", "diag-second", "diag-first"]
+        and ph["failed"] == 3
+        and ph["fail_out"].get("x first") == "out-first\nout-first"
+        and _smoke_rc(3) == 2
+        and _smoke_rc(-9) == 2
+        and _smoke_rc(1) == 1
+    )
 
 
 def _t_lang_inv_skipped() -> bool:
@@ -680,7 +620,7 @@ def _t_lang_inv_skipped() -> bool:
             "zreflect/trust.py": 'import sys\nif "--selftest" in sys.argv: pass\n',
             "zreflect/doc.py": 'import sys\nif "--selftest" in sys.argv: pass\n',
         },
-        {},
+        [],
     )
     try:
         full, miss = _module_files(d, lang_smoke=False)
@@ -698,10 +638,11 @@ def _cases():
         ("★ harness.gate_without_summary_is_red", _t_no_summary),
         ("★ harness.missing_and_empty_is_red", _t_missing_and_empty),
         ("★ harness.off_policy_and_skip_rejected", _t_off_and_skip_policy),
-        ("★ harness.run_changed_substitutes_token", _t_run_changed),
+        ("★ harness.continue_map_and_malformed_dict", _t_continue_map_and_validation),
+        ("★ harness.diag_order_and_fail_out_collision", _t_diag_order_and_fail_out),
         ("★ harness.lang_invariant_skipped_in_smoke", _t_lang_inv_skipped),
-        ("★ harness.bad_flags_and_missing_phase_fail",
-         lambda: main(["--run"]) == 2 and main(["--run", "--badflag"]) == 2 and main(["--run-changed"]) == 2),
+        ("★ harness.bad_flags_rejected",
+         lambda: main(["--run"]) == 2 and main(["--run", "commit"]) == 2 and main(["--run-changed"]) == 2),
     ]
 
 

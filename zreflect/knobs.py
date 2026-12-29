@@ -44,14 +44,13 @@ REGISTRY = {
     "REFLECT_READMES": ("list", "README.md", "knobs.sem.reflect_readmes"),
     "REFLECT_QUESTIONS": ("dir", "questions", "knobs.sem.reflect_questions"),
     "REFLECT_HISTORY": ("path", "HISTORY.md", "knobs.sem.reflect_history"),
-    "REFLECT_PARALLEL": ("bool", "false", "knobs.sem.reflect_parallel"),
     "REFLECT_DOCTOR": ("file", "doctor.json", "knobs.sem.reflect_doctor"),
     "REFLECT_DOCTOR_TIMEOUT": ("number", "2", "knobs.sem.reflect_doctor_timeout"),
     "REFLECT_LOCAL_DIR": ("dir", "reflect-local", "knobs.sem.reflect_local_dir"),
     "REFLECT_STEPS": ("path", "steps.json", "knobs.sem.reflect_steps"),
     "REFLECT_PRINCIPLES": ("path", "principles.json", "knobs.sem.reflect_principles"),
     "REFLECT_MEASURE_MODULE": ("value", "", "knobs.sem.reflect_measure_module"),
-    "REFLECT_GATES": ("map", "", "knobs.sem.reflect_gates"),
+    "REFLECT_GATES": ("list", "", "knobs.sem.reflect_gates"),
     "REFLECT_LANG": ("value", "", "knobs.sem.reflect_lang"),
     "REFLECT_BASE_LANG": ("value", "en", "knobs.sem.reflect_base_lang"),
     "REFLECT_LANGS": ("list", "", "knobs.sem.reflect_langs"),
@@ -65,13 +64,13 @@ REGISTRY = {
 
 # Rank-0 single origin mapping retired REFLECT_* knob name -> replacement name or None,
 # bounded by min_upgrade_from.
-RETIRED_REGISTRY: dict[str, str | None] = {}
+RETIRED_REGISTRY: dict[str, str | None] = {
+    "REFLECT_PARALLEL": None,
+}
 
 KINDS = ("file", "list", "dir", "path", "number", "positive_int", "bool", "map", "value")
 CONFIG_NAME = "knobs.json"
-PARALLEL_KNOB = "REFLECT_PARALLEL"
 GATES_KNOB = "REFLECT_GATES"
-CHANGED_PHASE = "changed"
 RUNTIME_ENV_KNOBS = frozenset({"REFLECT_LANG"})
 OPTIONAL_EMPTY_KNOBS = frozenset({
     "REFLECT_READMES",
@@ -189,35 +188,9 @@ def _config_data(root=None):
 
 
 def repo_config(root=None):
-    """Read optional `<repo>/knobs.json` string entries (skips `REFLECT_PARALLEL` / `REFLECT_GATES`)."""
+    """Read optional `<repo>/knobs.json` string entries (skips `REFLECT_GATES`)."""
     return {k: v.strip() for k, v in _config_data(root).items()
-            if isinstance(k, str) and k not in (PARALLEL_KNOB, GATES_KNOB) and isinstance(v, str)}
-
-
-def parallel_with_status(root=None) -> tuple[bool | None, KnobIssue | None]:
-    """Return `(bool_or_None, err_or_None)` for `REFLECT_PARALLEL` (defaults to `False` if omitted)."""
-    if PARALLEL_KNOB in os.environ:
-        return None, _issue("knobs.env_forbidden", knob=PARALLEL_KNOB)
-    path = os.path.join(repo_root(root), CONFIG_NAME)
-    if not os.path.exists(path):
-        return False, None
-    data, err = load_json_dict(path)
-    if err is not None or data is None:
-        return None, _issue("knobs.config_corrupt", path=CONFIG_NAME, error=err)
-    if PARALLEL_KNOB not in data:
-        return False, None
-    val = data[PARALLEL_KNOB]
-    if not isinstance(val, bool):
-        return None, _issue("knobs.config_invalid_bool", knob=PARALLEL_KNOB)
-    return val, None
-
-
-def parallel_default(root=None):
-    """Return strict JSON bool `REFLECT_PARALLEL` from `knobs.json` (raises ValueError if invalid)."""
-    val, err = parallel_with_status(root)
-    if err is not None or val is None:
-        raise ValueError(str(err))
-    return val
+            if isinstance(k, str) and k != GATES_KNOB and isinstance(v, str)}
 
 
 def raw(name, root=None):
@@ -311,41 +284,23 @@ def _gate_step_ok(item: object) -> bool:
     if not isinstance(item, dict):
         return False
     argv = item.get("argv")
-    if not (isinstance(argv, list) and argv and all(isinstance(a, str) and a for a in argv)):
-        return False
-    if "parallel" in item and not isinstance(item["parallel"], bool):
-        return False
-    if "rc" in item:
-        rc = item["rc"]
-        if isinstance(rc, bool) or not isinstance(rc, int) or not (0 <= rc <= 255):
-            return False
-    return True
+    return isinstance(argv, list) and bool(argv) and all(isinstance(a, str) and a for a in argv)
 
 
 def _gates_entry_problems(val: object) -> list[KnobIssue]:
-    if not isinstance(val, dict) or not val:
+    if not isinstance(val, list) or not val:
         return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
-    for phase, entries in val.items():
-        if not isinstance(phase, str) or not phase.strip():
-            return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
-        if not isinstance(entries, list) or not entries:
-            return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
-        if not all(_gate_step_ok(it) for it in entries):
-            return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
+    if not all(_gate_step_ok(it) for it in val):
+        return [_issue("knobs.config_invalid_value", knob=GATES_KNOB)]
     return []
 
 
-def gates_map(root=None) -> dict[str, list[dict[str, Any]]]:
-    """Return validated `REFLECT_GATES` (`{phase: [step_dict, ...]}`) from `knobs.json`, else `{}`."""
+def gate_list(root=None) -> list[dict[str, Any]]:
+    """Return validated flat `REFLECT_GATES` step list from `knobs.json`, else `[]`."""
     raw_val = _config_data(root).get(GATES_KNOB)
     if raw_val is None or _gates_entry_problems(raw_val):
-        return {}
-    return {p: [dict(it) for it in entries] for p, entries in raw_val.items()}
-
-
-def gate_entries(phase: str, root=None) -> list[dict[str, Any]]:
-    """Return step entries declared for `phase` in `REFLECT_GATES`."""
-    return list(gates_map(root).get(phase) or ())
+        return []
+    return [dict(it) for it in raw_val]
 
 
 def step_script_path(step: dict[str, Any]) -> str | None:
@@ -361,22 +316,14 @@ def step_script_path(step: dict[str, Any]) -> str | None:
     return None
 
 
-def gate_scripts(root=None, *, include_changed: bool = True) -> list[str]:
+def gate_scripts(root=None) -> list[str]:
     """Return unique ordered `.py` script paths referenced across `REFLECT_GATES`."""
     seen: list[str] = []
-    for phase, entries in gates_map(root).items():
-        if not include_changed and phase == CHANGED_PHASE:
-            continue
-        for st in entries:
-            rel = step_script_path(st)
-            if rel and rel not in seen:
-                seen.append(rel)
+    for st in gate_list(root):
+        rel = step_script_path(st)
+        if rel and rel not in seen:
+            seen.append(rel)
     return seen
-
-
-def phases(root=None) -> tuple[str, ...]:
-    """Return declared runnable phase names from `REFLECT_GATES` (excluding `changed`)."""
-    return tuple(p for p in gates_map(root) if p != CHANGED_PHASE)
 
 
 def repo_path(name, root=None):
@@ -441,8 +388,6 @@ def _config_entry_problems(base, k, v):
         if k in RETIRED_REGISTRY:
             return []
         return [_issue("knobs.phantom_token", token=k)]
-    if k == PARALLEL_KNOB:
-        return [] if isinstance(v, bool) else [_issue("knobs.config_invalid_bool", knob=k)]
     if k == GATES_KNOB:
         return _gates_entry_problems(v)
     if REGISTRY[k][0] == "list" and isinstance(v, list):
@@ -466,7 +411,7 @@ def retired_knob_warnings(root=None) -> list[KnobIssue]:
 
 
 def config_problems(root=None) -> list[KnobIssue]:
-    """Validate `<repo>/knobs.json` structure, keys, strict-bool `REFLECT_PARALLEL`, `REFLECT_GATES`, targets, and env bans."""
+    """Validate `<repo>/knobs.json` structure, keys, `REFLECT_GATES`, targets, and env bans."""
     probs = [_issue("knobs.env_forbidden", knob=k) for k in sorted(REGISTRY)
              if k not in RUNTIME_ENV_KNOBS and k in os.environ]
     base = repo_root(root)
@@ -532,9 +477,7 @@ def _config_list_cases_ok(d, p):
             fh.write(json.dumps(bad_list) + "\n")
         if [x.code for x in config_problems(d)] != ["knobs.config_invalid_value"]:
             return False
-    with open(p, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps({PARALLEL_KNOB: ["true"]}) + "\n")
-    return [x.code for x in config_problems(d)] == ["knobs.config_invalid_bool"]
+    return True
 
 
 def _config_problems_case():
@@ -569,76 +512,45 @@ def _config_problems_case():
             "knobs.config_missing_target", "knobs.phantom_token"]
 
 
-def _parallel_env_forbidden_ok(d):
-    for env_val in ("true", "false", "True", "1", ""):
-        os.environ[PARALLEL_KNOB] = env_val
-        if [x.code for x in config_problems(d)] != ["knobs.env_forbidden"]:
-            return False
-        err = parallel_with_status(d)[1]
-        if err is None or err.code != "knobs.env_forbidden":
-            return False
-    return True
-
-
-def _parallel_values_ok(d, p):
-    if parallel_with_status(d) != (False, None):
-        return False
-    with open(p, "w", encoding="utf-8") as fh:
-        fh.write("{}\n")
-    if config_problems(d) != [] or parallel_with_status(d) != (False, None):
-        return False
-    for bad in ('"true"', '"false"', "1", "0", "null"):
-        with open(p, "w", encoding="utf-8") as fh:
-            fh.write('{"%s": %s}\n' % (PARALLEL_KNOB, bad))
-        err = parallel_with_status(d)[1]
-        if ([x.code for x in config_problems(d)] != ["knobs.config_invalid_bool"]
-                or err is None or err.code != "knobs.config_invalid_bool"):
-            return False
-    with open(p, "w", encoding="utf-8") as fh:
-        fh.write('{"%s": true}\n' % PARALLEL_KNOB)
-    if config_problems(d) != [] or parallel_default(d) is not True or PARALLEL_KNOB in repo_config(d):
-        return False
-    with open(p, "w", encoding="utf-8") as fh:
-        fh.write('{"%s": false}\n' % PARALLEL_KNOB)
-    return config_problems(d) == [] and parallel_default(d) is False
-
-
-def _parallel_strict_case():
+def _parallel_retired_case():
     import tempfile  # noqa: PLC0415
-    prev = os.environ.pop(PARALLEL_KNOB, None)
-    try:
-        with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, CONFIG_NAME)
-            return _parallel_values_ok(d, p) and _parallel_env_forbidden_ok(d)
-    finally:
-        if prev is None:
-            os.environ.pop(PARALLEL_KNOB, None)
-        else:
-            os.environ[PARALLEL_KNOB] = prev
+    if "REFLECT_PARALLEL" in REGISTRY or "REFLECT_PARALLEL" not in RETIRED_REGISTRY:
+        return False
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, CONFIG_NAME)
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump({"REFLECT_PARALLEL": True}, fh)
+        warns = retired_knob_warnings(d)
+        return (
+            config_problems(d) == []
+            and len(warns) == 1
+            and warns[0].code == "knobs.retired_knob"
+            and warns[0].params == {"knob": "REFLECT_PARALLEL", "replacement": "none"}
+        )
 
 
 def _gates_knob_case(d, cfg_p):
     with open(cfg_p, "w", encoding="utf-8") as fh:
         json.dump({
-            "REFLECT_GATES": {
-                "commit": [{"argv": ["{python}", "zreflect/check_a.py"], "parallel": False}],
-                "lab": [{"argv": ["{python}", "reflect-local/check_l.py"]}],
-                "changed": [{"argv": ["{python}", "zreflect/check_a.py", "--changed", "{changed}"]}],
-            },
+            "REFLECT_GATES": [
+                {"argv": ["{python}", "zreflect/check_a.py"], "continue": True},
+                {"argv": ["{python}", "reflect-local/check_l.py"]},
+                {"argv": ["{python}", "zreflect/check_a.py", "--changed"]},
+            ],
         }, fh)
+    entries = gate_list(d)
     if (config_problems(d) != []
-            or phases(d) != ("commit", "lab")
             or gate_scripts(d) != ["zreflect/check_a.py", "reflect-local/check_l.py"]
-            or gate_scripts(d, include_changed=False) != ["zreflect/check_a.py", "reflect-local/check_l.py"]
-            or len(gate_entries("commit", d)) != 1
-            or gate_entries("commit", d)[0]["parallel"] is not False):
+            or len(entries) != 3
+            or entries[0].get("continue") is not True):
         return False
     bad_gates: tuple[object, ...] = (
-        {},
-        {"commit": []},
-        {"commit": [{"argv": []}]},
-        {"commit": [{"argv": ["{python}"], "parallel": "false"}]},
-        {"commit": [{"argv": ["{python}"], "rc": True}]},
+        [],
+        {"commit": [{"argv": ["{python}", "zreflect/check_a.py"]}]},
+        [{"argv": []}],
+        [{"argv": [""]}],
+        [{"argv": [1]}],
+        ["not-a-dict"],
         "commit",
     )
     for bad in bad_gates:
@@ -835,7 +747,7 @@ def _cases():
         ("★ knobs.docs_names_follow_registry", _docs_follow_case),
         ("★ knobs.config_problems_detected", _config_problems_case),
         ("★ knobs.retired_and_ruff_contract", _retired_and_ruff_case),
-        ("★ knobs.parallel_strict_contract", _parallel_strict_case),
+        ("★ knobs.parallel_retired_contract", _parallel_retired_case),
         ("knobs.get_and_helpers", _get_helpers_case),
     ]
 

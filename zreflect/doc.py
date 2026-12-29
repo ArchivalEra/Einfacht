@@ -128,7 +128,7 @@ def collect_questions(d=None, root=None):
 
 
 def steps_shape_problems(steps, *, root=None):
-    """Validate structured `steps` against `{argv, rc?}` plus optional `<repo>/<steps_file>` fields."""
+    """Validate structured `steps` against `{argv, rc?, continue?}` plus optional `<repo>/<steps_file>` fields."""
     return steps_mod.step_shape_problems(
         steps, root=root, steps_file=knobs.get("REFLECT_STEPS", root),
     )
@@ -520,7 +520,7 @@ def check_host_agnostic(root=None):
             continue
         for r, _dirs, fs in os.walk(full):
             for f in sorted(fs):
-                if not f.endswith((".py", ".tmpl")):
+                if not f.endswith(".py"):
                     continue
                 p = os.path.join(r, f)
                 rel = os.path.normpath(os.path.relpath(p, base))
@@ -547,7 +547,7 @@ RULES = (
          "claims must be falsifiable: every declared gate dispatches --selftest (executed by harness.py)",
          _rule_steps("falsifiable")),
     Rule("declared_not_globbed",
-         "predicates are declarations, not filenames: the execution surface reads REFLECT_GATES in knobs.json via harness --gates / --run <phase>",
+         "predicates are declarations, not filenames: the execution surface reads REFLECT_GATES in knobs.json via harness --gates",
          ({"argv": ["{python}", "zreflect/harness.py", "--gates"]},)),
     Rule("selfcert_harness",
          "every platform module must have a --selftest entry",
@@ -589,6 +589,22 @@ def _local_rules_rel(root=None):
     return rel if not rel.startswith("..") else p.replace(os.sep, "/")
 
 
+def _parse_rule_continue(item, rid):
+    has_cont = "continue" in item
+    has_par = "parallel" in item
+    if has_cont and has_par:
+        return None, f"rule {rid!r} cannot specify both continue and parallel"
+    if has_cont:
+        if not isinstance(item["continue"], bool):
+            return None, f"rule {rid!r} continue must be boolean"
+        return item["continue"], None
+    if has_par:
+        if not isinstance(item["parallel"], bool):
+            return None, f"rule {rid!r} parallel must be boolean"
+        return item["parallel"], None
+    return None, None
+
+
 def _validate_local_entry(item, seen, *, root=None):
     if not isinstance(item, dict):
         return None, "entry must be an object"
@@ -598,13 +614,13 @@ def _validate_local_entry(item, seen, *, root=None):
         return None, f"rule {rid or '?'!r} needs non-empty id, text, steps"
     if not re.fullmatch(r"[a-z][a-z0-9_]*", rid) or rid in _RESERVED_RULE_IDS or rid in seen:
         return None, f"invalid or duplicate rule id {rid!r}"
-    par = item.get("parallel")
-    if "parallel" in item and not isinstance(par, bool):
-        return None, f"rule {rid!r} parallel must be boolean"
+    cont, cont_err = _parse_rule_continue(item, rid)
+    if cont_err is not None:
+        return None, cont_err
     raw_steps = item.get("steps")
     if not isinstance(raw_steps, list):
         return None, f"rule {rid!r} steps invalid"
-    rule_obj = Rule(rid, text, tuple(raw_steps), par if "parallel" in item else None)
+    rule_obj = Rule(rid, text, tuple(raw_steps), cont)
     return (None, f"rule {rid!r} steps invalid") if _cmd_shape_problems([rule_obj], root=root) else (rule_obj, None)
 
 
@@ -664,7 +680,7 @@ def rule(rid):
 def _rule_fact_entry(r):
     base: dict[str, Any] = {"value": r.text, "kind": "principle", "steps": [dict(s) for s in r.steps]}
     if r.parallel is not None:
-        base["parallel"] = r.parallel
+        base["continue"] = r.parallel
     return base
 
 
@@ -734,6 +750,21 @@ def _cli_main(argv):
     return 0
 
 
+def _local_rule_flag_cases_ok():
+    step = [{"argv": ["{python}", "-c", "pass"]}]
+    cont_rows, cont_err = parse_local_rules([{"id": "local_cont", "text": "t", "continue": True, "steps": step}])
+    if cont_err or len(cont_rows) != 1 or cont_rows[0].parallel is not True:
+        return False
+    par_rows, par_err = parse_local_rules([{"id": "local_par", "text": "t", "parallel": False, "steps": step}])
+    if par_err or len(par_rows) != 1 or par_rows[0].parallel is not False:
+        return False
+    if _rule_fact_entry(cont_rows[0]).get("continue") is not True:
+        return False
+    _, bad_cont = parse_local_rules([{"id": "bad_cont", "text": "t", "continue": "yes", "steps": step}])
+    _, both_err = parse_local_rules([{"id": "both_bad", "text": "t", "continue": True, "parallel": True, "steps": step}])
+    return bool(bad_cont and both_err)
+
+
 def _local_rules_ok():
     import tempfile  # noqa: PLC0415
     ok_rows, ok_err = parse_local_rules([{"id": "local_ok", "text": "t", "steps": [{"argv": ["{python}", "-c", "pass"]}]}])
@@ -744,7 +775,7 @@ def _local_rules_ok():
     _, bad_cmd = parse_local_rules([{"id": "local_bad", "text": "t", "steps": [{"argv": ["python3", "-V"], "env": {"A": "1"}}]}])
     _, bare_argv_err = parse_local_rules([{"id": "argv_bad", "text": "t", "argv": ["{python}", "-c", "pass"]}])
     _, leg_err = parse_local_rules([{"id": "legacy_bad", "text": "t", "cmd": "python3 reflect-local/a.py"}])
-    if not (dup_err and style_err and bad_cmd and bare_argv_err and leg_err):
+    if not (dup_err and style_err and bad_cmd and bare_argv_err and leg_err and _local_rule_flag_cases_ok()):
         return False
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "reflect-local"))

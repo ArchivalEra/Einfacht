@@ -13,8 +13,8 @@ Standing rules & single origins: `AGENTS.md`. Only non-obvious traps live here.
 
 - **`guard.refuse_changed`**: `python3 zreflect/facts.py --accept-changes[=k1,k2]` (`--allow-drop` if keys dropped).
 - **`suite.switch`**: downgrades and upstream switches require non-delegable `suite.switch`.
-- **`REFLECT_PARALLEL`**: optional strict native JSON `true` or `false` in `knobs.json` (defaults to `false` when omitted; setting it in `os.environ` is `FATAL`).
-- **Orchestrators**: gates calling `run_owners` (and entries invoking them) need `"parallel": false` on their `REFLECT_GATES` / `principles.json` / `questions/*.md` entry.
+- **`REFLECT_GATES` & `continue`**: flat ordered `steps` list (`argv`, optional `rc`, optional strict-bool `continue`). `"continue": true` spawns into a caller-local `pending` list and proceeds immediately; ordinary steps (`false`/omitted) act as natural barriers joining prior `pending` in declaration order. Zero global concurrency budget; `REFLECT_PARALLEL` is retired (warns via `RETIRED_REGISTRY`).
+- **`steps.json` user-space example**: `reflect-local/check_cache.py` demonstrates an opt-in `"cache"` `before` guard (NOT official `steps` semantics; failing commands run twice on miss, so use only on idempotent checks).
 - **Python / `ruff`**: after switching/removing Python, re-run `python3 zreflect/hook.py --chain`; `ruff` must live in that interpreter.
 - **Exit codes**: `rc=0` with `OFF:` is not a pass; `rc=1` = fail or pending `--submit`; `rc=2` = `FATAL:`.
 - **OIDC provenance**: `--upgrade` verifies the new suite via `gh attestation verify` against `upstream_workflow`, `upstream_ref`, and `--deny-self-hosted-runners` (requires `gh` CLI + `cryptography`).

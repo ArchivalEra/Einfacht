@@ -38,7 +38,7 @@ change set => report.
 Warning, the honest boundary: local commit hooks can be skipped with
 `git commit --no-verify` -- that is git's native escape and no hook can stop
 it. The trio `--changed` check is enforced at `commit` via
-`zreflect/hook.py` and `knobs.json` (`REFLECT_GATES["changed"]`), while
+`zreflect/hook.py` directly (when any configured README is staged), while
 structure checks continue to run in both `commit` and CI (`gates.yml`).
 """
 import os

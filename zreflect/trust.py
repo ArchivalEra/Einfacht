@@ -306,9 +306,7 @@ def _iter_principles_steps(base):
 
 
 def _iter_all_local_steps(base):
-    raw_steps: list[Any] = []
-    for entries in knobs.gates_map(base).values():
-        raw_steps.extend(entries)
+    raw_steps: list[Any] = list(knobs.gate_list(base))
     raw_steps.extend(_iter_principles_steps(base))
     for q_text in doc.collect_questions(root=base).values():
         meta, _body, err = doc.parse_question_record(q_text)
@@ -1130,28 +1128,6 @@ def _fs_hook_rel(dst):
     return f"{knobs.dir_name('REFLECT_LOCAL_DIR', dst)}/hook.py"
 
 
-def _run_refresh_steps(dst, sub_env):
-    upgrade_steps = knobs.gate_entries("upgrade", dst)
-    if not upgrade_steps:
-        return 0
-    saved = dict(os.environ)
-    try:
-        os.environ.clear()
-        os.environ.update(sub_env)
-        rc, out = steps.run_steps_serial(
-            upgrade_steps,
-            timeout=knobs.positive_number("REFLECT_REPLAY_TIMEOUT", dst)[0],
-            cwd=dst, root=dst, tool_root=dst,
-            steps_file=knobs.get("REFLECT_STEPS", dst),
-        )
-    finally:
-        os.environ.clear()
-        os.environ.update(saved)
-    if rc != 0 and out:
-        sys.stderr.write(out if out.endswith("\n") else out + "\n")
-    return rc
-
-
 def _needs_hook_refresh(dst):
     hook_p, _prev = _fs_git_hook_paths(dst)
     if not (hook_p and os.path.isfile(hook_p)):
@@ -1163,7 +1139,29 @@ def _needs_hook_refresh(dst):
         return False
 
 
+def _has_legacy_gates_dict(dst):
+    raw = _load_json_dict(os.path.join(dst, _CONFIG_NAME))
+    return isinstance(raw, dict) and isinstance(raw.get("REFLECT_GATES"), dict)
+
+
+def _check_legacy_gates_refresh(dst):
+    if not _has_legacy_gates_dict(dst):
+        return None
+    facts_p = knobs.repo_path("REFLECT_FACTS", dst) or os.path.join(dst, knobs.default("REFLECT_FACTS"))
+    if facts_p and os.path.isfile(facts_p) and _load_json_dict(facts_p) is None:
+        sys.stderr.write(f"corrupt facts file: {facts_p}\n")
+        return 2
+    sys.stderr.write(
+        "compat hint [legacy_gates_dict]: flatten REFLECT_GATES dict in knobs.json "
+        "to a flat steps list (use continue: true); refresh skipped until migrated\n"
+    )
+    return 0
+
+
 def _post_upgrade_refresh(dst):
+    legacy_rc = _check_legacy_gates_refresh(dst)
+    if legacy_rc is not None:
+        return legacy_rc
     sub_env = dict(os.environ, GATE_REPO=dst)
     facts_py = os.path.join(dst, _FACTS_REL)
     if os.path.isfile(facts_py):
@@ -1173,9 +1171,6 @@ def _post_upgrade_refresh(dst):
         if r.returncode != 0:
             sys.stderr.write(r.stderr or r.stdout)
             return r.returncode
-    rc = _run_refresh_steps(dst, sub_env)
-    if rc != 0:
-        return rc
     hook_py = os.path.join(dst, _fs_hook_rel(dst))
     if os.path.isfile(hook_py) and _needs_hook_refresh(dst):
         hr = subprocess.run([sys.executable, hook_py, "--chain"], cwd=dst, env=sub_env,
@@ -1277,6 +1272,8 @@ def format_compat_hints(rep):
         vals = rep.get(kind) or ()
         if vals:
             msgs.append(M("trust.compat_hint", kind=kind, items=", ".join(vals)))
+    if rep.get("legacy_gates_dict"):
+        msgs.append(M("trust.compat_hint", kind="legacy_gates_dict", items="REFLECT_GATES"))
     return msgs
 
 
@@ -1608,6 +1605,8 @@ def run_upgrade_tx(src, dst, *, ports, target_workflow=None, target_ref=None, no
     hints = list(format_compat_hints(plan["compat"]))
     for rel in (plan.get("retired_plan") or {}).get("skip_modified") or ():
         hints.append(M("trust.retired_modified", file=rel))
+    if isinstance(snap.get("dst_knobs"), dict) and isinstance(snap["dst_knobs"].get("REFLECT_GATES"), dict):
+        hints.append(M("trust.compat_hint", kind="legacy_gates_dict", items="REFLECT_GATES"))
     hints_t = tuple(hints)
     if plan["blocking_errors"]:
         return _tx_result(False, plan, stage_failed="plan", errors=plan["blocking_errors"], hints=hints_t)
@@ -2311,7 +2310,7 @@ def _check_pq_hybrid_upgrade(rt, pub_pem, pq_pub_pem):
     src, _ = _mk_suite_copy(rt, "up_src", seq=None, bump_seq=True)
     dst = os.path.join(rt, "up_dst")
     os.makedirs(os.path.join(dst, "zreflect"))
-    open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write('{"REFLECT_PARALLEL": false}\n')
+    open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write("{}\n")
     write_anchors(dst, _mk_anc(_TEST_CONSUMER, pub_pem, pq_pub=pq_pub_pem,
                                upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
                                suite_tree_sha256="0" * 64, knobs_sha256=_sha256_norm_file(os.path.join(dst, _CONFIG_NAME)) or "NONE"))
@@ -2376,7 +2375,7 @@ def _selftest_multi_alg_and_pq():
         pq_pub_pem = open(os.path.join(kdir, "pq_signing_pub.pem"), encoding="utf-8").read()
         repo_rt = os.path.join(rt, "repo")
         os.makedirs(repo_rt)
-        open(os.path.join(repo_rt, _CONFIG_NAME), "w", encoding="utf-8").write('{"REFLECT_PARALLEL": false}\n')
+        open(os.path.join(repo_rt, _CONFIG_NAME), "w", encoding="utf-8").write("{}\n")
         write_anchors(repo_rt, _mk_anc(_TEST_ORG, pub_pem, pq_pub=pq_pub_pem))
         return (_check_pq_anchor_matrix(repo_rt, priv, pq_priv, mldsa_mod)
                 and _check_pq_hybrid_upgrade(rt, pub_pem, pq_pub_pem))
@@ -2390,7 +2389,7 @@ def _selftest_split_local_and_upstream_anchors():
         src, _ = _mk_suite_copy(rt, "fork_src", up_repo="fork/einfacht", seq=2)
         dst = os.path.join(rt, "consumer")
         os.makedirs(os.path.join(dst, "zreflect"))
-        open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write('{"REFLECT_PARALLEL": false}\n')
+        open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write("{}\n")
         write_anchors(dst, _mk_anc(
             _TEST_CONSUMER, local_pub, upstream_repo="fork/einfacht",
             upstream_workflow="fork/einfacht/.github/workflows/attest-suite.yml",
@@ -2488,7 +2487,7 @@ def _selftest_suite_switch_and_downgrade():
         if not src or not tree:
             return False
         dst = os.path.join(rt, "dst")
-        genv = _mk_git_repo(dst, files={_CONFIG_NAME: '{"REFLECT_PARALLEL": false}\n'})
+        genv = _mk_git_repo(dst, files={_CONFIG_NAME: "{}\n"})
         os.makedirs(os.path.join(dst, "zreflect"))
         write_anchors(dst, _mk_anc(
             _TEST_CONSUMER, loc_pub, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
@@ -2570,7 +2569,7 @@ def _selftest_three_distro_switch_roundtrip():
             return False
         dst = os.path.join(rt, "consumer")
         shutil.copytree(os.path.join(src_off, "zreflect"), os.path.join(dst, "zreflect"), ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
-        open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write('{"REFLECT_PARALLEL": false, "REFLECT_OFF_GATES": "check_legacy.py"}\n')
+        open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write('{"REFLECT_OFF_GATES": "check_legacy.py"}\n')
         genv = _mk_git_repo(dst)
         write_anchors(dst, _mk_anc(
             _TEST_CONSUMER, loc_pub, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
@@ -2823,7 +2822,9 @@ def _selftest_retired_policy_file_no_deadlock():
                                   knobs_sha256=_sha256_norm_file(os.path.join(rt, _CONFIG_NAME)),
                                   policy_files={"invariants.json": inv_sha}))
         _git_commit(rt, "init", env=genv)
-        if check_knobs_anchor(root=rt, receipt={"receipts": []}) != [] or _build_anchors(rt, pub_b64="PUB", pq_pub="").get("policy_files") != {"invariants.json": inv_sha}:
+        if (any(getattr(p, "code", "") == "knobs.phantom_token" for p in knobs.config_problems(rt))
+                or check_knobs_anchor(root=rt, receipt={"receipts": []}) != []
+                or _build_anchors(rt, pub_b64="PUB", pq_pub="").get("policy_files") != {"invariants.json": inv_sha}):
             return False
         open(inv_p, "w", encoding="utf-8").write('{"rules": ["x"]}\n')
         mod_reqs = build_requests(["invariants.json"], root=rt, repo_name=_TEST_CONSUMER)
@@ -2993,7 +2994,7 @@ def _selftest_retired_file_and_handoff():
         sh_p = os.path.join(ext_rt, "reflect-local", "lint.sh")
         open(sh_p, "w", encoding="utf-8").write("#!/bin/sh\nexit 0\n")
         open(os.path.join(ext_rt, _CONFIG_NAME), "w", encoding="utf-8").write(
-            json.dumps({"REFLECT_GATES": {"commit": [{"argv": ["sh", "reflect-local/lint.sh"]}]}}) + "\n",
+            json.dumps({"REFLECT_GATES": [{"argv": ["sh", "reflect-local/lint.sh"]}]}) + "\n",
         )
         if local_scripts_map(ext_rt).get("reflect-local/lint.sh") != _sha256_norm_file(sh_p):
             return False
@@ -3020,8 +3021,31 @@ def _selftest_retired_file_and_handoff():
                 and not any(n.startswith(".zreflect-stage-") for n in os.listdir(dst_rb)))
 
 
+def _selftest_legacy_gates_dict_refresh():
+    import io  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as rt:
+        open(os.path.join(rt, _CONFIG_NAME), "w", encoding="utf-8").write(
+            json.dumps({"REFLECT_GATES": {"commit": ["check_facts.py"]}}) + "\n",
+        )
+        open(os.path.join(rt, "FACTS.json"), "w", encoding="utf-8").write("{}\n")
+        err_ok = io.StringIO()
+        with contextlib.redirect_stderr(err_ok):
+            rc_ok = _post_upgrade_refresh(rt)
+        open(os.path.join(rt, "FACTS.json"), "w", encoding="utf-8").write("{corrupt")
+        err_bad = io.StringIO()
+        with contextlib.redirect_stderr(err_bad):
+            rc_bad = _post_upgrade_refresh(rt)
+        return (
+            rc_ok == 0
+            and "legacy_gates_dict" in err_ok.getvalue()
+            and rc_bad == 2
+            and len(format_compat_hints({"legacy_gates_dict": True})) == 2
+        )
+
+
 def _cases():
     return [
+        ("★ trust.legacy_gates_dict_refresh", _selftest_legacy_gates_dict_refresh),
         ("★ trust.retired_file_and_handoff", _selftest_retired_file_and_handoff),
         ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
         ("★ trust.custom_principles_and_steps", _selftest_custom_principles_and_steps),

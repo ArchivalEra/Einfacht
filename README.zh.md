@@ -41,13 +41,13 @@ python3 zreflect/hook.py --chain
 
 ## 📘 唯一手册与可插拔签批
 
-核心检查只用 Python 3.11+ 标准库。CLI 规则与运维细节**故意不**在这里再抄一份——第二份手册早晚会腐烂。人类和 Coding Agent 共用的、我们会持续更新的唯一操作手册是 [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)：`REFLECT_PARALLEL`、`main` 滚动主干无密钥 OIDC 升级（经 `gh attestation verify` 校验 `upstream_workflow`，不用手动发 GitHub Releases）以及带外审批流程，全在里面。想要自己的 Einfacht 版本？直接 fork 过去自己改，推到自己仓库的 `main` 就会自动产出无密钥 OIDC 证明——没有中心化发版私钥卡脖子，这就是自由发版。想切去哪个 fork、降级，还是随时再切回上游，消费仓一条签批过的 `suite.switch` 来回自由切换。
+核心检查只用 Python 3.11+ 标准库。CLI 规则与运维细节**故意不**在这里再抄一份——第二份手册早晚会腐烂。人类和 Coding Agent 共用的、我们会持续更新的唯一操作手册是 [skills/einfacht/SKILL.md](skills/einfacht/SKILL.md)：`continue` 步骤并发、`main` 滚动主干无密钥 OIDC 升级（经 `gh attestation verify` 校验 `upstream_workflow`，不用手动发 GitHub Releases）以及带外审批流程，全在里面。想要自己的 Einfacht 版本？直接 fork 过去自己改，推到自己仓库的 `main` 就会自动产出无密钥 OIDC 证明——没有中心化发版私钥卡脖子，这就是自由发版。想切去哪个 fork、降级，还是随时再切回上游，消费仓一条签批过的 `suite.switch` 来回自由切换。
 
 审批后端也不是绑死在某一个实现上的。你完全可以照着 [zreflect/trust.py](zreflect/trust.py) 和 [zreflect/trust_core.py](zreflect/trust_core.py) 的接口，自己接硬件密钥、审批队列或各种定制玩法。[PlumHelper/Einfacht-Approver](https://github.com/PlumHelper/Einfacht-Approver) 只是其中一个可选参考实现（Ed25519 + ML-DSA-65；POSIX 以 `root` 运行，Windows 以 `SYSTEM`/管理员加 `icacls` NTFS ACL 隔离）。启用签批校验时运行期只依赖未修改、未随仓打包的 `cryptography`（可选静检：`ruff`、`mypy`）。
 
 ## 🧱 极简 `steps`：让 `raw -> result` 显式化
 
-这不是要和 YAML 竞争的工作流 DSL，只是 `FACTS.json`、`principles.json`、`questions/` 共用的极简 JSON 步骤格式：把一条原始命令调用显式映射为“预期退出码结果”。每个 step 只认**两个键**：
+这不是要和 YAML 竞争的工作流 DSL，只是 `FACTS.json`、`principles.json`、`questions/` 共用的极简 JSON 步骤格式：把一条原始命令调用显式映射为“预期退出码结果”。每个 step 只认**三个键**：
 
 ```json
 [
@@ -57,9 +57,10 @@ python3 zreflect/hook.py --chain
 ]
 ```
 
-- **`argv`**（必填）：参数数组，任意可执行程序都行（无白名单——`python3`、`bash`、`node`、`cargo`、`uv`、`zig` 等均可）。`python3` / `python` 会自动映射到当前解释器（`sys.executable`），无需 `{}` 占位符语法。
-- **`rc`**（可选，`0..255`，默认 `0`）：期望退出码——`steps` 内部**严格串行**，首错即停。
-- **默认拒收多余键**：出现未知字段直接报错。可选仓级 `steps.json`（`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`，纳入 `ANCHORS.json`，禁止嵌套、无 `after`）通过 `zreflect/steps.py`（`run_step`、`run_steps_serial`）挂载串行前置守卫：每个守卫接收 `EINFACHT_STEP`，挂载字段**全返回 `0`** 时跳过 `execute`；首个失败/超时/硬错误立即短路，原因（`<field>!=0` / `<field>=timeout` / `<field>=error`）写入 `stderr`，随后移除 `EINFACHT_STEP` 并执行 `execute`（无隐式运行缓存）。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
+- **`argv`**（必填）：参数数组，任意可执行程序都行（无白名单——`python3`、`bash`、`node`、`cargo`、`uv`、`zig` 等均可）。`python3` / `python` 会自动映射到当前解释器（`sys.executable`），`"{python}"` 仍作为别名兼容。
+- **`rc`**（可选，`0..255`，默认 `0`）：期望退出码——`steps` 按**声明顺序**执行，首错即停。
+- **`continue`**（可选严格 JSON 布尔，默认 `false`）：`"continue": true` 把当前 step 立刻拉起进调用栈局部 `pending` 列表并继续跑下一条；普通 step（`false`/省略）作为天然屏障，先按声明顺序等待前面全部 `pending` 结束（无全局并发预算、零重排）。
+- **默认拒收多余键**：出现未知字段直接报错。可选仓级 `steps.json`（`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`，纳入 `ANCHORS.json`，禁止嵌套、无 `after`）通过 `zreflect/steps.py`（`run_step`、`run_steps_serial`）挂载同步前置守卫：每个守卫接收 `EINFACHT_STEP`，挂载字段**全返回 `0`** 时跳过 `execute`；首个失败/超时/硬错误立即短路，原因（`<field>!=0` / `<field>=timeout` / `<field>=error`）写入 `stderr`，随后移除 `EINFACHT_STEP` 并执行 `execute`（无隐式运行缓存；`reflect-local/check_cache.py` 仅为可选用户态示例）。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
 
 ## 🏗️ 锁定的 Rank-0 底座
 
@@ -67,7 +68,7 @@ python3 zreflect/hook.py --chain
 
 | 模块 | 层级 | 契约 |
 |---|---|---|
-| [zreflect/knobs.py](zreflect/knobs.py) | 仓级配置与闸门编排 | 单一 `REGISTRY`（`file`、`list`、`dir`、`path`、`number`、`positive_int`、`bool`、`map`、`value`）、`knobs.json` 解析与环境变量禁令（`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`）、严格布尔 `REFLECT_PARALLEL`、`REFLECT_GATES`（`steps` 语法的阶段编排）、`positive_number`、`get_list`、`get_optional` 及 `dir_name` |
+| [zreflect/knobs.py](zreflect/knobs.py) | 仓级配置与闸门编排 | 单一 `REGISTRY`（`file`、`list`、`dir`、`path`、`number`、`positive_int`、`bool`、`map`、`value`）、`knobs.json` 解析与环境变量禁令（`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`）、带 `continue` 的扁平 `REFLECT_GATES`、`positive_number`、`get_list`、`get_optional` 及 `dir_name` |
 | [zreflect/steps.py](zreflect/steps.py) | 单步执行器 | 纯净的 `{argv, rc?}` 与扁平 `steps.json` AND-skip 解释器，导出 `run_step` 和 `run_steps_serial`（`Popen(shell=False)`、超时、杀进程树、深度守卫、无隐式运行缓存） |
 
 ## 🧭 演进历程

@@ -1,12 +1,13 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "496245568cc4ff2702235da28b869a1d3382c52bcfbef04ae87355f4fac5e9f8",
+  "knobs_sha256": "076772400d9df482cb109f4c23594653c1d28ba8e9e09a7e0ab10a431346155b",
   "local_scripts": {
     "reflect-local/authors.py": "89d7631ab46db8e913b0f5397120f0276f39c88030671536755f796d2e6043ad",
-    "reflect-local/check_parallel.py": "30665c2dafc46afde8d341c1168a89be3e339f99aee1a95d37fb21f26954078b",
+    "reflect-local/check_cache.py": "9747b57834e7b6610d571493a33fa3cb6d29c6810301b53810f2184f8cd3392e",
+    "reflect-local/check_parallel.py": "0565ea5238a7cfdacc7dcb66fa543565ba795e7bb69a6587684b2b1a5dbce7bf",
     "reflect-local/principles.json": "3f1ca51cc0f3d52f92e2496a6cfb7c76611769b07513bb59462cc84a342918eb",
     "reflect-local/settlers/q18.py": "433fe1de8b2bbba5f44774a4d1530093bd8c6d786aeee631efb04b6f0e3c13b5",
-    "reflect-local/settlers/q20.py": "a0ab2c30a4e5f7d12f3efc5905bb40f127801beb8f69639263dad070ea5fe2ee",
+    "reflect-local/settlers/q20.py": "8173f26a69d89bdcc9c2fe6ecb1e5c68d363e943bd259beaa9906dc41308f071",
     "reflect-local/settlers/q42.py": "5b6b6c7d3b2124eac75f614d6f21be322283a9d501d71d4984217f18ce0de0d4",
     "reflect-local/settlers/q46.py": "f67552fde8931eb404cd7f51545a9a04a9663efbf41886c50b3f4a09002868b5",
     "reflect-local/settlers/q47.py": "2a72939a87779ad56fd4daf577cb33bd0b1d3d58c4251ac8d389caaf666da43b",
@@ -47,19 +48,21 @@
     "reflect-local/settlers/q83.py": "de90f8278885e91d758995c4aa7a25c4aaa99296d8ac8df8f0124ad6f1f4045b",
     "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
     "reflect-local/settlers/q85.py": "de9bca0890c1f4889c91acbac38c8a448ff3a1f8882a3031cb0d104e807a8029",
-    "reflect-local/settlers/q86.py": "fe965728225f58b4593f313b75c9811b05c97993ba867cacf7053f8fd341444f",
-    "reflect-local/settlers/q87.py": "03fd5fc1f0187c728d247f5e727e3444c1979d5405331510cd0c65cfbaf25156",
+    "reflect-local/settlers/q86.py": "4d16fdb9b9e588501d058122abb90586880eef5954977a3c6c003e3d49c26084",
+    "reflect-local/settlers/q87.py": "ad6a83255cdfe4389dc2dfe11f960ac94b0da6d19e235fb3648f516130054ff1",
     "reflect-local/settlers/q88.py": "b415e9d72ba9c001808b2e72047b82194a14e94fd95f5f949fc7a92c76ee2d5e",
     "reflect-local/settlers/q89.py": "6e63dc96beead8a673ae3e192efd8d268bde912e8416156fd333a5cd0079c2ee",
     "reflect-local/settlers/q90.py": "c2e9730d1521db0b1dfe4d6a2fc5079bcd2601b81b8ef1a12d0ee77d95de9f18",
     "reflect-local/settlers/q91.py": "09fee60a4767386a8426a928f37329d65da374741c957a058da1aa0d046da51d",
-    "reflect-local/verify_upgrade.py": "81361072d80a562d07c23e4f4d97ea495640d11c06cbc8d3d67ee8ac2d5a8195"
+    "reflect-local/verify_upgrade.py": "5357a9583c1aa001811f7b899f62465d968a78cb4631e7eea692a070105eeb14"
   },
   "policy_files": {
     "reflect-local/ruff.toml": "b5edd1a51d44bba8f0b42e348a36d11cf67035bf051b3dd00079556011675499",
-    "secrets.json": "75dc3719130571fcfc867ae54ba5036598aaa3a53b1cc7620d6f947d2c5a46f0"
+    "secrets.json": "843fd5bf5858c5ee84d29e5f39d425fe64328551aafc81febd067fbff2d470ae",
+    "steps.json": "8c5817ffb0cb8ca028f225641ec459abe9f6c218eb391b1cb6e607a3b5f1e69f"
   },
   "questions": {
+    "questions/100-steps-continue-drop-pool-budget-and-phase.md": "a8c232ec930d59d8a3504f6aed6ea62ef4f0c0377b0f5b8a6d1c722aad33afd0",
     "questions/18-harden-spec-gates-and-probes.md": "205d98e4d74d84604f4d801cb10a950076274a9abfa8111af9b538a9bb9022d4",
     "questions/20-eliminate-off-skip-warn-and-optional-downgrades.md": "0e0c27f2d1f81409be7f58b63f75b9fdf09d2a1789f065a137e14d93179f06f4",
     "questions/42-audit-remediation-code-items.md": "ef8401b9a3526068ab33f9e2ba11cc9afe77a74ec6609fb073247ae3da55a1cb",
@@ -120,8 +123,8 @@
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 51,
-  "suite_tree_sha256": "1e19729176cf2474a0dff1f1f4e91bb77e028c97bc2b6d4c74d2a6578f675cf3",
+  "suite_seq": 52,
+  "suite_tree_sha256": "4ee7020584b441057f526a1cfe40b57801421372b0890df50926c55a1fc93737",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

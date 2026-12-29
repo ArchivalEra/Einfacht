@@ -347,25 +347,18 @@ def cmd_get(argv):
 
 
 def _default_gates_config():
-    return {
-        "changed": [
-            {"argv": ["{python}", "zreflect/check_readme_sync.py", "--changed", "{changed}"]},
-        ],
-        "commit": [
-            {"argv": ["{python}", "zreflect/check_facts.py"]},
-            {"argv": ["{python}", "zreflect/check_facts_replay.py"], "parallel": False},
-            {"argv": ["{python}", "zreflect/check_i18n.py"]},
-            {"argv": ["{python}", "zreflect/check_questions.py"], "parallel": False},
-            {"argv": ["{python}", "zreflect/check_readme_sync.py"]},
-            {"argv": ["{python}", "zreflect/check_secrets.py"]},
-            {"argv": ["{python}", "zreflect/check_snapshots.py"]},
-            {"argv": ["{python}", "zreflect/check_stale.py"]},
-        ],
-        "start-of-work": [
-            {"argv": ["{python}", "zreflect/check_history.py"]},
-            {"argv": ["{python}", "zreflect/doctor.py"]},
-        ],
-    }
+    return [
+        {"argv": ["{python}", "zreflect/check_facts.py"], "continue": True},
+        {"argv": ["{python}", "zreflect/check_i18n.py"], "continue": True},
+        {"argv": ["{python}", "zreflect/check_readme_sync.py"], "continue": True},
+        {"argv": ["{python}", "zreflect/check_secrets.py"], "continue": True},
+        {"argv": ["{python}", "zreflect/check_snapshots.py"], "continue": True},
+        {"argv": ["{python}", "zreflect/check_stale.py"], "continue": True},
+        {"argv": ["{python}", "zreflect/check_facts_replay.py"]},
+        {"argv": ["{python}", "zreflect/check_questions.py"]},
+        {"argv": ["{python}", "zreflect/check_history.py"], "continue": True},
+        {"argv": ["{python}", "zreflect/doctor.py"]},
+    ]
 
 
 def _init_skeleton(root):
@@ -389,10 +382,9 @@ def _init_skeleton(root):
                       "> Project documentation.\n"),
         doc_name: (f"# {doc_name}\n\nRouting only. Rules live in `zreflect/doc.py` / `{prin_rel}`; "
                    f"measured state lives in `{facts_name}`.\n\n```bash\n"
-                   "python3 zreflect/harness.py --run commit\npython3 zreflect/harness.py\n```\n"),
+                   "python3 zreflect/harness.py --run-all\npython3 zreflect/harness.py\n```\n"),
         knobs.CONFIG_NAME: json.dumps({
             "REFLECT_GATES": _default_gates_config(),
-            "REFLECT_PARALLEL": False,
             "REFLECT_OFF_GATES": "doctor.py",
         }, indent=2) + "\n",
     }

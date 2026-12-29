@@ -53,15 +53,6 @@ def _clean_env() -> dict[str, str]:
     return env
 
 
-def _sha256_norm(path: Path) -> str:
-    raw = path.read_bytes()
-    try:
-        data = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
-    except UnicodeDecodeError:
-        data = raw
-    return hashlib.sha256(data).hexdigest()
-
-
 def _load_seal_files(root: Path) -> tuple[dict, dict[str, str]]:
     seal_p = root / "zreflect" / "SEAL.json"
     if not seal_p.is_file():
@@ -174,6 +165,49 @@ def _assert_no_stage_dirs(dst: Path) -> None:
         raise AssertionError(f"leftover stage dirs: {leftovers}")
 
 
+def _norm_sha256(path: Path) -> str:
+    raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _flatten_legacy_gates(dst: Path) -> bool:
+    kp = dst / "knobs.json"
+    if not kp.is_file():
+        return False
+    data = json.loads(kp.read_text(encoding="utf-8"))
+    raw_gates = data.get("REFLECT_GATES") if isinstance(data, dict) else None
+    if not isinstance(raw_gates, dict):
+        return False
+    chk = (
+        "import sys; sys.path.insert(0, str(sys.argv[1])); import knobs; "
+        "probs = [str(p) for p in knobs.config_problems(sys.argv[2])]; "
+        "ok = any('REFLECT_GATES' in p for p in probs); "
+        "print(probs, file=sys.stderr) if not ok else None; "
+        "sys.exit(0 if ok else 1)"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", chk, str(dst / "zreflect"), str(dst)],
+        cwd=dst, env=_clean_env(), capture_output=True, text=True, check=False,
+    )
+    if res.returncode != 0:
+        raise AssertionError(f"legacy REFLECT_GATES did not fail closed: {res.stderr or res.stdout}")
+    flat = [
+        {k: v for k, v in st.items() if k != "parallel"}
+        for items in raw_gates.values()
+        if isinstance(items, list)
+        for st in items
+        if isinstance(st, dict)
+    ]
+    data["REFLECT_GATES"] = flat
+    kp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    anc_p = dst / "ANCHORS.json"
+    if anc_p.is_file():
+        anc = json.loads(anc_p.read_text(encoding="utf-8"))
+        anc["knobs_sha256"] = _norm_sha256(kp)
+        anc_p.write_text(json.dumps(anc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return True
+
+
 def _assert_post_state(dst: Path, retired_map: dict[str, bytes], test_modified_retired: bool) -> None:
     _assert_no_stage_dirs(dst)
     chk = (
@@ -191,6 +225,7 @@ def _assert_post_state(dst: Path, retired_map: dict[str, bytes], test_modified_r
     )
     if ds.returncode != 0:
         raise AssertionError(f"disk seal/anchor mismatch ({ds.returncode}): {ds.stderr or ds.stdout}")
+    _flatten_legacy_gates(dst)
     _commit_repo(dst)
     vs = subprocess.run(
         [sys.executable, str(dst / "zreflect" / "trust.py"), "--verify-seal"],
@@ -229,19 +264,12 @@ def _snapshot_files(paths: list[Path]) -> dict[Path, bytes | None]:
 
 
 def _inject_refresh_failure(dst: Path) -> Path | None:
-    knobs_p = dst / "knobs.json"
-    cfg = json.loads(knobs_p.read_text(encoding="utf-8")) if knobs_p.is_file() else {}
-    gates = dict(cfg.get("REFLECT_GATES") or {})
-    gates["upgrade"] = [{"argv": ["python3", "-c", "import sys; sys.exit(9)"]}]
-    cfg["REFLECT_GATES"] = gates
-    knobs_p.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    anc_p = dst / "ANCHORS.json"
-    if anc_p.is_file():
-        anc = json.loads(anc_p.read_text(encoding="utf-8"))
-        anc["knobs_sha256"] = _sha256_norm(knobs_p)
-        anc_p.write_text(json.dumps(anc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (dst / "FACTS.json").write_text("{corrupt-json", encoding="utf-8")
     hook_p = dst / "reflect-local" / "hook.py"
-    return hook_p if hook_p.is_file() else (dst / "zreflect" / "hook.py" if (dst / "zreflect" / "hook.py").is_file() else None)
+    if hook_p.is_file():
+        return hook_p
+    z_hook = dst / "zreflect" / "hook.py"
+    return z_hook if z_hook.is_file() else None
 
 
 def _run_rollback_check(repo_root: Path, from_ref: str, to_dir: Path, mode: str) -> None:

@@ -82,8 +82,8 @@ def _check_staged_readmes(repo, staged):
         os.environ[knobs.ENV_ROOT] = repo
         rc, out = steps.run_step(
             {"argv": [
-                sys.executable, os.path.join(repo, "zreflect", "harness.py"),
-                "--run-changed", path,
+                sys.executable, os.path.join(repo, "zreflect", "check_readme_sync.py"),
+                "--changed", path,
             ]},
             timeout=knobs.positive_number("REFLECT_HARNESS_TIMEOUT", repo)[0],
             cwd=repo,
@@ -106,7 +106,7 @@ def _check_staged_readmes(repo, staged):
 
 
 def _commit_readmes_together(repo):
-    """Verify staged commits updating any README trigger declared `changed_hook` gates."""
+    """Verify staged commits updating any README run `check_readme_sync.py --changed`."""
     readmes = set(knobs.get_list("REFLECT_READMES", repo, empty_means_off=True))
     if not readmes:
         return False
@@ -169,7 +169,7 @@ def _run_repo_gates(target_repo):
 
 
 def run(phase, repo):
-    """Run the commit hook phase (all declared phases via `harness.py --run-all`). Returns 0, 1, or 2."""
+    """Run the commit hook phase (flat `REFLECT_GATES` via `harness.py --run-all`). Returns 0, 1, or 2."""
     if phase not in PHASES:
         print(str(M("hookgate.unknown_phase", phase=phase)), file=sys.stderr)
         return 2
@@ -420,8 +420,8 @@ def _t_staged_readmes(d):
     shutil.copytree(os.path.join(TOOL_REPO, "zreflect"), os.path.join(d, "zreflect"),
                     dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
     open(os.path.join(d, "knobs.json"), "w", encoding="utf-8").write(
-        '{"REFLECT_PARALLEL": false, "REFLECT_READMES": "README.md,README.zh.md,README.de.md", '
-        '"REFLECT_GATES": {"changed": [{"argv": ["{python}", "zreflect/check_readme_sync.py", "--changed", "{changed}"]}]}}\n')
+        '{"REFLECT_READMES": "README.md,README.zh.md,README.de.md", '
+        '"REFLECT_GATES": [{"argv": ["{python}", "zreflect/check_readme_sync.py"]}]}\n')
     for fn in ("README.md", "README.zh.md", "README.de.md"):
         open(os.path.join(d, fn), "w", encoding="utf-8").write(f"# {fn}\nREADME.md README.zh.md README.de.md\n")
     _git(d, "add", "README.md")

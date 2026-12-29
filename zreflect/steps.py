@@ -2,17 +2,21 @@
 """Pure rank-0 single-step runner driven by optional flat `steps.json`.
 
 Contract (zero suite imports, no recursion, no temp files; independent owners may run concurrently via `pool_map`/`run_owners`):
-  - Missing `<repo>/steps.json` => only `{argv, rc?}` is allowed on steps.
+  - Missing `<repo>/steps.json` => only `{argv, rc?, continue?}` is allowed on steps.
   - `<repo>/steps.json` shape: `{"fields": {"<name>": [{"argv": [...], "rc"?: 0}, ...]}}`.
-    Each field maps directly to a non-empty list of `{argv, rc?}` primitives;
-    reserved field names `{"argv", "rc"}` and nested custom fields are rejected.
-    Non-regular files fail closed.
+    Each field maps directly to a non-empty list of `{argv, rc?}` guard primitives;
+    reserved field names `{"argv", "rc", "continue"}` and nested custom fields (including
+    `"continue"` inside guard primitives) are rejected. Non-regular files fail closed.
   - Attached fields run in `steps.json["fields"]` declaration order (trigger = key presence).
     Each guard primitive receives `EINFACHT_STEP = {"argv": [...], "rc": int}` via env.
     If ALL attached fields match (`rc == 0`), `execute` is skipped and `(0, "")` is returned.
     On the FIRST failing field (`None` timeout or non-zero `rc`), remaining fields are
     short-circuited, `<name>=timeout` or `<name>!=0` is written to `stderr`, and `execute`
     runs with `EINFACHT_STEP` removed from its environment.
+  - Optional `"continue"` on top-level steps is a strict JSON boolean (default `False`).
+    Consecutive `"continue": true` steps overlap in caller-local daemon threads until the
+    next blocking barrier step (`"continue": false` or omitted) or end of sequence, with
+    results/diagnostics drained in strict declaration order.
 """
 from __future__ import annotations
 
@@ -23,6 +27,7 @@ import math
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -37,7 +42,8 @@ DEFAULT_TIMEOUT = 10.0
 MAX_DEPTH = 4
 
 PY_TOKENS = frozenset({"python", "python3", "{python}"})
-_RESERVED_FIELDS = frozenset({"argv", "rc"})
+_GUARD_PRIMITIVE_FIELDS = frozenset({"argv", "rc"})
+_RESERVED_FIELDS = frozenset({"argv", "rc", "continue"})
 _FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 _STEP_TOOL_REL = re.compile(r"zreflect/[A-Za-z_]\w*\.py")
 _BANNED_IMPORTS = frozenset({
@@ -47,8 +53,6 @@ _BANNED_IMPORTS = frozenset({
 
 _T = TypeVar("_T")
 _R = TypeVar("_R")
-_POOL_BUDGET = max(1, os.cpu_count() or 4)
-_POOL_SEM = threading.BoundedSemaphore(_POOL_BUDGET)
 _DEDUP_LOCK = threading.Lock()
 _DEDUP_INFLIGHT: dict[tuple[int, str], threading.Event] = {}
 
@@ -69,6 +73,8 @@ def _primitive_problems(item: object, prefix: str, allowed: frozenset[str] | set
         out.append(f"{prefix}: argv_bad")
     if "rc" in item and not _rc_ok(item["rc"]):
         out.append(f"{prefix}: rc_bad")
+    if "continue" in allowed and "continue" in item and not isinstance(item["continue"], bool):
+        out.append(f"{prefix}: continue_bad")
     return out
 
 
@@ -82,7 +88,7 @@ def _validate_field_spec(name: object, spec: object, steps_file: str = STEPS_FIL
     errs: list[str] = []
     for idx, item in enumerate(spec, 1):
         errs += _primitive_problems(
-            item, f"{steps_file}: field {name!r} step {idx}", _RESERVED_FIELDS
+            item, f"{steps_file}: field {name!r} step {idx}", _GUARD_PRIMITIVE_FIELDS
         )
     return errs
 
@@ -116,6 +122,19 @@ def _validate_timeout(timeout: object) -> tuple[float | None, str | None]:
     return val, None
 
 
+def _open_regular_utf8(path: str):
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise OSError("not_a_file")
+    try:
+        return os.fdopen(fd, encoding="utf-8")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def load_config(
     root: str | os.PathLike[str] | None = None,
     *,
@@ -125,13 +144,17 @@ def load_config(
     base = os.getcwd() if root is None else os.fspath(root)
     path = os.path.join(base, steps_file)
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh, object_pairs_hook=_no_dup_pairs)
+        st = os.lstat(path)
     except FileNotFoundError:
         return {}, []
+    except OSError as e:
+        return None, [f"{steps_file}: invalid_config:{e}"]
+    if not stat.S_ISREG(st.st_mode):
+        return None, [f"{steps_file}: not_a_file"]
+    try:
+        with _open_regular_utf8(path) as fh:
+            data = json.load(fh, object_pairs_hook=_no_dup_pairs)
     except (OSError, ValueError) as e:
-        if isinstance(e, OSError) and not os.path.isfile(path):
-            return None, [f"{steps_file}: not_a_file"]
         return None, [f"{steps_file}: invalid_json:{e}"]
     if not isinstance(data, dict) or set(data) != {"fields"} or not isinstance(data["fields"], dict):
         return None, [f"{steps_file}: must contain only object key 'fields'"]
@@ -149,7 +172,7 @@ def step_shape_problems(
     config: dict | None = None,
     steps_file: str = STEPS_FILE,
 ) -> list[str]:
-    """Validate a sequence of steps against `{argv, rc?}` plus declared `steps.json` fields."""
+    """Validate a sequence of steps against `{argv, rc?, continue?}` plus declared `steps.json` fields."""
     if config is None:
         fields, cfg_errs = load_config(root, steps_file=steps_file)
         if cfg_errs or fields is None:
@@ -233,21 +256,35 @@ def is_reentrant_argv(
     return False
 
 
+def _norm_dedup_step(step: object) -> object:
+    if not isinstance(step, dict):
+        return step
+    if step.get("continue") is False:
+        return {k: v for k, v in step.items() if k != "continue"}
+    return step
+
+
 def dedup_key(
     steps: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     *,
     cwd: str | os.PathLike[str] | None = None,
+    root: str | os.PathLike[str] | None = None,
+    config: dict | None = None,
     tool_root: str | None = None,
     steps_file: str = STEPS_FILE,
     timeout: float | None = None,
 ) -> str:
-    """Return canonical JSON key for `(steps, cwd, tool_root, steps_file, timeout)` deduplication."""
+    """Return canonical JSON key for `(steps, cwd, root, config, tool_root, steps_file, timeout)` deduplication."""
     cwd_s = os.fspath(cwd) if cwd is not None else None
+    root_s = os.fspath(root) if root is not None else None
     eff_timeout = DEFAULT_TIMEOUT if timeout is None else float(timeout)
+    norm_steps = [_norm_dedup_step(s) for s in steps]
     return json.dumps(
         {
-            "steps": list(steps),
+            "steps": norm_steps,
             "cwd": cwd_s,
+            "root": root_s,
+            "config": config,
             "tool_root": tool_root,
             "steps_file": steps_file,
             "timeout": eff_timeout,
@@ -322,6 +359,22 @@ def _close_pipes(proc: subprocess.Popen[str]) -> None:
                 pass
 
 
+def _kill_and_close(proc: subprocess.Popen[str], *, drain: bool) -> None:
+    try:
+        _kill_proc_tree(proc)
+        if drain:
+            proc.communicate(timeout=5)
+        else:
+            proc.wait(timeout=1)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+    except BaseException:
+        if drain:
+            raise
+    finally:
+        _close_pipes(proc)
+
+
 def _popen_capture(
     argv: list[str],
     timeout: float,
@@ -345,14 +398,11 @@ def _popen_capture(
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        _kill_proc_tree(proc)
-        try:
-            proc.communicate(timeout=5)
-        except (subprocess.TimeoutExpired, OSError):
-            pass
-        finally:
-            _close_pipes(proc)
+        _kill_and_close(proc, drain=True)
         return None, "", False
+    except BaseException:
+        _kill_and_close(proc, drain=False)
+        raise
     if proc.returncode != 0 and stderr:
         return proc.returncode, (stdout or "") + stderr, False
     return proc.returncode, stdout, False
@@ -535,6 +585,70 @@ def _dedup_finish(
         ev.set()
 
 
+def _record_step_result(
+    res: tuple[int | None, str, str],
+    outputs: list[str],
+) -> tuple[bool, int | None]:
+    rc, out, diag = res
+    if diag:
+        sys.stderr.write(f"{diag}\n")
+        sys.stderr.flush()
+    if out.strip():
+        outputs.append(out.rstrip("\n"))
+    if rc is None or rc != 0:
+        return True, rc
+    return False, 0
+
+
+def _spawn_step(
+    step: object,
+    eff_timeout: float,
+    run_cwd: str | None,
+    fields: dict,
+    tool_root: str | None,
+    steps_file: str,
+) -> tuple[threading.Thread, list[tuple[int | None, str, str]], list[BaseException]]:
+    slot: list[tuple[int | None, str, str]] = []
+    err: list[BaseException] = []
+
+    def _worker() -> None:
+        try:
+            slot.append(_run_step_validated(
+                step, eff_timeout, run_cwd, fields, tool_root, steps_file,
+            ))
+        except BaseException as exc:
+            err.append(exc)
+
+    th = threading.Thread(target=_worker, daemon=True)
+    th.start()
+    return th, slot, err
+
+
+def _drain_pending_steps(
+    pending: list[tuple[threading.Thread, list[tuple[int | None, str, str]], list[BaseException]]],
+    outputs: list[str],
+) -> tuple[bool, int | None]:
+    if not pending:
+        return False, 0
+    for th, _slot, _err in pending:
+        th.join()
+    batch = list(pending)
+    pending.clear()
+    for _th, slot, err in batch:
+        if err:
+            raise err[0]
+        failed, rc = _record_step_result(slot[0], outputs)
+        if failed:
+            return True, rc
+    return False, 0
+
+
+def _join_threads_quiet(threads: Iterable[threading.Thread]) -> None:
+    for th in threads:
+        with contextlib.suppress(BaseException):
+            th.join()
+
+
 def _exec_steps_seq(
     steps: list | tuple,
     eff_timeout: float,
@@ -544,18 +658,32 @@ def _exec_steps_seq(
     steps_file: str,
 ) -> tuple[int | None, str]:
     outputs: list[str] = []
-    for step in steps:
-        rc, out, diag = _run_step_validated(
-            step, eff_timeout, run_cwd, fields, tool_root, steps_file,
-        )
-        if diag:
-            sys.stderr.write(f"{diag}\n")
-            sys.stderr.flush()
-        if out.strip():
-            outputs.append(out.rstrip("\n"))
-        if rc is None or rc != 0:
+    pending: list[tuple[
+        threading.Thread, list[tuple[int | None, str, str]], list[BaseException]
+    ]] = []
+    try:
+        for step in steps:
+            if isinstance(step, dict) and step.get("continue") is True:
+                pending.append(_spawn_step(
+                    step, eff_timeout, run_cwd, fields, tool_root, steps_file,
+                ))
+                continue
+            failed, rc = _drain_pending_steps(pending, outputs)
+            if failed:
+                return rc, "\n".join(outputs)
+            failed, rc = _record_step_result(
+                _run_step_validated(step, eff_timeout, run_cwd, fields, tool_root, steps_file),
+                outputs,
+            )
+            if failed:
+                return rc, "\n".join(outputs)
+        failed, rc = _drain_pending_steps(pending, outputs)
+        if failed:
             return rc, "\n".join(outputs)
-    return 0, "\n".join(outputs)
+        return 0, "\n".join(outputs)
+    finally:
+        _join_threads_quiet(th for th, _slot, _err in pending)
+        pending.clear()
 
 
 def run_steps_serial(
@@ -580,10 +708,13 @@ def run_steps_serial(
         return _exec_steps_seq(steps, eff_timeout, run_cwd, fields, tool_root, steps_file)
     if not isinstance(dedup, dict):
         return 2, "FATAL: dedup_must_be_dict"
-    key = dedup_key(
-        steps, cwd=run_cwd, tool_root=tool_root,
-        steps_file=steps_file, timeout=eff_timeout,
-    )
+    try:
+        key = dedup_key(
+            steps, cwd=run_cwd, root=root, config=fields,
+            tool_root=tool_root, steps_file=steps_file, timeout=eff_timeout,
+        )
+    except (TypeError, ValueError):
+        return 2, "FATAL: step_not_serializable"
     is_owner, cached, ev = _dedup_acquire(dedup, key)
     if not is_owner:
         assert cached is not None
@@ -630,9 +761,57 @@ def resolve_parallel(local_val: bool | None, default_val: bool | None = None) ->
     return False
 
 
-def _run_with_budget(fn: Callable[[_T], _R], item: _T) -> _R:
-    with _POOL_SEM:
-        return fn(item)
+def _owner_is_async(
+    item: _T,
+    parallel_of: Callable[[_T], bool | None] | None,
+    default_parallel: bool,
+    continue_of: Callable[[_T], bool] | None,
+) -> bool:
+    if continue_of is not None:
+        return bool(continue_of(item))
+    local = parallel_of(item) if parallel_of is not None else None
+    return resolve_parallel(local, default_parallel)
+
+
+def _spawn_owner(
+    idx: int,
+    item: _T,
+    fn: Callable[[_T], _R],
+    results: list[Any],
+    errors: list[tuple[int, BaseException]],
+    lock: threading.Lock,
+) -> threading.Thread:
+    def _worker() -> None:
+        try:
+            val = fn(item)
+        except BaseException as exc:
+            with lock:
+                errors.append((idx, exc))
+            return
+        with lock:
+            results[idx] = val
+
+    th = threading.Thread(target=_worker, daemon=True)
+    th.start()
+    return th
+
+
+def _join_pending(
+    pending: list[tuple[int, threading.Thread]],
+    errors: list[tuple[int, BaseException]],
+    lock: threading.Lock,
+) -> None:
+    if not pending:
+        return
+    for _idx, th in pending:
+        th.join()
+    pending.clear()
+    with lock:
+        if errors:
+            errors.sort(key=lambda pair: pair[0])
+            exc = errors[0][1]
+            errors.clear()
+            raise exc
 
 
 def pool_map(
@@ -641,18 +820,13 @@ def pool_map(
     *,
     parallel: bool = False,
 ) -> list[_R]:
-    """Run `fn(item)` sequentially or via the shared concurrency budget, preserving order."""
+    """Run `fn(item)` sequentially or concurrently across caller-local threads, preserving order."""
     seq = list(items)
     if not seq:
         return []
     if not resolve_parallel(None, parallel) or len(seq) <= 1:
         return [fn(item) for item in seq]
-    import concurrent.futures  # noqa: PLC0415
-
-    workers = min(_POOL_BUDGET, len(seq))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        futs = [pool.submit(_run_with_budget, fn, item) for item in seq]
-        return [fut.result() for fut in futs]
+    return run_owners(seq, fn, default_parallel=True)
 
 
 def run_owners(
@@ -661,25 +835,28 @@ def run_owners(
     *,
     parallel_of: Callable[[_T], bool | None] | None = None,
     default_parallel: bool = False,
+    continue_of: Callable[[_T], bool] | None = None,
 ) -> list[_R]:
-    """Execute same-type owners: serial group first one-by-one, then parallel group, preserving order."""
+    """Execute items in declaration order; async items overlap until the next barrier item."""
     seq = list(items)
     if not seq:
         return []
-    base = default_parallel if isinstance(default_parallel, bool) else False
-    serial_idx: list[int] = []
-    par_idx: list[int] = []
-    for idx, item in enumerate(seq):
-        local = parallel_of(item) if parallel_of is not None else None
-        (par_idx if resolve_parallel(local, base) else serial_idx).append(idx)
-    out: list[Any] = [None] * len(seq)
-    for idx in serial_idx:
-        out[idx] = fn(seq[idx])
-    if par_idx:
-        par_res = pool_map([seq[i] for i in par_idx], fn, parallel=True)
-        for idx, res in zip(par_idx, par_res, strict=True):
-            out[idx] = res
-    return out
+    pending: list[tuple[int, threading.Thread]] = []
+    results: list[Any] = [None] * len(seq)
+    errors: list[tuple[int, BaseException]] = []
+    lock = threading.Lock()
+    try:
+        for idx, item in enumerate(seq):
+            if _owner_is_async(item, parallel_of, default_parallel, continue_of):
+                pending.append((idx, _spawn_owner(idx, item, fn, results, errors, lock)))
+                continue
+            _join_pending(pending, errors, lock)
+            results[idx] = fn(item)
+        _join_pending(pending, errors, lock)
+        return results
+    finally:
+        _join_threads_quiet(th for _idx, th in pending)
+        pending.clear()
 
 
 def _write_json(path: str, obj: object) -> None:
@@ -750,9 +927,25 @@ def _case_invalid_config_rejected() -> bool:
 
 def _check_bad_paths() -> bool:
     with tempfile.TemporaryDirectory() as d:
-        os.mkdir(os.path.join(d, STEPS_FILE))
+        p = os.path.join(d, STEPS_FILE)
+        os.mkdir(p)
         fields, errs = load_config(d)
-        return fields is None and any("not_a_file" in e for e in errs)
+        if fields is not None or not any("not_a_file" in e for e in errs):
+            return False
+        os.rmdir(p)
+        if hasattr(os, "symlink"):
+            os.symlink(os.path.join(d, "missing.json"), p)
+            fields, errs = load_config(d)
+            if fields is not None or not any("not_a_file" in e for e in errs):
+                return False
+            os.unlink(p)
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(p)
+            fields, errs = load_config(d)
+            if fields is not None or not any("not_a_file" in e for e in errs):
+                return False
+            os.unlink(p)
+        return True
 
 
 def _case_all_pass_skips_exec() -> bool:
@@ -986,40 +1179,204 @@ def _case_run_owners() -> bool:
     ]
     if any(resolve_parallel(loc, glob) is not want for glob, loc, want in rows):
         return False
+    return _check_declaration_barrier() and _check_lowest_index_error()
+
+
+def _check_declaration_barrier() -> bool:
     log: list[str] = []
     lock = threading.Lock()
     barrier = threading.Barrier(2, timeout=5)
-    active = 0
-    overlap = False
     items: list[dict[str, Any]] = [
-        {"id": "p1", "parallel": True},
-        {"id": "s1", "parallel": False},
-        {"id": "p2", "parallel": True},
-        {"id": "s2", "parallel": False},
+        {"id": "s1", "cont": True},
+        {"id": "s2", "cont": True},
+        {"id": "s3", "cont": False},
+        {"id": "s4", "cont": False},
     ]
 
     def _run_it(it: dict[str, Any]) -> str:
-        nonlocal active, overlap
         with lock:
-            if not it["parallel"] and active > 0:
-                overlap = True
-            active += 1
             log.append(f"start:{it['id']}")
-        try:
-            if it["parallel"]:
-                barrier.wait()
-            return it["id"]
-        finally:
-            with lock:
-                active -= 1
-                log.append(f"end:{it['id']}")
+        if it["cont"]:
+            barrier.wait()
+        with lock:
+            log.append(f"end:{it['id']}")
+        return it["id"]
 
-    res = run_owners(items, _run_it, parallel_of=lambda x: x["parallel"], default_parallel=False)
+    res_c = run_owners(items, _run_it, continue_of=lambda x: x["cont"])
+    ok_c = (
+        res_c == ["s1", "s2", "s3", "s4"]
+        and log.index("end:s1") < log.index("start:s3")
+        and log.index("end:s2") < log.index("start:s3")
+        and log.index("end:s3") < log.index("start:s4")
+    )
+    log.clear()
+    barrier.reset()
+    res_p = run_owners(items, _run_it, parallel_of=lambda x: x["cont"], default_parallel=False)
     return (
-        not overlap
-        and res == ["p1", "s1", "p2", "s2"]
-        and log.index("end:s1") < log.index("start:p1")
-        and log.index("end:s2") < log.index("start:p2")
+        ok_c
+        and res_p == ["s1", "s2", "s3", "s4"]
+        and log.index("end:s1") < log.index("start:s3")
+        and log.index("end:s2") < log.index("start:s3")
+        and log.index("end:s3") < log.index("start:s4")
+    )
+
+
+def _check_lowest_index_error() -> bool:
+    def _boom(idx: int) -> int:
+        if idx == 1:
+            raise ValueError("e1")
+        if idx == 2:
+            raise RuntimeError("e2")
+        return idx
+
+    try:
+        pool_map([0, 1, 2, 3], _boom, parallel=True)
+    except ValueError as exc:
+        return str(exc) == "e1"
+    except BaseException:
+        return False
+    return False
+
+
+def _case_nested_run_owners() -> bool:
+    def _outer(i: int) -> list[tuple[int, int]]:
+        return run_owners(
+            range(4),
+            lambda j: (i, j),
+            default_parallel=True,
+        )
+
+    res = run_owners(range(8), _outer, default_parallel=True)
+    want = [[(i, j) for j in range(4)] for i in range(8)]
+    return res == want
+
+
+def _case_continue_validation() -> bool:
+    if any(k.startswith("_POOL_") for k in globals()):
+        return False
+    if any(isinstance(v, threading.Semaphore) for v in globals().values()):
+        return False
+    with tempfile.TemporaryDirectory() as d:
+        bad_vals: list[object] = ["true", 1, 0, None, [], {}]
+        for bad in bad_vals:
+            probs = step_shape_problems([{"argv": ["python3", "-V"], "continue": bad}], root=d)
+            if not any("continue_bad" in e for e in probs):
+                return False
+            if run_step({"argv": ["python3", "-V"], "continue": bad}, root=d)[0] != 2:
+                return False
+        sp = os.path.join(d, STEPS_FILE)
+        bad_cfgs = [
+            {"fields": {"continue": [{"argv": ["python3", "-V"]}]}},
+            {"fields": {"g": [{"argv": ["python3", "-V"], "continue": True}]}},
+            {"fields": {"g": [{"argv": ["python3", "-V"], "continue": False}]}},
+        ]
+        for cfg in bad_cfgs:
+            _write_json(sp, cfg)
+            if load_config(d)[0] is not None:
+                return False
+        rc_s, out_s = run_step(
+            {"argv": ["python3", "-c", "print('single_ok')"], "continue": True},
+            config={},
+        )
+        return rc_s == 0 and out_s.strip() == "single_ok"
+
+
+def _case_steps_continue_barrier() -> bool:
+    with tempfile.TemporaryDirectory() as d:
+        return (
+            _check_steps_overlap_and_order(d)
+            and _check_steps_fail_before_barrier(d)
+            and _check_steps_continue_dedup(d)
+        )
+
+
+def _check_steps_overlap_and_order(d: str) -> bool:
+    f1 = os.path.join(d, "ready1")
+    f2 = os.path.join(d, "ready2")
+    log = os.path.join(d, "order.txt")
+    cfg = {"g1": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}],
+           "g2": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}]}
+    c1 = (
+        f"import os,time; open({f1!r},'w').close(); "
+        f"dl=time.time()+5\n"
+        f"while not os.path.exists({f2!r}) and time.time()<dl: time.sleep(0.01)\n"
+        f"assert os.path.exists({f2!r}); "
+        f"open({log!r},'a').write('1\\n'); print('out1')"
+    )
+    c2 = (
+        f"import os,time; open({f2!r},'w').close(); "
+        f"dl=time.time()+5\n"
+        f"while not os.path.exists({f1!r}) and time.time()<dl: time.sleep(0.01)\n"
+        f"assert os.path.exists({f1!r}); "
+        f"open({log!r},'a').write('2\\n'); print('out2')"
+    )
+    c3 = f"open({log!r},'a').write('3\\n'); print('out3')"
+    err_buf = io.StringIO()
+    with contextlib.redirect_stderr(err_buf):
+        rc, out = run_steps_serial([
+            {"argv": ["python3", "-c", c1], "continue": True, "g1": True},
+            {"argv": ["python3", "-c", c2], "continue": True, "g2": True},
+            {"argv": ["python3", "-c", c3]},
+        ], config=cfg)
+    with open(log, encoding="utf-8") as fh:
+        seen = fh.read().splitlines()
+    return (
+        rc == 0
+        and out == "out1\nout2\nout3"
+        and err_buf.getvalue().splitlines() == ["g1!=0", "g2!=0"]
+        and seen[-1] == "3"
+        and set(seen[:2]) == {"1", "2"}
+    )
+
+
+def _check_steps_fail_before_barrier(d: str) -> bool:
+    sentinel = os.path.join(d, "barrier_ran")
+    done2 = os.path.join(d, "s2_done")
+    cfg = {"g1": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}]}
+    c1 = "print('bad1'); raise SystemExit(7)"
+    c2 = f"import time; time.sleep(0.15); open({done2!r},'w').close(); print('late2')"
+    c3 = f"open({sentinel!r},'w').close(); print('never3')"
+    err_buf = io.StringIO()
+    with contextlib.redirect_stderr(err_buf):
+        rc, out = run_steps_serial([
+            {"argv": ["python3", "-c", c1], "continue": True, "g1": True},
+            {"argv": ["python3", "-c", c2], "continue": True},
+            {"argv": ["python3", "-c", c3]},
+        ], config=cfg)
+    return (
+        rc == 7
+        and out == "bad1"
+        and err_buf.getvalue().splitlines() == ["g1!=0"]
+        and not os.path.exists(sentinel)
+        and os.path.exists(done2)
+    )
+
+
+def _check_steps_continue_dedup(d: str) -> bool:
+    s_none = [{"argv": ["python3", "-c", "print('k')"]}]
+    s_false = [{"argv": ["python3", "-c", "print('k')"], "continue": False}]
+    s_true = [{"argv": ["python3", "-c", "print('k')"], "continue": True}]
+    s_bad = [{"argv": ["python3", "-c", "print('k')"], "continue": "true"}]
+    k0 = dedup_key(s_none, cwd=d, timeout=1.0)
+    k1 = dedup_key(s_false, cwd=d, timeout=1.0)
+    k2 = dedup_key(s_true, cwd=d, timeout=1.0)
+    kb = dedup_key(s_bad, cwd=d, timeout=1.0)
+    s_seq_f: list[dict[str, Any]] = [s_false[0], {"argv": ["python3", "-c", "print('2')"]}]
+    s_seq_t: list[dict[str, Any]] = [s_true[0], {"argv": ["python3", "-c", "print('2')"]}]
+    root_a = dedup_key(s_none, cwd=d, root="a", config={}, timeout=1.0)
+    root_b = dedup_key(s_none, cwd=d, root="b", config={}, timeout=1.0)
+    cfg_b = dedup_key(s_none, cwd=d, root="a", config={"g": []}, timeout=1.0)
+    rc_bad, out_bad = run_steps_serial(
+        [{"argv": ["python3", "-c", "print('x')"], "extra": {1, 2}}],
+        cwd=d,
+        config={},
+        dedup={},
+    )
+    return (
+        k0 == k1 and k1 != k2 and k0 != kb and k2 != kb
+        and dedup_key(s_seq_f, cwd=d, timeout=1.0) != dedup_key(s_seq_t, cwd=d, timeout=1.0)
+        and root_a != root_b and root_a != cfg_b
+        and rc_bad == 2 and out_bad == "FATAL: step_not_serializable"
     )
 
 
@@ -1057,6 +1414,9 @@ def _cases():
         ("steps.argv_tokens_and_reentrant", _case_argv_tokens_and_reentrant),
         ("steps.dedup_and_diag", _case_dedup_and_diag),
         ("steps.run_owners", _case_run_owners),
+        ("steps.nested_run_owners", _case_nested_run_owners),
+        ("steps.continue_validation", _case_continue_validation),
+        ("steps.continue_barrier", _case_steps_continue_barrier),
         ("steps.hardening_guards", _case_hardening_guards),
     ]
 
