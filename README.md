@@ -31,8 +31,10 @@ cp -r /path/to/Einfacht/zreflect .
 # 2. Scaffold config and questions/ (never overwrites existing files)
 python3 zreflect/facts.py --init
 
-# 3. Install the reversible pre-commit chain wrapper (leaves core.hooksPath untouched)
-python3 zreflect/hook.py --chain
+# 3. Copy the optional pre-commit template and wire it however you prefer
+#    (.git/hooks/pre-commit, husky, lefthook, or pre-commit)
+cp zreflect/hook.py.tmpl reflect-local/hook.py
+# e.g.: printf '#!/bin/sh\nexec python3 "$(git rev-parse --show-toplevel)/reflect-local/hook.py"\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 ```
 
 Optional:
@@ -60,7 +62,7 @@ Not a YAML rival and not a workflow DSL — just a small JSON step format used b
 - **`argv`** (required): direct argument array for any executable (no allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig`, etc.). `python3` / `python` automatically use the current interpreter (`sys.executable`); `"{python}"` is still accepted as an alias.
 - **`rc`** (optional, `0..255`, default `0`): the expected exit code — steps run in **strict declaration order** and stop on the first mismatch.
 - **`continue`** (optional strict JSON bool, default `false`): `"continue": true` spawns the step immediately into a caller-local `pending` list and moves to the next step; any ordinary step (`false`/omitted) acts as a natural barrier joining prior `pending` in declaration order (zero global concurrency budget, zero reordering).
-- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}` — anchored in `ANCHORS.json`, no nesting, no `after`) attaches synchronous `before` guards executed via `zreflect/steps.py` (`run_step`, `run_steps_serial`): each guard receives `EINFACHT_STEP`, and if **all** attached fields return `0`, `execute` is skipped; the first failure/timeout/error short-circuits remaining fields, logs `<field>!=0` / `<field>=timeout` / `<field>=error` to `stderr`, and runs `execute` with `EINFACHT_STEP` removed (no hidden run cache; `reflect-local/check_cache.py` is an opt-in user-space example). Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
+- **No extra keys by default**: unknown fields are rejected loudly. Optional repo-level `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}` — anchored in `ANCHORS.json`, no nesting, no `after`) attaches synchronous `before` guards executed via `zreflect/steps.py` (`run_step`, `run_steps_diag`, `run_steps_serial`): each guard receives the full validated step JSON (with `rc` defaulted to `0`) in `EINFACHT_STEP`, and the kernel never interprets custom field values. If **all** attached fields return `0`, `execute` is skipped; the first failure/timeout/error short-circuits remaining fields, logs `<field>!=0` / `<field>=timeout` / `<field>=error` to `stderr`, and runs `execute` with `EINFACHT_STEP` removed (no hidden run cache; `reflect-local/check_cache.py` is an opt-in user-space example checking `cache is True`). Need env vars, string matching, or branching? Put it in a script and call it via `argv`.
 
 ## 🏗️ Locked rank-0 foundation
 
@@ -69,7 +71,7 @@ Two stdlib-only, zero-suite-import rank-0 modules form the locked base layer:
 | Module | Scope | Contract |
 |---|---|---|
 | [zreflect/knobs.py](zreflect/knobs.py) | Repo-level config & gate orchestration | Single `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `positive_int`, `bool`, `map`, `value`), `knobs.json` resolution with env bans (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), flat `REFLECT_GATES` with `continue`, `positive_number`, `get_list`, `get_optional`, and `dir_name` |
-| [zreflect/steps.py](zreflect/steps.py) | Step-level runner | Pure `{argv, rc?}` and flat `steps.json` AND-skip interpreter exposing `run_step` and `run_steps_serial` (`Popen(shell=False)`, timeout, process-tree kill, depth guard, no hidden run cache) |
+| [zreflect/steps.py](zreflect/steps.py) | Step-level runner | Stateless `{argv, rc?, continue?}` and flat `steps.json` AND-skip interpreter with caller-owned `SingleFlight`, `run_step`, `run_steps_diag`, and `run_steps_serial` (zero module-global mutable state, `Popen(shell=False)`, timeout, process-tree kill, kernel depth guard, no temp files, no hidden run cache) |
 
 ## 🧭 Evolution
 

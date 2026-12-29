@@ -56,7 +56,7 @@ def _parse_step_spec(raw: str | None) -> tuple[list[str], int] | None:
         data = json.loads(raw)
     except ValueError:
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or data.get("cache") is not True:
         return None
     argv = data.get("argv")
     if not (isinstance(argv, list) and argv and all(isinstance(a, str) and a for a in argv)):
@@ -94,29 +94,31 @@ def _read_head(cwd: Path) -> tuple[bool, bytes] | None:
     return (False, b"") if ref_rc == 1 else None
 
 
-def _rel_cwd(cwd: Path) -> str | None:
+def _repo_top(cwd: Path) -> Path | None:
     rc, out = _git_bytes(cwd, ["rev-parse", "--show-toplevel"])
     if rc != 0:
         return None
     top = out.decode("utf-8", errors="replace").strip()
-    if not top:
-        return None
+    return Path(top) if top else None
+
+
+def _rel_cwd(cwd: Path, top: Path) -> str | None:
     try:
-        rel = os.path.relpath(cwd.resolve(), Path(top).resolve())
+        rel = os.path.relpath(cwd.resolve(), top.resolve())
     except (OSError, ValueError):
         return None
     return rel.replace("\\", "/")
 
 
-def _hash_untracked(cwd: Path, hasher: hashlib._Hash) -> bool:
-    rc, out = _git_bytes(cwd, ["ls-files", "--others", "--exclude-standard", "-z"])
+def _hash_untracked(top: Path, hasher: hashlib._Hash) -> bool:
+    rc, out = _git_bytes(top, ["ls-files", "--others", "--exclude-standard", "-z"])
     if rc != 0:
         return False
     entries = sorted(p for p in out.split(b"\x00") if p)
     _feed_part(hasher, str(len(entries)).encode("ascii"))
     for raw_rel in entries:
         rel = os.fsdecode(raw_rel)
-        full = cwd / rel
+        full = top / rel
         try:
             st = os.lstat(full)
         except OSError:
@@ -160,10 +162,11 @@ def compute_cache_key(
     resolved = _resolve_git_dir(cwd) if git_dir is None else git_dir
     if resolved is None:
         return None
+    top = _repo_top(cwd)
     head_info = _read_head(cwd)
-    rel_cwd = _rel_cwd(cwd)
+    rel_cwd = _rel_cwd(cwd, top) if top is not None else None
     status_rc, status = _git_bytes(cwd, ["status", "--porcelain"])
-    if head_info is None or rel_cwd is None or status_rc != 0:
+    if top is None or head_info is None or rel_cwd is None or status_rc != 0:
         return None
     has_head, head = head_info
     raw_env = dict(os.environ)
@@ -182,10 +185,17 @@ def compute_cache_key(
     h = hashlib.sha256()
     _feed_part(h, head)
     _feed_part(h, status)
-    if not _hash_diffs(cwd, has_head, h) or not _hash_untracked(cwd, h):
+    if not _hash_diffs(cwd, has_head, h) or not _hash_untracked(top, h):
         return None
     _feed_part(h, spec_blob.encode("utf-8"))
     return h.hexdigest()
+
+
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+
+
+def _is_reparse(st: os.stat_result) -> bool:
+    return bool(getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def _cache_dir_safe(cache_dir: Path) -> bool:
@@ -195,7 +205,7 @@ def _cache_dir_safe(cache_dir: Path) -> bool:
         return True
     except OSError:
         return False
-    return stat.S_ISDIR(st.st_mode)
+    return stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode) and not _is_reparse(st)
 
 
 def _marker_matches(marker: Path, key: str) -> bool:
@@ -203,15 +213,29 @@ def _marker_matches(marker: Path, key: str) -> bool:
         st = os.lstat(marker)
     except OSError:
         return False
-    if not stat.S_ISREG(st.st_mode):
+    if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or _is_reparse(st):
         return False
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(marker, flags)
-        with os.fdopen(fd, "rb") as fh:
+    except OSError:
+        return False
+    taken = False
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return False
+        fh = os.fdopen(fd, "rb")
+        taken = True
+        with fh:
             data = fh.read()
     except OSError:
         return False
+    finally:
+        if not taken:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
     return data == f"{key}\n".encode("ascii")
 
 
@@ -250,7 +274,6 @@ def _run_child(cwd: Path, argv: list[str], want_rc: int) -> bool:
             env=child_env,
             shell=False,
             capture_output=True,
-            text=True,
             timeout=_RUN_TIMEOUT,
             check=False,
         )
@@ -266,6 +289,8 @@ def _run_and_cache(cwd: Path, git_dir: Path, marker: Path, key: str, argv: list[
         return 1
     try:
         _write_marker_atomic(marker, f"{key}\n".encode("ascii"))
+    except PermissionError:
+        return 0 if _marker_matches(marker, key) else 1
     except OSError:
         return 1
     return 0
@@ -314,7 +339,7 @@ def _st_miss_runs_once_then_hits() -> bool:
             f"from pathlib import Path; p = Path({str(count_p)!r}); "
             "n = int(p.read_text()) if p.exists() else 0; p.write_text(str(n + 1))"
         )
-        raw = json.dumps({"argv": ["{python}", "-c", cmd], "rc": 0})
+        raw = json.dumps({"argv": ["{python}", "-c", cmd], "rc": 0, "cache": True})
         if run_guard(repo, raw) != 0 or count_p.read_text(encoding="utf-8") != "1":
             return False
         return run_guard(repo, raw) == 0 and count_p.read_text(encoding="utf-8") == "1"
@@ -324,7 +349,7 @@ def _st_failure_never_caches() -> bool:
     with tempfile.TemporaryDirectory(prefix="cache-fail-") as td:
         repo = Path(td)
         _init_fixture_repo(repo)
-        raw = json.dumps({"argv": ["{python}", "-c", "import sys; sys.exit(7)"], "rc": 0})
+        raw = json.dumps({"argv": ["{python}", "-c", "import sys; sys.exit(7)"], "rc": 0, "cache": True})
         if run_guard(repo, raw) != 1:
             return False
         cache_dir = repo / ".git" / _CACHE_DIRNAME
@@ -384,15 +409,18 @@ def _st_symlink_marker_rejected() -> bool:
         target.write_text(f"{key}\n", encoding="utf-8")
         cache_dir = repo / ".git" / _CACHE_DIRNAME
         cache_dir.mkdir(parents=True)
-        os.symlink(target, cache_dir / f"{key}.ok")
-        return run_guard(repo, json.dumps({"argv": argv, "rc": 0})) == 1
+        try:
+            os.symlink(target, cache_dir / f"{key}.ok")
+        except OSError:
+            return True
+        return run_guard(repo, json.dumps({"argv": argv, "rc": 0, "cache": True})) == 1
 
 
 def _st_concurrent_misses_race_free() -> bool:
     with tempfile.TemporaryDirectory(prefix="cache-race-") as td:
         repo = Path(td)
         _init_fixture_repo(repo)
-        raw = json.dumps({"argv": ["{python}", "-c", "import time; time.sleep(0.05)"], "rc": 0})
+        raw = json.dumps({"argv": ["{python}", "-c", "import time; time.sleep(0.05)"], "rc": 0, "cache": True})
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(pool.map(lambda _: run_guard(repo, raw), range(4)))
         cache_dir = repo / ".git" / _CACHE_DIRNAME
@@ -402,10 +430,25 @@ def _st_concurrent_misses_race_free() -> bool:
         return results == [0, 0, 0, 0] and len(ok_files) == 1 and not tmp_files
 
 
+def _st_cache_false_and_argv_token_ignored() -> bool:
+    with tempfile.TemporaryDirectory(prefix="cache-false-") as td:
+        repo = Path(td)
+        _init_fixture_repo(repo)
+        marker_dir = repo / ".git" / _CACHE_DIRNAME
+        raw_false = json.dumps({"argv": ["{python}", "-c", "pass"], "rc": 0, "cache": False})
+        raw_no_key = json.dumps({"argv": ["{python}", "-c", "pass", "--cache"], "rc": 0})
+        return (
+            run_guard(repo, raw_false) == 1
+            and run_guard(repo, raw_no_key) == 1
+            and (not marker_dir.exists() or list(marker_dir.iterdir()) == [])
+        )
+
+
 def _cases():
     return [
         ("cache.miss_runs_once_then_hits", _st_miss_runs_once_then_hits),
         ("cache.failure_never_caches", _st_failure_never_caches),
+        ("cache.false_and_argv_token_ignored", _st_cache_false_and_argv_token_ignored),
         ("cache.same_commit_edit_invalidates_key", _st_same_commit_edit_invalidates_key),
         ("cache.untracked_edit_invalidates_key", _st_untracked_edit_invalidates_key),
         ("cache.binary_edit_invalidates_key", _st_binary_edit_invalidates_key),

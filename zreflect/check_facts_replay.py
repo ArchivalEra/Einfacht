@@ -71,96 +71,16 @@ def _judge_ok(k, entry, cmd, stdout, out, stats, rule_keys=()):
     stats["ok"] += 1
 
 
-def _spawn_step_diag(step, kwargs):
-    slot: list[tuple[int | None, str, str]] = []
-    err: list[BaseException] = []
-
-    def _worker() -> None:
-        try:
-            slot.append(steps_mod.run_step_diag(step, **kwargs))
-        except BaseException as exc:
-            err.append(exc)
-
-    th = threading.Thread(target=_worker, daemon=True)
-    th.start()
-    return th, slot, err
-
-
-def _consume_step_diag(res, outputs, diags):
-    rc, out, diag = res
-    if diag:
-        diags.append(diag)
-    if out.strip():
-        outputs.append(out.rstrip("\n"))
-    return (rc is None or rc != 0), rc
-
-
-def _drain_step_diags(pending, outputs, diags):
-    if not pending:
-        return False, 0
-    for th, _slot, _err in pending:
-        th.join()
-    batch = list(pending)
-    pending.clear()
-    for _th, slot, err in batch:
-        if err:
-            raise err[0]
-        failed, rc = _consume_step_diag(slot[0], outputs, diags)
-        if failed:
-            return True, rc
-    return False, 0
-
-
-def _exec_steps_diag(steps, *, timeout, cwd, root, tool_root, steps_file):
-    outputs: list[str] = []
-    diags: list[str] = []
-    pending: list[tuple[threading.Thread, list[tuple[int | None, str, str]], list[BaseException]]] = []
-    kwargs = {
-        "timeout": timeout, "cwd": cwd, "root": root,
-        "tool_root": tool_root, "steps_file": steps_file,
-    }
-    try:
-        for step in steps:
-            if isinstance(step, dict) and step.get("continue") is True:
-                pending.append(_spawn_step_diag(step, kwargs))
-                continue
-            failed, rc = _drain_step_diags(pending, outputs, diags)
-            if failed:
-                return rc, "\n".join(outputs), diags
-            failed, rc = _consume_step_diag(steps_mod.run_step_diag(step, **kwargs), outputs, diags)
-            if failed:
-                return rc, "\n".join(outputs), diags
-        failed, rc = _drain_step_diags(pending, outputs, diags)
-        if failed:
-            return rc, "\n".join(outputs), diags
-        return 0, "\n".join(outputs), diags
-    finally:
-        for th, _slot, _err in pending:
-            th.join()
-        pending.clear()
-
-
 def _run_steps_cached(steps, *, seconds, steps_file, dedup_cache):
-    key = steps_mod.dedup_key(
-        steps, cwd=knobs.repo(), tool_root=knobs.tool_repo(),
-        steps_file=steps_file, timeout=seconds,
+    return steps_mod.run_steps_diag(
+        steps,
+        timeout=seconds,
+        cwd=knobs.repo(),
+        root=knobs.repo(),
+        tool_root=knobs.tool_repo(),
+        steps_file=steps_file,
+        dedup=dedup_cache,
     )
-    is_owner, cached, ev = steps_mod._dedup_acquire(dedup_cache, key)
-    if not is_owner:
-        assert cached is not None
-        return cached[0], cached[1], []
-    res: tuple[int | None, str] | None = None
-    try:
-        rc, out, diags = _exec_steps_diag(
-            steps, timeout=seconds, cwd=knobs.repo(),
-            root=knobs.repo(), tool_root=knobs.tool_repo(),
-            steps_file=steps_file,
-        )
-        res = (rc, out)
-        return rc, out, diags
-    finally:
-        if ev is not None:
-            steps_mod._dedup_finish(dedup_cache, key, ev, res)
 
 
 def _replay_steps(k, entry, steps, runner, seconds, out, stats, rule_keys=(), *, dedup_cache, diags):
@@ -239,6 +159,8 @@ def _run_entry_replay(k, entry, run, seconds, rule_keys, runner_is_mock, dedup_c
 def _entry_continue_of(item) -> bool:
     entry = item[1]
     if isinstance(entry, dict):
+        if isinstance(entry.get("continue"), bool) and isinstance(entry.get("parallel"), bool):
+            return False
         if isinstance(entry.get("continue"), bool):
             return bool(entry["continue"])
         if isinstance(entry.get("parallel"), bool):
@@ -247,39 +169,15 @@ def _entry_continue_of(item) -> bool:
 
 
 def _dedup_runner(fn):
-    lock = threading.Lock()
-    seen: dict[str, tuple[int | None, str]] = {}
-    inflight: dict[str, threading.Event] = {}
-
-    def _acquire(cmd: str) -> tuple[bool, tuple[int | None, str] | None, threading.Event | None]:
-        while True:
-            with lock:
-                if cmd in seen:
-                    return False, seen[cmd], None
-                ev = inflight.get(cmd)
-                if ev is None:
-                    ev = threading.Event()
-                    inflight[cmd] = ev
-                    return True, None, ev
-            ev.wait()
+    flight = steps_mod.SingleFlight()
 
     def _run(cmd: str) -> tuple[int | None, str]:
-        is_owner, cached, ev = _acquire(cmd)
-        if not is_owner:
-            assert cached is not None
-            return cached
-        res: tuple[int | None, str] | None = None
-        try:
-            out = fn(cmd)
-            res = out
-            return out
-        finally:
-            assert ev is not None
-            with lock:
-                if res is not None:
-                    seen[cmd] = res
-                inflight.pop(cmd, None)
-                ev.set()
+        def _call() -> tuple[int | None, str, list[str]]:
+            f_rc, f_out = fn(cmd)
+            return f_rc, f_out, []
+
+        rc, out, _d = flight.run(cmd, _call)
+        return rc, out
 
     return _run
 
@@ -291,7 +189,7 @@ def _replay_body(f, rule_keys, run, *, runner_is_mock=False):
     out: list[i18n.Message] = []
     all_diags: list[str] = []
     seconds = knobs.positive_number("REFLECT_REPLAY_TIMEOUT")[0]
-    dedup_cache: dict[str, tuple[int | None, str]] = {}
+    dedup_cache = steps_mod.SingleFlight()
     items = [(k, f[k]) for k in sorted(f)]
     results = steps_mod.run_owners(
         items,
@@ -364,7 +262,7 @@ def _selftest_principles_loaded_once():
           patch.object(trust, "check_knobs_anchor", return_value=[]),
           patch.object(os.path, "exists", return_value=True),
           patch.object(ledger_mod, "load_or_fatal", return_value={"facts": {}}),
-          patch.object(steps_mod, "run_step_diag", return_value=(0, "measured", "")) as run_diag):
+          patch.object(steps_mod, "run_steps_diag", return_value=(0, "measured", [])) as run_diag):
         return run([]) == 0 and load.call_count == 1 and run_diag.call_count == 1
 
 
@@ -405,20 +303,20 @@ def _selftest_diag_buffered_in_order():
 
     second_entered = threading.Event()
 
-    def fake_diag(step, **_kw):
-        tok = step["argv"][0]
+    def fake_diag(steps, **_kw):
+        tok = steps[0]["argv"][0]
         if tok == "first":
             second_entered.wait(timeout=2)
-            return (0, "1", "d1!=0")
+            return (0, "1", ["d1!=0"])
         second_entered.set()
-        return (0, "1", "d2!=0")
+        return (0, "1", ["d2!=0"])
 
     led = {"facts": {
         "a": {"value": 1, "continue": True, "steps": [{"argv": ["first"]}]},
         "b": {"value": 1, "continue": True, "steps": [{"argv": ["second"]}]},
     }}
     err_buf = io.StringIO()
-    with patch.object(steps_mod, "run_step_diag", fake_diag), contextlib.redirect_stderr(err_buf):
+    with patch.object(steps_mod, "run_steps_diag", fake_diag), contextlib.redirect_stderr(err_buf):
         res = replay_all(led)
     return res["ok"] == 2 and not res["problems"] and err_buf.getvalue() == "d1!=0\nd2!=0\n"
 

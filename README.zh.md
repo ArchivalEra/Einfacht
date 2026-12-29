@@ -31,8 +31,10 @@ cp -r /path/to/Einfacht/zreflect .
 # 2. 生成初始配置与 questions/（不覆盖已有文件）
 python3 zreflect/facts.py --init
 
-# 3. 安装可逆的 pre-commit 链式包装器（不改 core.hooksPath）
-python3 zreflect/hook.py --chain
+# 3. 复制可选 pre-commit 模板，按你自己的方式接入
+#    （.git/hooks/pre-commit、husky、lefthook 或 pre-commit）
+cp zreflect/hook.py.tmpl reflect-local/hook.py
+# 例：printf '#!/bin/sh\nexec python3 "$(git rev-parse --show-toplevel)/reflect-local/hook.py"\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 ```
 
 可选：
@@ -60,7 +62,7 @@ python3 zreflect/hook.py --chain
 - **`argv`**（必填）：参数数组，任意可执行程序都行（无白名单——`python3`、`bash`、`node`、`cargo`、`uv`、`zig` 等均可）。`python3` / `python` 会自动映射到当前解释器（`sys.executable`），`"{python}"` 仍作为别名兼容。
 - **`rc`**（可选，`0..255`，默认 `0`）：期望退出码——`steps` 按**声明顺序**执行，首错即停。
 - **`continue`**（可选严格 JSON 布尔，默认 `false`）：`"continue": true` 把当前 step 立刻拉起进调用栈局部 `pending` 列表并继续跑下一条；普通 step（`false`/省略）作为天然屏障，先按声明顺序等待前面全部 `pending` 结束（无全局并发预算、零重排）。
-- **默认拒收多余键**：出现未知字段直接报错。可选仓级 `steps.json`（`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`，纳入 `ANCHORS.json`，禁止嵌套、无 `after`）通过 `zreflect/steps.py`（`run_step`、`run_steps_serial`）挂载同步前置守卫：每个守卫接收 `EINFACHT_STEP`，挂载字段**全返回 `0`** 时跳过 `execute`；首个失败/超时/硬错误立即短路，原因（`<field>!=0` / `<field>=timeout` / `<field>=error`）写入 `stderr`，随后移除 `EINFACHT_STEP` 并执行 `execute`（无隐式运行缓存；`reflect-local/check_cache.py` 仅为可选用户态示例）。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
+- **默认拒收多余键**：出现未知字段直接报错。可选仓级 `steps.json`（`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`，纳入 `ANCHORS.json`，禁止嵌套、无 `after`）通过 `zreflect/steps.py`（`run_step`、`run_steps_diag`、`run_steps_serial`）挂载同步前置守卫：每个守卫接收完整已校验 step JSON（`rc` 缺省补 `0`）的 `EINFACHT_STEP`，内核不解释自定义字段值；挂载字段**全返回 `0`** 时跳过 `execute`；首个失败/超时/硬错误立即短路，原因（`<field>!=0` / `<field>=timeout` / `<field>=error`）写入 `stderr`，随后移除 `EINFACHT_STEP` 并执行 `execute`（无隐式运行缓存；`reflect-local/check_cache.py` 仅为可选用户态示例，严格检查 `cache is True`）。需要环境变量、输出断言或分支逻辑？写进脚本里，再由 `argv` 调用。
 
 ## 🏗️ 锁定的 Rank-0 底座
 
@@ -69,7 +71,7 @@ python3 zreflect/hook.py --chain
 | 模块 | 层级 | 契约 |
 |---|---|---|
 | [zreflect/knobs.py](zreflect/knobs.py) | 仓级配置与闸门编排 | 单一 `REGISTRY`（`file`、`list`、`dir`、`path`、`number`、`positive_int`、`bool`、`map`、`value`）、`knobs.json` 解析与环境变量禁令（`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`）、带 `continue` 的扁平 `REFLECT_GATES`、`positive_number`、`get_list`、`get_optional` 及 `dir_name` |
-| [zreflect/steps.py](zreflect/steps.py) | 单步执行器 | 纯净的 `{argv, rc?}` 与扁平 `steps.json` AND-skip 解释器，导出 `run_step` 和 `run_steps_serial`（`Popen(shell=False)`、超时、杀进程树、深度守卫、无隐式运行缓存） |
+| [zreflect/steps.py](zreflect/steps.py) | 单步执行器 | 无状态 `{argv, rc?, continue?}` 与扁平 `steps.json` AND-skip 解释器，导出调用方持有的 `SingleFlight`、`run_step`、`run_steps_diag` 与 `run_steps_serial`（零模块级可变状态、`Popen(shell=False)`、超时、杀进程树、内核深度守卫、无临时文件、无隐式运行缓存） |
 
 ## 🧭 演进历程
 

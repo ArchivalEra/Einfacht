@@ -31,8 +31,10 @@ cp -r /path/to/Einfacht/zreflect .
 # 2. Grundkonfiguration und questions/ anlegen (überschreibt nichts)
 python3 zreflect/facts.py --init
 
-# 3. Umkehrbaren pre-commit-Chain-Wrapper installieren (lässt core.hooksPath unberührt)
-python3 zreflect/hook.py --chain
+# 3. Optionales pre-commit-Template kopieren und nach eigener Wahl einbinden
+#    (.git/hooks/pre-commit, husky, lefthook oder pre-commit)
+cp zreflect/hook.py.tmpl reflect-local/hook.py
+# z. B.: printf '#!/bin/sh\nexec python3 "$(git rev-parse --show-toplevel)/reflect-local/hook.py"\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 ```
 
 Optional:
@@ -60,7 +62,7 @@ Kein YAML-Konkurrent und keine Workflow-DSL — nur ein einfaches JSON-Step-Form
 - **`argv`** (Pflicht): Argumentliste für jedes beliebige ausführbare Programm (keine Allowlist — `python3`, `bash`, `node`, `cargo`, `uv`, `zig` usw.). `python3` / `python` nutzen automatisch den aktuellen Interpreter (`sys.executable`); `"{python}"` wird weiterhin als Alias akzeptiert.
 - **`rc`** (optional, `0..255`, Standard `0`): erwarteter Exit-Code — Steps laufen in **strikter Deklarationsreihenfolge** und brechen bei der ersten Abweichung ab.
 - **`continue`** (optionales striktes JSON-Boolean, Standard `false`): `"continue": true` startet den Step sofort in einer lokalen `pending`-Liste und läuft weiter; jeder normale Step (`false`/weggelassen) wirkt als natürliche Barriere und wartet zuerst auf alle vorherigen `pending`-Steps (kein globales Budget, keine Umsortierung).
-- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`, in `ANCHORS.json` verankert, ohne Verschachtelung und ohne `after`) hängt synchrone Vorab-Wächter über `zreflect/steps.py` (`run_step`, `run_steps_serial`) an: Jeder Wächter erhält `EINFACHT_STEP`; liefern **alle** angehängten Felder `0`, wird `execute` übersprungen; der erste Fehler/Timeout/Abbruch schließt übrige Felder kurz, schreibt `<field>!=0` / `<field>=timeout` / `<field>=error` nach `stderr` und führt `execute` ohne `EINFACHT_STEP` aus (ohne versteckten Lauf-Cache; `reflect-local/check_cache.py` ist ein optionales Benutzerbeispiel). Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
+- **Standardmäßig keine Zusatzschlüssel**: Unbekannte Felder werden laut abgelehnt. Ein optionales repo-weites `steps.json` (`{"fields": {"<name>": [{"argv": [...], "rc": 0?}]}}`, in `ANCHORS.json` verankert, ohne Verschachtelung und ohne `after`) hängt synchrone Vorab-Wächter über `zreflect/steps.py` (`run_step`, `run_steps_diag`, `run_steps_serial`) an: Jeder Wächter erhält das vollständige validierte Step-JSON (mit `rc` Standard `0`) in `EINFACHT_STEP`, ohne dass der Kern Feldwerte interpretiert; liefern **alle** angehängten Felder `0`, wird `execute` übersprungen; der erste Fehler/Timeout/Abbruch schließt übrige Felder kurz, schreibt `<field>!=0` / `<field>=timeout` / `<field>=error` nach `stderr` und führt `execute` ohne `EINFACHT_STEP` aus (ohne versteckten Lauf-Cache; `reflect-local/check_cache.py` ist ein optionales Benutzerbeispiel und prüft `cache is True`). Umgebungsvariablen, Textabgleiche oder Verzweigungen gehören in ein Skript, das per `argv` aufgerufen wird.
 
 ## 🏗️ Festgezogenes Rank-0-Fundament
 
@@ -69,7 +71,7 @@ Zwei reine Rank-0-Module ohne Suite-Imports bilden nur mit der Standardbibliothe
 | Modul | Ebene | Vertrag |
 |---|---|---|
 | [zreflect/knobs.py](zreflect/knobs.py) | Repo-Konfiguration & Gate-Orchestrierung | Einzelnes `REGISTRY` (`file`, `list`, `dir`, `path`, `number`, `positive_int`, `bool`, `map`, `value`), `knobs.json`-Auflösung mit Env-Verboten (`RUNTIME_ENV_KNOBS = {"REFLECT_LANG"}`), flaches `REFLECT_GATES` mit `continue`, `positive_number`, `get_list`, `get_optional` und `dir_name` |
-| [zreflect/steps.py](zreflect/steps.py) | Einzelschritt-Runner | Reiner Interpreter für `{argv, rc?}` und flaches AND-Skip-`steps.json` mit `run_step` und `run_steps_serial` (`Popen(shell=False)`, Timeout, Prozessbaum-Abbruch, Tiefenschutz, ohne versteckten Lauf-Cache) |
+| [zreflect/steps.py](zreflect/steps.py) | Einzelschritt-Runner | Zustandsloser Interpreter für `{argv, rc?, continue?}` und flaches AND-Skip-`steps.json` mit aufruferseitigem `SingleFlight`, `run_step`, `run_steps_diag` und `run_steps_serial` (kein globaler veränderlicher Zustand, `Popen(shell=False)`, Timeout, Prozessbaum-Abbruch, Kern-Tiefenschutz, keine temporären Dateien, ohne versteckten Lauf-Cache) |
 
 ## 🧭 Entwicklungspfad
 

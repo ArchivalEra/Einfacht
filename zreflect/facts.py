@@ -606,7 +606,7 @@ def _quiet(fn):
 
 
 def _hook_tmpl_synced():
-    return os.path.isfile(os.path.join(knobs.zdir(), "hook.py"))
+    return os.path.isfile(os.path.join(knobs.zdir(), "hook.py.tmpl"))
 
 
 def _consumer_bootstrap_ok(d):
@@ -640,7 +640,6 @@ def _consumer_bootstrap_ok(d):
         suite_steps = [
             {"argv": ["{python}", "zreflect/facts.py", "--init"]},
             {"argv": ["{python}", "zreflect/facts.py"]},
-            {"argv": ["{python}", "zreflect/hook.py", "--chain"]},
         ]
         rc, _out = steps_mod.run_steps_serial(
             suite_steps,
@@ -661,7 +660,8 @@ def _consumer_bootstrap_ok(d):
     finally:
         os.environ.clear()
         os.environ.update(saved_env)
-    return (os.path.isfile(os.path.join(d, "zreflect", "hook.py"))
+    return (os.path.isfile(os.path.join(d, "zreflect", "hook.py.tmpl"))
+            and not os.path.exists(os.path.join(d, "zreflect", "hook.py"))
             and not os.path.exists(os.path.join(d, "reflect-local", "hook.py"))
             and not os.path.exists(os.path.join(d, "reflect-local", "authors.py"))
             and not os.path.exists(os.path.join(d, "reflect-local", knobs.default("REFLECT_PRINCIPLES"))))

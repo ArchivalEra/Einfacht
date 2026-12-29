@@ -101,7 +101,7 @@ def _docs_ok():
         and "Q88" in history
         and not pathlib.Path("examples/README.md").exists()
         and "!/CODEOWNERS" in gitignore.splitlines()
-        and pathlib.Path("zreflect/hook.py").is_file()
+        and pathlib.Path("zreflect/hook.py.tmpl").is_file()
     )
 
 

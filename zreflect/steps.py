@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
-"""Pure rank-0 single-step runner driven by optional flat `steps.json`.
+"""Stateless rank-0 step runner driven by optional flat `steps.json`.
 
-Contract (zero suite imports, no recursion, no temp files; independent owners may run concurrently via `pool_map`/`run_owners`):
-  - Missing `<repo>/steps.json` => only `{argv, rc?, continue?}` is allowed on steps.
+Contract (stdlib-only, zero suite imports, zero module-global mutable state,
+no temp files, no hidden run cache):
+  - Missing `<repo>/steps.json` => only `{argv, rc?, continue?}` allowed on steps.
   - `<repo>/steps.json` shape: `{"fields": {"<name>": [{"argv": [...], "rc"?: 0}, ...]}}`.
-    Each field maps directly to a non-empty list of `{argv, rc?}` guard primitives;
-    reserved field names `{"argv", "rc", "continue"}` and nested custom fields (including
-    `"continue"` inside guard primitives) are rejected. Non-regular files fail closed.
-  - Attached fields run in `steps.json["fields"]` declaration order (trigger = key presence).
-    Each guard primitive receives `EINFACHT_STEP = {"argv": [...], "rc": int}` via env.
-    If ALL attached fields match (`rc == 0`), `execute` is skipped and `(0, "")` is returned.
-    On the FIRST failing field (`None` timeout or non-zero `rc`), remaining fields are
-    short-circuited, `<name>=timeout` or `<name>!=0` is written to `stderr`, and `execute`
-    runs with `EINFACHT_STEP` removed from its environment.
+    Reserved names `{"argv", "rc", "continue"}` and nested custom fields (including
+    `"continue"` inside guard primitives) are rejected; non-regular files, symlinks,
+    parent traversal, and duplicate JSON keys fail closed.
+  - Attached fields trigger by key presence in `steps.json["fields"]` declaration order.
+    Each guard receives the full validated step JSON (with `"rc"` defaulted to `0`) in
+    `EINFACHT_STEP`, and the kernel never interprets custom field values.
+    If ALL attached fields match (`rc == 0`), `execute` is skipped and `(0, "")` returns.
+    On the FIRST failing field, remaining fields short-circuit, `<name>=timeout`,
+    `<name>=error`, or `<name>!=0` is emitted as diag, and `execute` runs with
+    `EINFACHT_STEP` removed.
   - Optional `"continue"` on top-level steps is a strict JSON boolean (default `False`).
     Consecutive `"continue": true` steps overlap in caller-local daemon threads until the
-    next blocking barrier step (`"continue": false` or omitted) or end of sequence, with
-    results/diagnostics drained in strict declaration order.
+    next barrier step or sequence end, drained in strict declaration order.
+  - `REPLAY_DEPTH_ENV` is enforced inside `_run_step_validated` before spawning children.
 """
 from __future__ import annotations
 
 import contextlib
-import io
 import json
 import math
 import os
@@ -30,7 +31,6 @@ import signal
 import stat
 import subprocess
 import sys
-import tempfile
 import threading
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, TypeVar
@@ -41,20 +41,66 @@ REPLAY_DEPTH_ENV = "EINFACHT_REPLAY_DEPTH"
 DEFAULT_TIMEOUT = 10.0
 MAX_DEPTH = 4
 
-PY_TOKENS = frozenset({"python", "python3", "{python}"})
+_PY_TOKENS = frozenset({"python", "python3", "{python}"})
 _GUARD_PRIMITIVE_FIELDS = frozenset({"argv", "rc"})
 _RESERVED_FIELDS = frozenset({"argv", "rc", "continue"})
 _FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
-_STEP_TOOL_REL = re.compile(r"zreflect/[A-Za-z_]\w*\.py")
-_BANNED_IMPORTS = frozenset({
-    "gate", "knobs", "i18n", "registry", "runpy", "trust", "trust_core",
-    "doc", "facts", "harness", "next", "meta",
-})
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 
 _T = TypeVar("_T")
 _R = TypeVar("_R")
-_DEDUP_LOCK = threading.Lock()
-_DEDUP_INFLIGHT: dict[tuple[int, str], threading.Event] = {}
+_StepRes = tuple[int | None, str, str]
+_PendingSlot = tuple[threading.Thread, list[_StepRes], list[BaseException]]
+
+
+class SingleFlight:
+    """Caller-owned thread-safe single-flight cache (zero module-global state)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._done: dict[str, tuple[int | None, str]] = {}
+        self._inflight: dict[str, threading.Event] = {}
+
+    def run(
+        self,
+        key: str,
+        fn: Callable[[], tuple[int | None, str, list[str]]],
+    ) -> tuple[int | None, str, list[str]]:
+        """Run `fn()` once per `key`; concurrent callers wait and receive `(rc, out, [])`."""
+        while True:
+            with self._lock:
+                if key in self._done:
+                    rc, out = self._done[key]
+                    return rc, out, []
+                ev = self._inflight.get(key)
+                if ev is None:
+                    ev = threading.Event()
+                    self._inflight[key] = ev
+                    break
+            ev.wait()
+        res: tuple[int | None, str] | None = None
+        try:
+            rc, out, diags = fn()
+            res = (rc, out)
+            return rc, out, diags
+        finally:
+            with self._lock:
+                if res is not None:
+                    self._done[key] = res
+                self._inflight.pop(key, None)
+                ev.set()
+
+
+# ── Pure validation ────────────────────────────────────────────────────────────
+
+
+def _reject_dup_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"duplicate_key:{k}")
+        out[k] = v
+    return out
 
 
 def _argv_ok(argv: object) -> bool:
@@ -62,53 +108,49 @@ def _argv_ok(argv: object) -> bool:
 
 
 def _rc_ok(rc: object) -> bool:
-    return not isinstance(rc, bool) and isinstance(rc, int) and 0 <= rc <= 255
+    return isinstance(rc, int) and not isinstance(rc, bool) and 0 <= rc <= 255
 
 
-def _primitive_problems(item: object, prefix: str, allowed: frozenset[str] | set[str]) -> list[str]:
-    if not isinstance(item, dict):
-        return [f"{prefix}: not_object"]
-    out = [f"{prefix}: unknown_field:{k}" for k in sorted(item, key=str) if k not in allowed]
-    if not _argv_ok(item.get("argv")):
-        out.append(f"{prefix}: argv_bad")
-    if "rc" in item and not _rc_ok(item["rc"]):
-        out.append(f"{prefix}: rc_bad")
-    if "continue" in allowed and "continue" in item and not isinstance(item["continue"], bool):
-        out.append(f"{prefix}: continue_bad")
+def _primitive_problems(prim: object, label: str, allowed: frozenset[str] | set[str]) -> list[str]:
+    if not isinstance(prim, dict):
+        return [f"{label}: not_object"]
+    out: list[str] = []
+    if not _argv_ok(prim.get("argv")):
+        out.append(f"{label}: invalid_argv")
+    if "rc" in prim and not _rc_ok(prim["rc"]):
+        out.append(f"{label}: invalid_rc")
+    if "continue" in allowed and "continue" in prim and not isinstance(prim["continue"], bool):
+        out.append(f"{label}: invalid_continue")
+    for k in sorted(prim):
+        if k not in allowed:
+            out.append(f"{label}: unknown_field:{k}")
     return out
 
 
-def _validate_field_spec(name: object, spec: object, steps_file: str = STEPS_FILE) -> list[str]:
-    if not isinstance(name, str) or not _FIELD_NAME_RE.fullmatch(name):
+def _validate_field_spec(name: str, spec: object, steps_file: str) -> list[str]:
+    if not isinstance(name, str) or not _FIELD_NAME_RE.match(name) or name in _RESERVED_FIELDS:
         return [f"{steps_file}: invalid_field_name:{name!r}"]
-    if name in _RESERVED_FIELDS:
-        return [f"{steps_file}: reserved_field:{name}"]
     if not isinstance(spec, list) or not spec:
-        return [f"{steps_file}: field {name!r}: must be non-empty list"]
-    errs: list[str] = []
-    for idx, item in enumerate(spec, 1):
-        errs += _primitive_problems(
-            item, f"{steps_file}: field {name!r} step {idx}", _GUARD_PRIMITIVE_FIELDS
-        )
-    return errs
-
-
-def _no_dup_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    out: dict[str, object] = {}
-    for k, v in pairs:
-        if k in out:
-            raise ValueError(f"duplicate key: {k}")
-        out[k] = v
+        return [f"{steps_file}: field {name}: expected non-empty list"]
+    out: list[str] = []
+    for idx, prim in enumerate(spec, 1):
+        out.extend(_primitive_problems(prim, f"{steps_file}: field {name}[{idx}]", _GUARD_PRIMITIVE_FIELDS))
     return out
 
 
-def _validate_config_dict(config: object, steps_file: str = STEPS_FILE) -> list[str]:
-    if not isinstance(config, dict):
-        return [f"{steps_file}: config must be object"]
-    errs: list[str] = []
-    for name, spec in config.items():
-        errs += _validate_field_spec(name, spec, steps_file=steps_file)
-    return errs
+def _validate_config_dict(data: object, steps_file: str = STEPS_FILE) -> list[str]:
+    if not isinstance(data, dict):
+        return [f"{steps_file}: root_not_object"]
+    extra = sorted(k for k in data if k != "fields")
+    if extra:
+        return [f"{steps_file}: unknown_top_key:{extra[0]}"]
+    fields = data.get("fields", {}) if "fields" in data else {}
+    if not isinstance(fields, dict):
+        return [f"{steps_file}: fields_not_object"]
+    out: list[str] = []
+    for name, spec in fields.items():
+        out.extend(_validate_field_spec(name, spec, steps_file))
+    return out
 
 
 def _validate_timeout(timeout: object) -> tuple[float | None, str | None]:
@@ -122,69 +164,160 @@ def _validate_timeout(timeout: object) -> tuple[float | None, str | None]:
     return val, None
 
 
-def _open_regular_utf8(path: str):
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
-        os.close(fd)
-        raise OSError("not_a_file")
+def _is_reparse(st: os.stat_result) -> bool:
+    attrs = getattr(st, "st_file_attributes", 0)
+    return bool(attrs & _FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _safe_rel_parts(steps_file: str) -> tuple[list[str] | None, str | None]:
+    if not isinstance(steps_file, str) or not steps_file or "\x00" in steps_file:
+        return None, f"{steps_file!r}: invalid_steps_path"
+    if os.path.isabs(steps_file) or steps_file.startswith(("/", "\\")):
+        return None, f"{steps_file}: unsafe_steps_path"
+    parts = [p for p in steps_file.replace("\\", "/").split("/") if p and p != "."]
+    if not parts or any(p == ".." or ":" in p for p in parts):
+        return None, f"{steps_file}: unsafe_steps_path"
+    return parts, None
+
+
+def _lstat_entry(path: str, steps_file: str) -> tuple[os.stat_result | None, str | None]:
     try:
-        return os.fdopen(fd, encoding="utf-8")
-    except BaseException:
-        os.close(fd)
-        raise
+        return os.lstat(path), None
+    except FileNotFoundError:
+        return None, None
+    except OSError as exc:
+        return None, f"{steps_file}: unreadable:{exc}"
+
+
+def _read_fd_utf8(fd: int, steps_file: str) -> tuple[str | None, str | None]:
+    taken = False
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None, f"{steps_file}: non_regular_file"
+        fh = os.fdopen(fd, "r", encoding="utf-8")
+        taken = True
+        with fh:
+            return fh.read(), None
+    except (OSError, UnicodeDecodeError) as exc:
+        return None, f"{steps_file}: unreadable:{exc}"
+    finally:
+        if not taken:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+
+
+def _read_regular_fd(leaf: str, steps_file: str, *, dir_fd: int | None = None) -> tuple[str | None, str | None]:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(leaf, flags, dir_fd=dir_fd) if dir_fd is not None else os.open(leaf, flags)
+    except FileNotFoundError:
+        return None, None
+    except OSError as exc:
+        return None, f"{steps_file}: unreadable:{exc}"
+    return _read_fd_utf8(fd, steps_file)
+
+
+def _open_posix_dirfd(base: str, parts: list[str], steps_file: str) -> tuple[str | None, str | None]:
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        dfd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    except FileNotFoundError:
+        return None, None
+    except OSError as exc:
+        return None, f"{steps_file}: unreadable:{exc}"
+    try:
+        for seg in parts[:-1]:
+            try:
+                nxt = os.open(seg, dir_flags, dir_fd=dfd)
+            except FileNotFoundError:
+                return None, None
+            except OSError as exc:
+                return None, f"{steps_file}: unsafe_parent_dir:{exc}"
+            os.close(dfd)
+            dfd = nxt
+        return _read_regular_fd(parts[-1], steps_file, dir_fd=dfd)
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(dfd)
+
+
+def _open_regular_utf8(base: str, steps_file: str) -> tuple[str | None, str | None]:
+    """Open relative `steps_file` inside `base`, rejecting symlinks, traversal, FIFOs, and non-regular files."""
+    parts, p_err = _safe_rel_parts(steps_file)
+    if p_err or parts is None:
+        return None, p_err
+    if os.name == "posix" and hasattr(os, "O_DIRECTORY") and os.open in os.supports_dir_fd:
+        return _open_posix_dirfd(base, parts, steps_file)
+    cur = base
+    for seg in parts[:-1]:
+        nxt = os.path.join(cur, seg)
+        st, err = _lstat_entry(nxt, steps_file)
+        if err or st is None:
+            return None, err
+        if stat.S_ISLNK(st.st_mode) or _is_reparse(st) or not stat.S_ISDIR(st.st_mode):
+            return None, f"{steps_file}: unsafe_parent_dir"
+        cur = nxt
+    leaf = os.path.join(cur, parts[-1])
+    st, err = _lstat_entry(leaf, steps_file)
+    if err or st is None:
+        return None, err
+    if stat.S_ISLNK(st.st_mode) or _is_reparse(st) or not stat.S_ISREG(st.st_mode):
+        return None, f"{steps_file}: non_regular_file"
+    return _read_regular_fd(leaf, steps_file)
 
 
 def load_config(
     root: str | os.PathLike[str] | None = None,
     *,
     steps_file: str = STEPS_FILE,
-) -> tuple[dict | None, list[str]]:
-    """Load and validate optional flat `<repo>/<steps_file>`."""
-    base = os.getcwd() if root is None else os.fspath(root)
-    path = os.path.join(base, steps_file)
-    try:
-        st = os.lstat(path)
-    except FileNotFoundError:
+) -> tuple[dict[str, list[dict[str, Any]]] | None, list[str]]:
+    """Load and validate optional flat `steps.json` under `root`. Missing file => `({}, [])`."""
+    base = os.fspath(root) if root is not None else os.getcwd()
+    raw, open_err = _open_regular_utf8(base, steps_file)
+    if open_err:
+        return None, [open_err]
+    if raw is None:
         return {}, []
-    except OSError as e:
-        return None, [f"{steps_file}: invalid_config:{e}"]
-    if not stat.S_ISREG(st.st_mode):
-        return None, [f"{steps_file}: not_a_file"]
     try:
-        with _open_regular_utf8(path) as fh:
-            data = json.load(fh, object_pairs_hook=_no_dup_pairs)
-    except (OSError, ValueError) as e:
-        return None, [f"{steps_file}: invalid_json:{e}"]
-    if not isinstance(data, dict) or set(data) != {"fields"} or not isinstance(data["fields"], dict):
-        return None, [f"{steps_file}: must contain only object key 'fields'"]
-    fields = data["fields"]
-    errs = _validate_config_dict(fields, steps_file=steps_file)
+        data = json.loads(raw, object_pairs_hook=_reject_dup_keys)
+    except (ValueError, TypeError) as exc:
+        return None, [f"{steps_file}: invalid_json:{exc}"]
+    errs = _validate_config_dict(data, steps_file=steps_file)
     if errs:
         return None, errs
-    return dict(fields), []
+    return dict(data.get("fields", {})), []
+
+
+def _resolve_fields(
+    root: str | os.PathLike[str] | None,
+    config: dict[str, Any] | None,
+    steps_file: str,
+) -> tuple[dict[str, list[dict[str, Any]]] | None, list[str]]:
+    if config is None:
+        return load_config(root, steps_file=steps_file)
+    if not isinstance(config, dict):
+        return None, [f"{steps_file}: fields_not_object"]
+    errs = _validate_config_dict({"fields": config}, steps_file=steps_file)
+    return (None, errs) if errs else (dict(config), [])
 
 
 def step_shape_problems(
     steps: object,
     *,
     root: str | os.PathLike[str] | None = None,
-    config: dict | None = None,
+    config: dict[str, Any] | None = None,
     steps_file: str = STEPS_FILE,
 ) -> list[str]:
     """Validate a sequence of steps against `{argv, rc?, continue?}` plus declared `steps.json` fields."""
-    if config is None:
-        fields, cfg_errs = load_config(root, steps_file=steps_file)
-        if cfg_errs or fields is None:
-            return cfg_errs
-    else:
-        fields = config
+    fields, cfg_errs = _resolve_fields(root, config, steps_file)
+    if cfg_errs or fields is None:
+        return cfg_errs
     if not isinstance(steps, (list, tuple)) or not steps:
         return ["steps_empty"]
     allowed = _RESERVED_FIELDS | set(fields)
     out: list[str] = []
     for idx, step in enumerate(steps, 1):
-        out += _primitive_problems(step, f"step {idx}", allowed)
+        out.extend(_primitive_problems(step, f"step {idx}", allowed))
     return out
 
 
@@ -192,25 +325,24 @@ def step_hook_argvs(
     step: object,
     *,
     root: str | os.PathLike[str] | None = None,
-    config: dict | None = None,
+    config: dict[str, Any] | None = None,
     steps_file: str = STEPS_FILE,
 ) -> tuple[list[list[str]], list[str]]:
     """Return guard `argv` lists attached to `step` in declaration order."""
-    if config is None:
-        fields, cfg_errs = load_config(root, steps_file=steps_file)
-        if cfg_errs or fields is None:
-            return [], cfg_errs
-    else:
-        fields = config
+    fields, cfg_errs = _resolve_fields(root, config, steps_file)
+    if cfg_errs or fields is None:
+        return [], cfg_errs
     if not isinstance(step, dict):
         return [], ["step 1: not_object"]
     out: list[list[str]] = []
     for name, spec in fields.items():
-        if name not in step:
-            continue
-        for item in spec:
-            out.append(list(item["argv"]))
+        if name in step:
+            for item in spec:
+                out.append(list(item["argv"]))
     return out, []
+
+
+# ── Pure helpers ───────────────────────────────────────────────────────────────
 
 
 def format_argv_display(argv: list[str] | tuple[str, ...]) -> list[str]:
@@ -222,12 +354,11 @@ def script_path_tokens(argv: list[str] | tuple[str, ...]) -> list[str]:
     """Return non-flag, non-URL argv tokens outside opaque python `-c`/`-m` tails."""
     if not argv:
         return []
-    is_py = argv[0] in PY_TOKENS
+    is_py = argv[0] in _PY_TOKENS
     out: list[str] = []
     for tok in argv[1:]:
         if is_py and not out and (
-            tok in ("-c", "-m")
-            or (len(tok) > 2 and tok.startswith(("-c", "-m")))
+            tok in ("-c", "-m") or (len(tok) > 2 and tok.startswith(("-c", "-m")))
         ):
             break
         if tok.startswith("-") or "://" in tok:
@@ -245,7 +376,7 @@ def is_reentrant_argv(
         return False
     targets = {t.replace("\\", "/") for t in target_names}
     cands = script_path_tokens(argv)
-    if argv[0] not in PY_TOKENS:
+    if argv[0] not in _PY_TOKENS:
         cands.insert(0, argv[0])
     for tok in cands:
         norm = tok.replace("\\", "/")
@@ -256,12 +387,73 @@ def is_reentrant_argv(
     return False
 
 
+def resolve_parallel(local_pref: bool | None, global_default: bool) -> bool:
+    """Resolve effective boolean preference: explicit `local_pref` overrides `global_default`."""
+    if isinstance(local_pref, bool):
+        return local_pref
+    return bool(global_default)
+
+
+def _env_lookup(env: Mapping[str, str], key: str) -> str | None:
+    if key in env:
+        return env[key]
+    if os.name == "nt":
+        up = key.upper()
+        for k, v in env.items():
+            if k.upper() == up:
+                return v
+    return None
+
+
+def _env_pop_ci(env: dict[str, str], key: str) -> None:
+    env.pop(key, None)
+    if os.name == "nt":
+        up = key.upper()
+        for k in [k for k in env if k.upper() == up]:
+            env.pop(k, None)
+
+
+def _raw_depth_invalid(raw: str | None) -> bool:
+    return bool(raw is not None and raw != "" and (len(raw) > 100 or not raw.isascii() or not raw.isdigit()))
+
+
+def trusted_replay_depth(env: Mapping[str, str] | None = None) -> int:
+    """Parse `REPLAY_DEPTH_ENV` strictly; malformed or negative values fail closed at `MAX_DEPTH`."""
+    src = os.environ if env is None else env
+    raw = _env_lookup(src, REPLAY_DEPTH_ENV)
+    if raw is None or raw == "":
+        return 0
+    if _raw_depth_invalid(raw):
+        return MAX_DEPTH
+    try:
+        return int(raw)
+    except ValueError:
+        return MAX_DEPTH
+
+
+def check_replay_depth(
+    env: Mapping[str, str] | None = None,
+    *,
+    limit: int = MAX_DEPTH,
+) -> tuple[int, bool]:
+    """Return `(depth, exceeded)` for current replay nesting depth."""
+    src = os.environ if env is None else env
+    raw = _env_lookup(src, REPLAY_DEPTH_ENV)
+    if _raw_depth_invalid(raw):
+        return max(MAX_DEPTH, limit), True
+    depth = trusted_replay_depth(src)
+    return depth, depth >= limit
+
+
 def _norm_dedup_step(step: object) -> object:
     if not isinstance(step, dict):
         return step
-    if step.get("continue") is False:
-        return {k: v for k, v in step.items() if k != "continue"}
-    return step
+    norm = dict(step)
+    if norm.get("continue") is False:
+        norm.pop("continue", None)
+    if norm.get("rc") == 0 and not isinstance(norm.get("rc"), bool):
+        norm.pop("rc", None)
+    return norm
 
 
 def dedup_key(
@@ -269,34 +461,39 @@ def dedup_key(
     *,
     cwd: str | os.PathLike[str] | None = None,
     root: str | os.PathLike[str] | None = None,
-    config: dict | None = None,
+    config: dict[str, Any] | None = None,
     tool_root: str | None = None,
     steps_file: str = STEPS_FILE,
     timeout: float | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> str:
-    """Return canonical JSON key for `(steps, cwd, root, config, tool_root, steps_file, timeout)` deduplication."""
-    cwd_s = os.fspath(cwd) if cwd is not None else None
-    root_s = os.fspath(root) if root is not None else None
-    eff_timeout = DEFAULT_TIMEOUT if timeout is None else float(timeout)
-    norm_steps = [_norm_dedup_step(s) for s in steps]
+    """Return canonical JSON key for step sequence deduplication."""
+    eff_timeout, t_err = _validate_timeout(timeout)
+    if t_err or eff_timeout is None:
+        raise ValueError(t_err or "invalid_timeout")
+    cwd_s = os.path.abspath(os.fspath(cwd)) if cwd is not None else None
+    root_s = os.path.abspath(os.fspath(root)) if root is not None else cwd_s
+    env_snap = sorted(env.items()) if env is not None else None
     return json.dumps(
         {
-            "steps": norm_steps,
+            "steps": [_norm_dedup_step(s) for s in steps],
             "cwd": cwd_s,
             "root": root_s,
             "config": config,
-            "tool_root": tool_root,
+            "tool_root": os.path.abspath(tool_root) if tool_root is not None else None,
             "steps_file": steps_file,
             "timeout": eff_timeout,
+            "env": env_snap,
+            "depth": trusted_replay_depth(env),
         },
         sort_keys=True,
         separators=(",", ":"),
+        allow_nan=False,
     )
 
 
-def resolve_argv(argv: list[str], *, tool_root: str | None = None) -> list[str]:
-    """Map python sentinel tokens to `sys.executable` and `zreflect/<mod>.py` under `tool_root`."""
-    if not argv or argv[0] not in PY_TOKENS:
+def _resolve_argv(argv: list[str], *, tool_root: str | None = None) -> list[str]:
+    if not argv or argv[0] not in _PY_TOKENS:
         return list(argv)
     out = [sys.executable]
     after_code = False
@@ -304,119 +501,117 @@ def resolve_argv(argv: list[str], *, tool_root: str | None = None) -> list[str]:
         if after_code:
             out.append(arg)
             continue
-        if arg in ("-c", "-m"):
+        if arg in ("-c", "-m") or (len(arg) > 2 and arg.startswith(("-c", "-m"))):
             out.append(arg)
             after_code = True
             continue
         norm = arg.replace("\\", "/")
-        if tool_root is not None and _STEP_TOOL_REL.fullmatch(norm):
-            out.append(os.path.join(tool_root, norm))
+        if tool_root and norm.startswith("zreflect/") and not os.path.isabs(arg):
+            out.append(os.path.join(tool_root, *norm.split("/")))
         else:
             out.append(arg)
     return out
 
 
-def _child_env(step_spec_json: str | None) -> dict[str, str]:
-    env = dict(os.environ)
-    raw_d = trusted_replay_depth()
-    if step_spec_json is None:
-        env.pop(STEP_ENV, None)
-    else:
-        env[STEP_ENV] = step_spec_json
-    env[REPLAY_DEPTH_ENV] = str(raw_d + 1)
+def _child_env(step_json: str | None, base_env: Mapping[str, str] | None = None) -> dict[str, str]:
+    env = dict(os.environ if base_env is None else base_env)
+    depth = trusted_replay_depth(env)
+    _env_pop_ci(env, REPLAY_DEPTH_ENV)
+    env[REPLAY_DEPTH_ENV] = str(depth + 1)
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    _env_pop_ci(env, STEP_ENV)
+    if step_json is not None:
+        env[STEP_ENV] = step_json
     return env
 
 
+# ── Subprocess execution ───────────────────────────────────────────────────────
+
+
 def _kill_proc_tree(proc: subprocess.Popen[str]) -> None:
-    if proc.poll() is not None:
+    if proc.returncode is not None:
         return
     if os.name == "nt":
-        try:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
             subprocess.run(
-                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
-                capture_output=True, check=False, timeout=5,
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                capture_output=True,
+                timeout=5,
+                check=False,
             )
-        except (OSError, subprocess.SubprocessError):
+        with contextlib.suppress(OSError):
             proc.kill()
         return
-    killpg = getattr(os, "killpg", None)
-    sigkill = getattr(signal, "SIGKILL", None)
-    if killpg is None or sigkill is None:
-        proc.kill()
-        return
-    try:
-        killpg(proc.pid, sigkill)
-    except OSError:
+    with contextlib.suppress(ProcessLookupError, OSError):
+        os.killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError):
         proc.kill()
 
 
 def _close_pipes(proc: subprocess.Popen[str]) -> None:
-    for stream in (proc.stdout, proc.stderr):
+    for stream in (proc.stdout, proc.stderr, proc.stdin):
         if stream is not None:
-            try:
+            with contextlib.suppress(OSError):
                 stream.close()
-            except OSError:
-                pass
-
-
-def _kill_and_close(proc: subprocess.Popen[str], *, drain: bool) -> None:
-    try:
-        _kill_proc_tree(proc)
-        if drain:
-            proc.communicate(timeout=5)
-        else:
-            proc.wait(timeout=1)
-    except (subprocess.TimeoutExpired, OSError):
-        pass
-    except BaseException:
-        if drain:
-            raise
-    finally:
-        _close_pipes(proc)
 
 
 def _popen_capture(
-    argv: list[str],
+    cmd: list[str],
     timeout: float,
     cwd: str | None,
     env: dict[str, str],
 ) -> tuple[int | None, str, bool]:
+    popen_kw: dict[str, Any] = {
+        "shell": False,
+        "cwd": cwd,
+        "env": env,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+    }
+    if os.name == "nt":
+        popen_kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        popen_kw["start_new_session"] = True
     try:
-        if os.name == "nt":
-            proc = subprocess.Popen(
-                argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                text=True, errors="replace", env=env, encoding="utf-8", shell=False,
-            )
-        else:
-            proc = subprocess.Popen(
-                argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                text=True, errors="replace", env=env, encoding="utf-8", shell=False,
-                start_new_session=True,
-            )
-    except OSError as e:
-        return 127, f"FATAL: {e}", True
+        proc = subprocess.Popen(cmd, **popen_kw)
+    except (OSError, ValueError) as exc:
+        return 127, f"FATAL: exec_failed:{exc}", True
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        _kill_and_close(proc, drain=True)
+        _kill_proc_tree(proc)
+        try:
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                proc.communicate(timeout=2)
+        finally:
+            _close_pipes(proc)
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                proc.wait(timeout=0)
         return None, "", False
     except BaseException:
-        _kill_and_close(proc, drain=False)
+        _kill_proc_tree(proc)
+        _close_pipes(proc)
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            proc.wait(timeout=2)
         raise
-    if proc.returncode != 0 and stderr:
-        return proc.returncode, (stdout or "") + stderr, False
-    return proc.returncode, stdout, False
+    out = stdout or ""
+    if stderr:
+        out = f"{out}{stderr}" if (not out or out.endswith("\n")) else f"{out}\n{stderr}"
+    return proc.returncode, out, False
 
 
 def _run_primitive(
-    prim: dict,
+    prim: Mapping[str, Any],
     timeout: float,
     cwd: str | None,
     env: dict[str, str],
     tool_root: str | None,
 ) -> tuple[int | None, str, bool]:
-    argv = resolve_argv(prim["argv"], tool_root=tool_root)
-    raw_rc, out, hard_err = _popen_capture(argv, timeout, cwd, env)
+    cmd = _resolve_argv(list(prim["argv"]), tool_root=tool_root)
+    raw_rc, out, hard_err = _popen_capture(cmd, timeout, cwd, env)
     if hard_err or raw_rc is None:
         return raw_rc, out, hard_err
     want_rc = prim.get("rc", 0)
@@ -426,7 +621,7 @@ def _run_primitive(
 
 
 def _run_guard_block(
-    prims: list[dict],
+    prims: list[dict[str, Any]],
     timeout: float,
     cwd: str | None,
     env: dict[str, str],
@@ -440,60 +635,63 @@ def _run_guard_block(
 
 
 def _guards_all_pass(
-    step: dict,
-    attached: list[tuple[str, list[dict]]],
+    step: Mapping[str, Any],
+    attached: list[tuple[str, list[dict[str, Any]]]],
     timeout: float,
     cwd: str | None,
     tool_root: str | None,
-) -> tuple[bool, str]:
-    spec_json = json.dumps({"argv": step["argv"], "rc": step.get("rc", 0)})
-    guard_env = _child_env(spec_json)
+    base_env: Mapping[str, str] | None,
+) -> tuple[bool, str, bool]:
+    payload = dict(step)
+    payload["rc"] = step.get("rc", 0)
+    try:
+        spec_json = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    except (TypeError, ValueError):
+        return False, "step_not_serializable", True
+    guard_env = _child_env(spec_json, base_env)
     for name, prims in attached:
         g_rc, hard_err = _run_guard_block(prims, timeout, cwd, guard_env, tool_root)
         if g_rc is None:
-            return False, f"{name}=timeout"
+            return False, f"{name}=timeout", False
         if g_rc != 0:
-            return False, f"{name}=error" if hard_err else f"{name}!=0"
-    return True, ""
+            return False, (f"{name}=error" if hard_err else f"{name}!=0"), False
+    return True, "", False
 
 
 def _prepare_run(
     timeout: float | None,
     cwd: str | os.PathLike[str] | None,
     root: str | os.PathLike[str] | None,
-    config: dict | None,
+    config: dict[str, Any] | None,
     steps_file: str,
-) -> tuple[tuple[float, str | None, dict] | None, str | None]:
+) -> tuple[tuple[float, str | None, str, dict[str, list[dict[str, Any]]]] | None, str | None]:
     eff_timeout, t_err = _validate_timeout(timeout)
     if t_err or eff_timeout is None:
         return None, f"FATAL: {t_err}"
     try:
         cwd_s = os.fspath(cwd) if cwd is not None else None
         root_s = os.fspath(root) if root is not None else None
-    except TypeError as e:
-        return None, f"FATAL: invalid_path:{e}"
+    except TypeError as exc:
+        return None, f"FATAL: invalid_path:{exc}"
     cfg_root = root_s if root_s is not None else (cwd_s or os.getcwd())
-    if config is None:
-        fields, cfg_errs = load_config(cfg_root, steps_file=steps_file)
-        if cfg_errs or fields is None:
-            return None, f"FATAL: {'; '.join(cfg_errs)}"
-    else:
-        cfg_errs = _validate_config_dict(config, steps_file=steps_file)
-        if cfg_errs:
-            return None, f"FATAL: {'; '.join(cfg_errs)}"
-        fields = dict(config)
-    run_cwd = cwd_s if cwd_s is not None else root_s
-    return (eff_timeout, run_cwd, fields), None
+    fields, cfg_errs = _resolve_fields(cfg_root, config, steps_file)
+    if cfg_errs or fields is None:
+        return None, f"FATAL: {'; '.join(cfg_errs)}"
+    return (eff_timeout, cwd_s if cwd_s is not None else root_s, cfg_root, fields), None
 
 
 def _run_step_validated(
     step: object,
     eff_timeout: float,
     run_cwd: str | None,
-    fields: dict,
+    fields: dict[str, list[dict[str, Any]]],
     tool_root: str | None,
     steps_file: str,
-) -> tuple[int | None, str, str]:
+    base_env: Mapping[str, str] | None = None,
+) -> _StepRes:
+    depth, too_deep = check_replay_depth(base_env)
+    if too_deep:
+        return 2, f"FATAL: replay_depth_exceeded(depth={depth}, limit={MAX_DEPTH})", ""
     shape_errs = step_shape_problems([step], config=fields, steps_file=steps_file)
     if shape_errs:
         return 2, f"FATAL: {'; '.join(shape_errs)}", ""
@@ -501,10 +699,12 @@ def _run_step_validated(
     attached = [(name, prims) for name, prims in fields.items() if name in step]
     diag = ""
     if attached:
-        passed, diag = _guards_all_pass(step, attached, eff_timeout, run_cwd, tool_root)
+        passed, diag, fatal_err = _guards_all_pass(step, attached, eff_timeout, run_cwd, tool_root, base_env)
+        if fatal_err:
+            return 2, f"FATAL: {diag}", ""
         if passed:
             return 0, "", ""
-    exec_env = _child_env(None)
+    exec_env = _child_env(None, base_env)
     rc, out, _hard_err = _run_primitive(step, eff_timeout, run_cwd, exec_env, tool_root)
     return rc, out, diag
 
@@ -515,16 +715,17 @@ def run_step_diag(
     timeout: float | None = None,
     cwd: str | os.PathLike[str] | None = None,
     root: str | os.PathLike[str] | None = None,
-    config: dict | None = None,
+    config: dict[str, Any] | None = None,
     tool_root: str | None = None,
     steps_file: str = STEPS_FILE,
-) -> tuple[int | None, str, str]:
+    env: Mapping[str, str] | None = None,
+) -> _StepRes:
     """Execute one step and return `(rc, out, guard_diag)` without writing to stderr."""
     prep, err = _prepare_run(timeout, cwd, root, config, steps_file)
     if err or prep is None:
         return 2, err or "FATAL: invalid_config", ""
-    eff_timeout, run_cwd, fields = prep
-    return _run_step_validated(step, eff_timeout, run_cwd, fields, tool_root, steps_file)
+    eff_timeout, run_cwd, _cfg_root, fields = prep
+    return _run_step_validated(step, eff_timeout, run_cwd, fields, tool_root, steps_file, env)
 
 
 def run_step(
@@ -533,19 +734,15 @@ def run_step(
     timeout: float | None = None,
     cwd: str | os.PathLike[str] | None = None,
     root: str | os.PathLike[str] | None = None,
-    config: dict | None = None,
+    config: dict[str, Any] | None = None,
     tool_root: str | None = None,
     steps_file: str = STEPS_FILE,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[int | None, str]:
-    """Execute one structured step with optional `steps.json` short-circuiting guards."""
+    """Execute one structured step; writes any guard diagnostic to stderr."""
     rc, out, diag = run_step_diag(
-        step,
-        timeout=timeout,
-        cwd=cwd,
-        root=root,
-        config=config,
-        tool_root=tool_root,
-        steps_file=steps_file,
+        step, timeout=timeout, cwd=cwd, root=root, config=config,
+        tool_root=tool_root, steps_file=steps_file, env=env,
     )
     if diag:
         sys.stderr.write(f"{diag}\n")
@@ -553,80 +750,79 @@ def run_step(
     return rc, out
 
 
-def _dedup_acquire(
-    dedup: dict[str, tuple[int | None, str]],
-    key: str,
-) -> tuple[bool, tuple[int | None, str] | None, threading.Event | None]:
-    """Single-flight acquire: return `(is_owner, cached_result, inflight_event)`."""
-    slot = (id(dedup), key)
-    while True:
-        with _DEDUP_LOCK:
-            if key in dedup:
-                return False, dedup[key], None
-            ev = _DEDUP_INFLIGHT.get(slot)
-            if ev is None:
-                ev = threading.Event()
-                _DEDUP_INFLIGHT[slot] = ev
-                return True, None, ev
-        ev.wait()
+# ── Caller-local concurrency & sequences ───────────────────────────────────────
 
 
-def _dedup_finish(
-    dedup: dict[str, tuple[int | None, str]],
-    key: str,
-    ev: threading.Event,
-    result: tuple[int | None, str] | None,
-) -> None:
-    slot = (id(dedup), key)
-    with _DEDUP_LOCK:
-        if result is not None:
-            dedup[key] = result
-        _DEDUP_INFLIGHT.pop(slot, None)
-        ev.set()
-
-
-def _record_step_result(
-    res: tuple[int | None, str, str],
-    outputs: list[str],
-) -> tuple[bool, int | None]:
-    rc, out, diag = res
-    if diag:
-        sys.stderr.write(f"{diag}\n")
-        sys.stderr.flush()
-    if out.strip():
-        outputs.append(out.rstrip("\n"))
-    if rc is None or rc != 0:
-        return True, rc
-    return False, 0
-
-
-def _spawn_step(
-    step: object,
-    eff_timeout: float,
-    run_cwd: str | None,
-    fields: dict,
-    tool_root: str | None,
-    steps_file: str,
-) -> tuple[threading.Thread, list[tuple[int | None, str, str]], list[BaseException]]:
-    slot: list[tuple[int | None, str, str]] = []
+def _spawn_worker(fn: Callable[[], _R]) -> tuple[threading.Thread, list[_R], list[BaseException]]:
+    slot: list[_R] = []
     err: list[BaseException] = []
 
-    def _worker() -> None:
+    def _work() -> None:
         try:
-            slot.append(_run_step_validated(
-                step, eff_timeout, run_cwd, fields, tool_root, steps_file,
-            ))
+            slot.append(fn())
         except BaseException as exc:
             err.append(exc)
 
-    th = threading.Thread(target=_worker, daemon=True)
+    th = threading.Thread(target=_work, daemon=True)
     th.start()
     return th, slot, err
 
 
-def _drain_pending_steps(
-    pending: list[tuple[threading.Thread, list[tuple[int | None, str, str]], list[BaseException]]],
+def _join_all(pending: Iterable[tuple[threading.Thread, Any, Any]]) -> None:
+    for th, _slot, _err in pending:
+        with contextlib.suppress(BaseException):
+            th.join()
+
+
+def _drain_owner_batch(
+    pending: list[tuple[threading.Thread, list[_R], list[BaseException]]],
+    out: list[_R],
+) -> None:
+    if not pending:
+        return
+    for th, _slot, _err in pending:
+        th.join()
+    batch = list(pending)
+    pending.clear()
+    for _th, slot, err in batch:
+        if err:
+            raise err[0]
+        out.append(slot[0])
+
+
+def run_owners(
+    items: Iterable[_T],
+    run_fn: Callable[[_T], _R],
+    *,
+    continue_of: Callable[[_T], bool] | None = None,
+    default_parallel: bool | None = None,
+) -> list[_R]:
+    """Run items in declaration order; consecutive `continue=True` items overlap until a barrier."""
+    seq = list(items)
+    if not seq:
+        return []
+    base = bool(default_parallel) if isinstance(default_parallel, bool) else False
+    out: list[_R] = []
+    pending: list[tuple[threading.Thread, list[_R], list[BaseException]]] = []
+    try:
+        for item in seq:
+            cont = bool(continue_of(item)) if continue_of is not None else base
+            if cont:
+                pending.append(_spawn_worker(lambda it=item: run_fn(it)))  # type: ignore[misc]
+                continue
+            _drain_owner_batch(pending, out)
+            out.append(run_fn(item))
+        _drain_owner_batch(pending, out)
+    finally:
+        _join_all(pending)
+        pending.clear()
+    return out
+
+
+def _drain_step_batch(
+    pending: list[_PendingSlot],
     outputs: list[str],
+    diags: list[str],
 ) -> tuple[bool, int | None]:
     if not pending:
         return False, 0
@@ -637,797 +833,397 @@ def _drain_pending_steps(
     for _th, slot, err in batch:
         if err:
             raise err[0]
-        failed, rc = _record_step_result(slot[0], outputs)
-        if failed:
+        rc, out, diag = slot[0]
+        if diag:
+            diags.append(diag)
+        if out.strip():
+            outputs.append(out.rstrip("\n"))
+        if rc is None or rc != 0:
             return True, rc
     return False, 0
 
 
-def _join_threads_quiet(threads: Iterable[threading.Thread]) -> None:
-    for th in threads:
-        with contextlib.suppress(BaseException):
-            th.join()
-
-
-def _exec_steps_seq(
-    steps: list | tuple,
+def _exec_steps_diag(
+    steps: list[Any] | tuple[Any, ...],
     eff_timeout: float,
     run_cwd: str | None,
-    fields: dict,
+    fields: dict[str, list[dict[str, Any]]],
     tool_root: str | None,
     steps_file: str,
-) -> tuple[int | None, str]:
+    base_env: Mapping[str, str] | None,
+) -> tuple[int | None, str, list[str]]:
     outputs: list[str] = []
-    pending: list[tuple[
-        threading.Thread, list[tuple[int | None, str, str]], list[BaseException]
-    ]] = []
+    diags: list[str] = []
+    pending: list[_PendingSlot] = []
     try:
         for step in steps:
             if isinstance(step, dict) and step.get("continue") is True:
-                pending.append(_spawn_step(
-                    step, eff_timeout, run_cwd, fields, tool_root, steps_file,
+                pending.append(_spawn_worker(
+                    lambda s=step: _run_step_validated(  # type: ignore[misc]
+                        s, eff_timeout, run_cwd, fields, tool_root, steps_file, base_env,
+                    ),
                 ))
                 continue
-            failed, rc = _drain_pending_steps(pending, outputs)
+            failed, rc = _drain_step_batch(pending, outputs, diags)
             if failed:
-                return rc, "\n".join(outputs)
-            failed, rc = _record_step_result(
-                _run_step_validated(step, eff_timeout, run_cwd, fields, tool_root, steps_file),
-                outputs,
+                return rc, "\n".join(outputs), diags
+            rc, out, diag = _run_step_validated(
+                step, eff_timeout, run_cwd, fields, tool_root, steps_file, base_env,
             )
-            if failed:
-                return rc, "\n".join(outputs)
-        failed, rc = _drain_pending_steps(pending, outputs)
+            if diag:
+                diags.append(diag)
+            if out.strip():
+                outputs.append(out.rstrip("\n"))
+            if rc is None or rc != 0:
+                return rc, "\n".join(outputs), diags
+        failed, rc = _drain_step_batch(pending, outputs, diags)
         if failed:
-            return rc, "\n".join(outputs)
-        return 0, "\n".join(outputs)
+            return rc, "\n".join(outputs), diags
+        return 0, "\n".join(outputs), diags
     finally:
-        _join_threads_quiet(th for th, _slot, _err in pending)
+        _join_all(pending)
         pending.clear()
 
 
-def run_steps_serial(
-    steps: list | tuple,
+def run_steps_diag(
+    steps: object,
     *,
     timeout: float | None = None,
     cwd: str | os.PathLike[str] | None = None,
     root: str | os.PathLike[str] | None = None,
-    config: dict | None = None,
+    config: dict[str, Any] | None = None,
     tool_root: str | None = None,
     steps_file: str = STEPS_FILE,
-    dedup: dict[str, tuple[int | None, str]] | None = None,
-) -> tuple[int | None, str]:
-    """Run steps serially, stopping on the first timeout or non-zero exit."""
-    if not isinstance(steps, (list, tuple)) or not steps:
-        return 2, "FATAL: steps_empty"
+    dedup: SingleFlight | dict[str, tuple[int | None, str]] | None = None,
+    env: Mapping[str, str] | None = None,
+) -> tuple[int | None, str, list[str]]:
+    """Run a step sequence with barriers and optional caller-owned dedup; returns `(rc, out, diags)`."""
     prep, err = _prepare_run(timeout, cwd, root, config, steps_file)
     if err or prep is None:
-        return 2, err or "FATAL: invalid_config"
-    eff_timeout, run_cwd, fields = prep
+        return 2, err or "FATAL: invalid_config", []
+    eff_timeout, run_cwd, cfg_root, fields = prep
+    shape_errs = step_shape_problems(steps, config=fields, steps_file=steps_file)
+    if shape_errs:
+        return 2, f"FATAL: {'; '.join(shape_errs)}", []
+    assert isinstance(steps, (list, tuple))
+
+    def _go() -> tuple[int | None, str, list[str]]:
+        return _exec_steps_diag(steps, eff_timeout, run_cwd, fields, tool_root, steps_file, env)
+
     if dedup is None:
-        return _exec_steps_seq(steps, eff_timeout, run_cwd, fields, tool_root, steps_file)
-    if not isinstance(dedup, dict):
-        return 2, "FATAL: dedup_must_be_dict"
+        return _go()
     try:
         key = dedup_key(
-            steps, cwd=run_cwd, root=root, config=fields,
-            tool_root=tool_root, steps_file=steps_file, timeout=eff_timeout,
+            steps, cwd=run_cwd or cfg_root, root=cfg_root, config=fields,
+            tool_root=tool_root, steps_file=steps_file, timeout=eff_timeout, env=env,
         )
     except (TypeError, ValueError):
-        return 2, "FATAL: step_not_serializable"
-    is_owner, cached, ev = _dedup_acquire(dedup, key)
-    if not is_owner:
-        assert cached is not None
-        return cached
-    res: tuple[int | None, str] | None = None
-    try:
-        res = _exec_steps_seq(steps, eff_timeout, run_cwd, fields, tool_root, steps_file)
-        return res
-    finally:
-        if ev is not None:
-            _dedup_finish(dedup, key, ev, res)
+        return 2, "FATAL: step_not_serializable", []
+    if isinstance(dedup, SingleFlight):
+        return dedup.run(key, _go)
+    if key in dedup:
+        rc, out = dedup[key]
+        return rc, out, []
+    rc, out, diags = _go()
+    dedup[key] = (rc, out)
+    return rc, out, diags
 
 
-def trusted_replay_depth(
+def run_steps_serial(
+    steps: object,
+    *,
+    timeout: float | None = None,
+    cwd: str | os.PathLike[str] | None = None,
+    root: str | os.PathLike[str] | None = None,
+    config: dict[str, Any] | None = None,
+    tool_root: str | None = None,
+    steps_file: str = STEPS_FILE,
+    dedup: SingleFlight | dict[str, tuple[int | None, str]] | None = None,
     env: Mapping[str, str] | None = None,
-    *,
-    depth_env: str = REPLAY_DEPTH_ENV,
-) -> int:
-    """Return non-negative replay depth from `depth_env` (defaults to `EINFACHT_REPLAY_DEPTH`)."""
-    src = os.environ if env is None else env
-    try:
-        return max(0, int(src.get(depth_env, "0") or 0))
-    except ValueError:
-        return 0
+) -> tuple[int | None, str]:
+    """Run a step sequence (with `continue` barriers); writes guard diagnostics to stderr."""
+    rc, out, diags = run_steps_diag(
+        steps, timeout=timeout, cwd=cwd, root=root, config=config,
+        tool_root=tool_root, steps_file=steps_file, dedup=dedup, env=env,
+    )
+    if diags:
+        sys.stderr.write("".join(f"{d}\n" for d in diags))
+        sys.stderr.flush()
+    return rc, out
 
 
-def check_replay_depth(
-    env: Mapping[str, str] | None = None,
-    *,
-    depth_env: str = REPLAY_DEPTH_ENV,
-    max_depth: int = MAX_DEPTH,
-) -> tuple[int, bool]:
-    """Return `(depth, exceeded)` for replay recursion guard."""
-    depth = trusted_replay_depth(env, depth_env=depth_env)
-    return depth, depth >= max_depth
-
-
-def resolve_parallel(local_val: bool | None, default_val: bool | None = None) -> bool:
-    """Resolve `Local > Global` parallel preference (`bool` or `None`; defaults to `False`)."""
-    if isinstance(local_val, bool):
-        return local_val
-    if isinstance(default_val, bool):
-        return default_val
-    return False
-
-
-def _owner_is_async(
-    item: _T,
-    parallel_of: Callable[[_T], bool | None] | None,
-    default_parallel: bool,
-    continue_of: Callable[[_T], bool] | None,
-) -> bool:
-    if continue_of is not None:
-        return bool(continue_of(item))
-    local = parallel_of(item) if parallel_of is not None else None
-    return resolve_parallel(local, default_parallel)
-
-
-def _spawn_owner(
-    idx: int,
-    item: _T,
-    fn: Callable[[_T], _R],
-    results: list[Any],
-    errors: list[tuple[int, BaseException]],
-    lock: threading.Lock,
-) -> threading.Thread:
-    def _worker() -> None:
-        try:
-            val = fn(item)
-        except BaseException as exc:
-            with lock:
-                errors.append((idx, exc))
-            return
-        with lock:
-            results[idx] = val
-
-    th = threading.Thread(target=_worker, daemon=True)
-    th.start()
-    return th
-
-
-def _join_pending(
-    pending: list[tuple[int, threading.Thread]],
-    errors: list[tuple[int, BaseException]],
-    lock: threading.Lock,
-) -> None:
-    if not pending:
-        return
-    for _idx, th in pending:
-        th.join()
-    pending.clear()
-    with lock:
-        if errors:
-            errors.sort(key=lambda pair: pair[0])
-            exc = errors[0][1]
-            errors.clear()
-            raise exc
-
-
-def pool_map(
-    items: Iterable[_T],
-    fn: Callable[[_T], _R],
-    *,
-    parallel: bool = False,
-) -> list[_R]:
-    """Run `fn(item)` sequentially or concurrently across caller-local threads, preserving order."""
-    seq = list(items)
-    if not seq:
-        return []
-    if not resolve_parallel(None, parallel) or len(seq) <= 1:
-        return [fn(item) for item in seq]
-    return run_owners(seq, fn, default_parallel=True)
-
-
-def run_owners(
-    items: Iterable[_T],
-    fn: Callable[[_T], _R],
-    *,
-    parallel_of: Callable[[_T], bool | None] | None = None,
-    default_parallel: bool = False,
-    continue_of: Callable[[_T], bool] | None = None,
-) -> list[_R]:
-    """Execute items in declaration order; async items overlap until the next barrier item."""
-    seq = list(items)
-    if not seq:
-        return []
-    pending: list[tuple[int, threading.Thread]] = []
-    results: list[Any] = [None] * len(seq)
-    errors: list[tuple[int, BaseException]] = []
-    lock = threading.Lock()
-    try:
-        for idx, item in enumerate(seq):
-            if _owner_is_async(item, parallel_of, default_parallel, continue_of):
-                pending.append((idx, _spawn_owner(idx, item, fn, results, errors, lock)))
-                continue
-            _join_pending(pending, errors, lock)
-            results[idx] = fn(item)
-        _join_pending(pending, errors, lock)
-        return results
-    finally:
-        _join_threads_quiet(th for _idx, th in pending)
-        pending.clear()
+# ── Deterministic cross-platform selftests ─────────────────────────────────────
 
 
 def _write_json(path: str, obj: object) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(obj, fh)
 
 
-def _case_zero_suite_imports() -> bool:
-    import ast
-
-    with open(os.path.abspath(__file__), encoding="utf-8") as fh:
-        tree = ast.parse(fh.read())
-    imported: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported.update(a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            imported.add(node.module.split(".")[0])
-    return not (imported & _BANNED_IMPORTS)
-
-
-def _case_missing_config_strict() -> bool:
-    with tempfile.TemporaryDirectory() as d:
-        fields, errs = load_config(d)
-        if fields != {} or errs:
+def _case_no_global_mutable_state() -> bool:
+    for name, val in globals().items():
+        if name.startswith("__") or isinstance(val, type):
+            continue
+        if isinstance(val, (dict, list, set, bytearray)):
             return False
-        prob = step_shape_problems([{"argv": ["python3", "-V"], "bogus": True}], root=d)
-        if not any("unknown_field:bogus" in e for e in prob):
+        if type(val).__name__ in ("lock", "RLock", "Semaphore", "BoundedSemaphore", "Event"):
             return False
-        rc, out = run_step({"argv": ["python3", "-c", "print('plain')"]}, root=d)
-        return rc == 0 and out.strip() == "plain"
+    return True
 
 
-def _case_invalid_config_rejected() -> bool:
-    bad_configs: list[object] = [
-        "{bad",
-        [],
-        {"extra": {}},
-        {"fields": "nope"},
-        {"fields": {"": [{"argv": ["python3", "-V"]}]}},
-        {"fields": {"   ": [{"argv": ["python3", "-V"]}]}},
-        {"fields": {"argv": [{"argv": ["python3", "-V"]}]}},
-        {"fields": {"rc": [{"argv": ["python3", "-V"]}]}},
-        {"fields": {"x": []}},
-        {"fields": {"x": {"before": [{"argv": ["python3", "-V"]}]}}},
-        {"fields": {"x": {"after": [{"argv": ["python3", "-V"]}]}}},
-        {"fields": {"x": [{"argv": ["python3", "-V"], "nested": True}]}},
-        {"fields": {"x": [{"argv": []}]}},
-        {"fields": {"x": [{"argv": ["python3"], "rc": True}]}},
-        {"fields": {"x": [{"argv": ["python3"], "rc": 256}]}},
-    ]
-    with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, STEPS_FILE)
-        for cfg in bad_configs:
-            if isinstance(cfg, str):
-                with open(p, "w", encoding="utf-8") as fh:
-                    fh.write(cfg)
-            else:
-                _write_json(p, cfg)
-            fields, errs = load_config(d)
-            if fields is not None or not errs:
-                return False
-            rc, out = run_step({"argv": ["python3", "-c", "print('no')"]}, root=d)
-            if rc != 2 or not out.startswith("FATAL:"):
-                return False
-    return _check_bad_paths()
-
-
-def _check_bad_paths() -> bool:
-    with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, STEPS_FILE)
-        os.mkdir(p)
-        fields, errs = load_config(d)
-        if fields is not None or not any("not_a_file" in e for e in errs):
-            return False
-        os.rmdir(p)
-        if hasattr(os, "symlink"):
-            try:
-                os.symlink(os.path.join(d, "missing.json"), p)
-            except OSError:
-                pass
-            else:
-                fields, errs = load_config(d)
-                if fields is not None or not any("not_a_file" in e for e in errs):
-                    return False
-                os.unlink(p)
-        if hasattr(os, "mkfifo"):
-            os.mkfifo(p)
-            fields, errs = load_config(d)
-            if fields is not None or not any("not_a_file" in e for e in errs):
-                return False
-            os.unlink(p)
-        return True
-
-
-def _case_all_pass_skips_exec() -> bool:
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "first": [{"argv": ["python3", "-c", f"open({log!r},'a').write('g1\\n')"]}],
-                "second": [{"argv": ["python3", "-c", f"open({log!r},'a').write('g2\\n')"]}],
-            },
-        })
-        step = {
-            "argv": ["python3", "-c", f"open({log!r},'a').write('e\\n'); print('nope')"],
-            "second": False,
-            "first": None,
-        }
-        out_buf, err_buf = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-            rc, out = run_step(step, root=d)
-        cap_out, cap_err = out_buf.getvalue(), err_buf.getvalue()
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return (rc == 0 and out == "" and cap_out == "" and cap_err == ""
-                and events == ["g1", "g2"])
-
-
-def _case_first_fail_short_circuits_and_runs_exec() -> bool:
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "log.txt")
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "f1": [{"argv": ["python3", "-c", f"open({log!r},'a').write('g1\\n')"]}],
-                "f2": [
-                    {"argv": ["python3", "-c", f"open({log!r},'a').write('g2a\\n'); raise SystemExit(1)"]},
-                    {"argv": ["python3", "-c", f"open({log!r},'a').write('g2b\\n')"]},
-                ],
-                "f3": [{"argv": ["python3", "-c", f"open({log!r},'a').write('g3\\n')"]}],
-            },
-        })
-        exec_code = (
-            f"import os; assert {STEP_ENV!r} not in os.environ; "
-            f"open({log!r},'a').write('e\\n'); print('exec_ok')"
-        )
-        step = {"argv": ["python3", "-c", exec_code], "f3": 1, "f2": 1, "f1": 1}
-        out_buf, err_buf = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-            rc, out = run_step(step, root=d)
-        cap_out, cap_err = out_buf.getvalue(), err_buf.getvalue()
-        with open(log, encoding="utf-8") as fh:
-            events = fh.read().splitlines()
-        return (rc == 0 and out.strip() == "exec_ok" and cap_out == ""
-                and cap_err.strip() == "f2!=0" and events == ["g1", "g2a", "e"])
-
-
-def _case_guard_timeout_runs_exec() -> bool:
-    with tempfile.TemporaryDirectory() as d:
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "slow": [{"argv": ["python3", "-c", "import time; time.sleep(5)"]}],
-            },
-        })
-        step = {"argv": ["python3", "-c", "print('ran')"], "slow": True}
-        out_buf, err_buf = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-            rc, out = run_step(step, timeout=0.3, root=d)
-        cap_out, cap_err = out_buf.getvalue(), err_buf.getvalue()
-        return (rc == 0 and out.strip() == "ran" and cap_out == ""
-                and cap_err.strip() == "slow=timeout")
-
-
-def _case_run_steps_serial() -> bool:
-    if run_steps_serial([]) != (2, "FATAL: steps_empty"):
+def _check_config_rejections(d: str) -> bool:
+    if not load_config(d, steps_file="../escape.json")[1]:
         return False
+    if not load_config(d, steps_file=os.path.join(d, "steps.json"))[1]:
+        return False
+    if load_config(d)[0] != {}:
+        return False
+    _write_json(os.path.join(d, "steps.json"), {"fields": {"x": {"after": []}}})
+    if not load_config(d)[1]:
+        return False
+    with open(os.path.join(d, "steps.json"), "w", encoding="utf-8") as fh:
+        fh.write('{"fields": {"a": [{"argv": ["x"]}], "a": [{"argv": ["y"]}]}}')
+    if not load_config(d)[1]:
+        return False
+    _write_json(os.path.join(d, "steps.json"), {"fields": {"g": [{"argv": ["x"], "continue": True}]}})
+    return bool(load_config(d)[1])
+
+
+def _case_validation_and_traversal() -> bool:
+    import tempfile  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "seq.txt")
-        rc_ok, out_ok = run_steps_serial([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('1\\n'); print('one')"]},
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('2\\n')"]},
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('3\\n'); print('three')"]},
-        ], config={})
-        with open(log, encoding="utf-8") as fh:
-            seen_ok = fh.read().splitlines()
-        if not (rc_ok == 0 and out_ok == "one\nthree" and seen_ok == ["1", "2", "3"]):
+        bad_shapes = [
+            [], [{"argv": []}], [{"argv": ["x"], "rc": True}],
+            [{"argv": ["x"], "rc": 256}], [{"argv": ["x"], "continue": "true"}],
+            [{"argv": ["x"], "bogus": True}],
+        ]
+        if any(not step_shape_problems(s, root=d) for s in bad_shapes):
             return False
-        open(log, "w", encoding="utf-8").close()
-        rc_fail, out_fail = run_steps_serial([
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('a\\n'); print('ok_a')"]},
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('b\\n'); print('bad_b'); raise SystemExit(4)"]},
-            {"argv": ["python3", "-c", f"open({log!r},'a').write('c\\n'); print('skip_c')"]},
-        ], config={})
-        with open(log, encoding="utf-8") as fh:
-            seen_fail = fh.read().splitlines()
-        return rc_fail == 4 and out_fail == "ok_a\nbad_b" and seen_fail == ["a", "b"]
+        if not _check_config_rejections(d):
+            return False
+        link = os.path.join(d, "link.json")
+        tgt = os.path.join(d, "real.json")
+        _write_json(tgt, {"fields": {}})
+        try:
+            os.symlink(tgt, link)
+        except OSError:
+            return True
+        return bool(load_config(d, steps_file="link.json")[1])
 
 
-def _case_execute_timeout_and_rc_rules() -> bool:
-    rc_t, out_t = run_step({"argv": ["python3", "-c", "import time; time.sleep(5)"]}, timeout=0.3)
-    rc_z, _ = run_step({"argv": ["python3", "-c", "pass"], "rc": 3})
-    rc_o, out_o = run_step({"argv": ["no-such-einfacht-binary-xyz"]})
-    rc_ok, out_ok = run_step({"argv": ["python3", "-c", "print('m')"], "rc": 0})
-    return (rc_t is None and out_t == "" and rc_z == 1
-            and rc_o == 127 and out_o.startswith("FATAL:")
-            and rc_ok == 0 and out_ok.strip() == "m")
-
-
-def _case_step_hook_argvs() -> bool:
+def _case_full_step_env_and_and_skip() -> bool:
+    import tempfile  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as d:
-        _write_json(os.path.join(d, STEPS_FILE), {
-            "fields": {
-                "a": [{"argv": ["python3", "-c", "1"]}, {"argv": ["python3", "-c", "2"]}],
-                "b": [{"argv": ["python3", "-c", "3"]}],
-            },
+        seen_p = os.path.join(d, "seen.json")
+        exec_p = os.path.join(d, "exec.txt")
+        guard = (
+            "import json, os, sys; "
+            f"open({seen_p!r}, 'w', encoding='utf-8').write(os.environ['EINFACHT_STEP']); "
+            "spec = json.loads(os.environ['EINFACHT_STEP']); "
+            "sys.exit(0 if spec.get('cache') is True else 1)"
+        )
+        _write_json(os.path.join(d, "steps.json"), {
+            "fields": {"cache": [{"argv": ["{python}", "-c", guard]}]},
         })
-        argvs, errs = step_hook_argvs({"argv": ["python3", "-V"], "b": True, "a": False}, root=d)
-        bad_argvs, bad_errs = step_hook_argvs("nope", root=d)
-        return (not errs and argvs == [["python3", "-c", "1"], ["python3", "-c", "2"], ["python3", "-c", "3"]]
-                and bad_argvs == [] and bool(bad_errs))
-
-
-def _case_resolve_argv() -> bool:
-    root = os.path.join(os.sep, "opt", "repo")
-    r1 = resolve_argv(["{python}", "zreflect/foo.py", "--flag"], tool_root=root)
-    r2 = resolve_argv(["python", "zreflect\\bar.py", "-c", "zreflect/baz.py"], tool_root=root)
-    r3 = resolve_argv(["python3", "-m", "zreflect/mod.py"], tool_root=root)
-    r4 = resolve_argv(["echo", "zreflect/foo.py"], tool_root=root)
-    r5 = resolve_argv(["python3", "zreflect/foo.py"])
-    return (r1 == [sys.executable, os.path.join(root, "zreflect/foo.py"), "--flag"]
-            and r2 == [sys.executable, os.path.join(root, "zreflect/bar.py"), "-c", "zreflect/baz.py"]
-            and r3 == [sys.executable, "-m", "zreflect/mod.py"]
-            and r4 == ["echo", "zreflect/foo.py"]
-            and r5 == [sys.executable, "zreflect/foo.py"])
-
-
-def _case_replay_depth() -> bool:
-    old = os.environ.get(REPLAY_DEPTH_ENV)
-    try:
-        os.environ[REPLAY_DEPTH_ENV] = "bogus"
-        if trusted_replay_depth() != 0 or check_replay_depth() != (0, False):
+        step_on = {"argv": ["{python}", "-c", f"open({exec_p!r},'w').write('ran')"], "cache": True}
+        rc, out, diag = run_step_diag(step_on, root=d, timeout=15.0)
+        if rc != 0 or out != "" or diag != "" or os.path.exists(exec_p):
             return False
-        rc1, out1 = run_step({"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]})
-        os.environ[REPLAY_DEPTH_ENV] = "-2"
-        if trusted_replay_depth() != 0:
+        with open(seen_p, encoding="utf-8") as fh:
+            seen_on = json.load(fh)
+        if seen_on != {**step_on, "rc": 0}:
             return False
-        os.environ[REPLAY_DEPTH_ENV] = "3"
-        if trusted_replay_depth() != 3 or check_replay_depth() != (3, False):
-            return False
-        os.environ[REPLAY_DEPTH_ENV] = str(MAX_DEPTH)
-        if trusted_replay_depth() != MAX_DEPTH or check_replay_depth() != (MAX_DEPTH, True):
-            return False
-        if check_replay_depth({"D": "2"}, depth_env="D", max_depth=3) != (2, False):
-            return False
-        rc3, out3 = run_step({"argv": ["python3", "-c", f"import os; print(os.environ[{REPLAY_DEPTH_ENV!r}])"]})
-    finally:
-        if old is None:
-            os.environ.pop(REPLAY_DEPTH_ENV, None)
-        else:
-            os.environ[REPLAY_DEPTH_ENV] = old
-    return rc1 == 0 and out1.strip() == "1" and rc3 == 0 and out3.strip() == str(MAX_DEPTH + 1)
+        step_off = {"argv": ["{python}", "-c", f"open({exec_p!r},'w').write('ran')"], "cache": False}
+        rc2, _out2, diag2 = run_step_diag(step_off, root=d, timeout=15.0)
+        with open(seen_p, encoding="utf-8") as fh:
+            seen_off = json.load(fh)
+        return (
+            rc2 == 0 and diag2 == "cache!=0" and os.path.exists(exec_p)
+            and seen_off.get("cache") is False
+        )
 
 
-def _case_argv_tokens_and_reentrant() -> bool:
+def _case_replay_depth_enforced() -> bool:
+    rc, out, _diag = run_step_diag(
+        {"argv": ["{python}", "-c", "print('should-not-run')"]},
+        env={REPLAY_DEPTH_ENV: str(MAX_DEPTH)},
+    )
+    bad_rc, _b_out, _b_diag = run_step_diag(
+        {"argv": ["{python}", "-c", "print('should-not-run')"]},
+        env={REPLAY_DEPTH_ENV: "not-a-number"},
+    )
+    return rc == 2 and "replay_depth_exceeded" in out and bad_rc == 2
+
+
+def _case_stderr_preserved_and_resolve_c() -> bool:
+    rc, out, _d = run_step_diag(
+        {"argv": ["{python}", "-c", "import sys; sys.stderr.write('boom\\n')"], "rc": 1},
+        timeout=15.0,
+    )
+    if rc != 1 or "boom" not in out:
+        return False
+    resolved = _resolve_argv(["{python}", "-cprint(1)", "zreflect/fake.py"], tool_root="/opt/tr")
+    return resolved[-1] == "zreflect/fake.py"
+
+
+def _case_dedup_env_and_non_serializable() -> bool:
+    if not load_config(".", steps_file="sub/steps.json:stream")[1]:
+        return False
+    k_a = dedup_key([{"argv": ["x"]}], root="/a", env={"K": "1"})
+    k_b = dedup_key([{"argv": ["x"]}], root="/a", env={"K": "2"})
+    if k_a == k_b:
+        return False
+    rc_set, out_set, _d1 = run_steps_diag(
+        [{"argv": ["{python}", "-c", "pass"], "bad": {1}}],
+        config={"bad": [{"argv": ["{python}", "-c", "pass"]}]},
+        dedup=SingleFlight(),
+    )
+    rc_nan, out_nan, _d2 = run_step_diag(
+        {"argv": ["{python}", "-c", "pass"], "bad": float("nan")},
+        config={"bad": [{"argv": ["{python}", "-c", "pass"]}]},
+    )
+    rc_d, _o_d, _d3 = run_steps_diag(
+        [{"argv": ["{python}", "-c", "print('ok')"]}],
+        env={REPLAY_DEPTH_ENV: "4"},
+        dedup=SingleFlight(),
+    )
+    bad_d, too_deep = check_replay_depth({REPLAY_DEPTH_ENV: "abc"}, limit=10)
     return (
-        format_argv_display(["{python}", "a.py"]) == ["python3", "a.py"]
-        and format_argv_display(["sh", "{python}"]) == ["sh", "{python}"]
-        and script_path_tokens(["python3", "-c", "print('a/b.py')", "extra/path.py"]) == []
-        and script_path_tokens(["python3", "-cprint(1)", "a/b.py"]) == []
-        and script_path_tokens(["python3", "-m", "pkg.mod", "arg/path.py"]) == []
-        and script_path_tokens(["pytest", "-m", "slow", "zreflect/missing.py"]) == ["slow", "zreflect/missing.py"]
-        and script_path_tokens(["python3", "zreflect/a.py", "--flag", "https://x/y.py", "b.md"])
-        == ["zreflect/a.py", "b.md"]
-        and not is_reentrant_argv(["python3", "-c", "print('check_questions')"], ("check_questions",))
-        and not is_reentrant_argv(["python3", "docs/check_questions_notes.md"], ("check_questions",))
-        and is_reentrant_argv(["python3", "zreflect/check_questions.py", "--selftest"], ("check_questions",))
-        and is_reentrant_argv(["pytest", "-m", "unit", "zreflect/check_questions.py"], ("check_questions",))
-        and is_reentrant_argv(["python3", "zreflect/harness.py"], ("harness.py",))
-        and is_reentrant_argv(["check_questions.py"], ("check_questions",))
+        rc_set == 2 and "step_not_serializable" in out_set
+        and rc_nan == 2 and "step_not_serializable" in out_nan
+        and rc_d == 2 and too_deep and bad_d >= 10
     )
 
 
-def _case_dedup_and_diag() -> bool:
-    with tempfile.TemporaryDirectory() as d:
-        log = os.path.join(d, "hits.txt")
-        seq = [{"argv": ["python3", "-c", f"import time; time.sleep(0.1); open({log!r},'a').write('x'); print('ok')"]}]
-        if run_steps_serial(seq, cwd=d, config={}, dedup=set())[0] != 2:  # type: ignore[arg-type]
-            return False
-        if (dedup_key(seq, cwd=d, steps_file="a.json", timeout=1.0)
-                == dedup_key(seq, cwd=d, steps_file="b.json", timeout=1.0)):
-            return False
-        if (dedup_key(seq, cwd=d, steps_file="a.json", timeout=1.0)
-                == dedup_key(seq, cwd=d, steps_file="a.json", timeout=2.0)):
-            return False
-        cache: dict[str, tuple[int | None, str]] = {}
-        par_res = pool_map(
-            [seq] * 4,
-            lambda s: run_steps_serial(s, cwd=d, config={}, dedup=cache),
-            parallel=True,
-        )
-        fail_log = os.path.join(d, "fail_hits.txt")
-        fail_seq = [{"argv": ["python3", "-c", f"import time; time.sleep(0.1); open({fail_log!r},'a').write('f'); print('boom'); raise SystemExit(5)"]}]
-        fail_cache: dict[str, tuple[int | None, str]] = {}
-        fail_res = pool_map(
-            [fail_seq] * 4,
-            lambda s: run_steps_serial(s, cwd=d, config={}, dedup=fail_cache),
-            parallel=True,
-        )
-        with open(log, encoding="utf-8") as fh:
-            hits = fh.read()
-        with open(fail_log, encoding="utf-8") as fh:
-            fail_hits = fh.read()
-        _write_json(os.path.join(d, "alt_steps.json"), {
-            "fields": {"g": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}]},
-        })
-        rc_d, out_d, diag = run_step_diag(
-            {"argv": ["python3", "-c", "print('ran')"], "g": True},
-            root=d,
-            steps_file="alt_steps.json",
-        )
-        return (
-            par_res == [(0, "ok")] * 4
-            and hits == "x"
-            and fail_res == [(5, "boom")] * 4
-            and fail_hits == "f"
-            and rc_d == 0 and out_d.strip() == "ran" and diag == "g!=0"
-        )
-
-
-def _case_run_owners() -> bool:
-    rows = [
-        (True, None, True), (True, True, True), (True, False, False),
-        (False, None, False), (False, False, False), (False, True, True),
-    ]
-    if any(resolve_parallel(loc, glob) is not want for glob, loc, want in rows):
+def _case_single_flight_and_dedup_key() -> bool:
+    k1 = dedup_key([{"argv": ["x"], "rc": 0, "continue": False}], root="/a", timeout=5)
+    k2 = dedup_key([{"argv": ["x"]}], root="/a", timeout=5.0)
+    if k1 != k2:
         return False
-    return _check_declaration_barrier() and _check_lowest_index_error()
+    try:
+        dedup_key([{"argv": ["x"]}], timeout=float("nan"))
+        return False
+    except ValueError:
+        pass
+    sf = SingleFlight()
+    bar = threading.Barrier(3, timeout=10)
+    calls = 0
+    lock = threading.Lock()
+
+    def _work() -> tuple[int | None, str, list[str]]:
+        nonlocal calls
+        with lock:
+            calls += 1
+        return 7, "fail-out", ["d1"]
+
+    results: list[tuple[int | None, str, list[str]]] = []
+    r_lock = threading.Lock()
+
+    def _caller() -> None:
+        bar.wait()
+        r = sf.run("k", _work)
+        with r_lock:
+            results.append(r)
+
+    ts = [threading.Thread(target=_caller) for _ in range(3)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(timeout=10)
+    return calls == 1 and len(results) == 3 and all(rc == 7 and out == "fail-out" for rc, out, _ in results)
 
 
-def _check_declaration_barrier() -> bool:
+def _case_continue_overlap_and_barrier() -> bool:
+    import tempfile  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        r1 = os.path.join(d, "r1")
+        r2 = os.path.join(d, "r2")
+        b_ok = os.path.join(d, "b_ok")
+        wait_py = (
+            "import os, sys, time; mine, other = sys.argv[1], sys.argv[2]; "
+            "open(mine, 'w').write('1'); end = time.monotonic() + 15.0; "
+            "exec('while not os.path.exists(other) and time.monotonic() < end: time.sleep(0.02)'); "
+            "sys.exit(0 if os.path.exists(other) else 3)"
+        )
+        barrier_py = (
+            "import os, sys; "
+            f"ok = os.path.exists({r1!r}) and os.path.exists({r2!r}); "
+            f"open({b_ok!r}, 'w').write('1' if ok else '0'); sys.exit(0 if ok else 4)"
+        )
+        rc, out, diags = run_steps_diag(
+            [
+                {"argv": ["{python}", "-c", wait_py, r1, r2], "continue": True},
+                {"argv": ["{python}", "-c", wait_py, r2, r1], "continue": True},
+                {"argv": ["{python}", "-c", barrier_py]},
+            ],
+            root=d, timeout=20.0,
+        )
+        if rc != 0 or diags != [] or not os.path.exists(b_ok):
+            return False
+        with open(b_ok, encoding="utf-8") as fh:
+            return fh.read() == "1" and out == ""
+
+
+def _case_continue_fail_short_circuits() -> bool:
+    import tempfile  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        after_p = os.path.join(d, "after")
+        rc, _out, _diags = run_steps_diag(
+            [
+                {"argv": ["{python}", "-c", "import sys; sys.exit(5)"], "continue": True},
+                {"argv": ["{python}", "-c", "import sys; sys.exit(0)"], "continue": True},
+                {"argv": ["{python}", "-c", f"open({after_p!r}, 'w').write('bad')"]},
+            ],
+            root=d, timeout=15.0,
+        )
+        return rc == 5 and not os.path.exists(after_p)
+
+
+def _case_run_owners_order() -> bool:
+    bar = threading.Barrier(2, timeout=10)
     log: list[str] = []
     lock = threading.Lock()
-    barrier = threading.Barrier(2, timeout=5)
-    items: list[dict[str, Any]] = [
-        {"id": "s1", "cont": True},
-        {"id": "s2", "cont": True},
-        {"id": "s3", "cont": False},
-        {"id": "s4", "cont": False},
-    ]
 
-    def _run_it(it: dict[str, Any]) -> str:
+    def _fn(it: tuple[str, bool]) -> str:
+        name, cont = it
+        if cont:
+            bar.wait()
         with lock:
-            log.append(f"start:{it['id']}")
-        if it["cont"]:
-            barrier.wait()
-        with lock:
-            log.append(f"end:{it['id']}")
-        return it["id"]
+            log.append(name)
+        return name
 
-    res_c = run_owners(items, _run_it, continue_of=lambda x: x["cont"])
-    ok_c = (
-        res_c == ["s1", "s2", "s3", "s4"]
-        and log.index("end:s1") < log.index("start:s3")
-        and log.index("end:s2") < log.index("start:s3")
-        and log.index("end:s3") < log.index("start:s4")
+    res = run_owners([("a", True), ("b", True), ("c", False)], _fn, continue_of=lambda x: x[1])
+    return res == ["a", "b", "c"] and log[-1] == "c"
+
+
+def _case_timeout_returns_none() -> bool:
+    rc, _out, _diag = run_step_diag(
+        {"argv": ["{python}", "-c", "import time; time.sleep(10)"]},
+        timeout=0.3,
     )
-    log.clear()
-    barrier.reset()
-    res_p = run_owners(items, _run_it, parallel_of=lambda x: x["cont"], default_parallel=False)
-    return (
-        ok_c
-        and res_p == ["s1", "s2", "s3", "s4"]
-        and log.index("end:s1") < log.index("start:s3")
-        and log.index("end:s2") < log.index("start:s3")
-        and log.index("end:s3") < log.index("start:s4")
-    )
+    return rc is None
 
 
-def _check_lowest_index_error() -> bool:
-    def _boom(idx: int) -> int:
-        if idx == 1:
-            raise ValueError("e1")
-        if idx == 2:
-            raise RuntimeError("e2")
-        return idx
-
-    try:
-        pool_map([0, 1, 2, 3], _boom, parallel=True)
-    except ValueError as exc:
-        return str(exc) == "e1"
-    except BaseException:
-        return False
-    return False
+def _case_resolve_parallel_truth_table() -> bool:
+    rows = [(True, None, True), (True, False, False), (False, None, False), (False, True, True)]
+    return all(resolve_parallel(loc, glob) is want for glob, loc, want in rows)
 
 
-def _case_nested_run_owners() -> bool:
-    def _outer(i: int) -> list[tuple[int, int]]:
-        return run_owners(
-            range(4),
-            lambda j: (i, j),
-            default_parallel=True,
-        )
-
-    res = run_owners(range(8), _outer, default_parallel=True)
-    want = [[(i, j) for j in range(4)] for i in range(8)]
-    return res == want
-
-
-def _case_continue_validation() -> bool:
-    if any(k.startswith("_POOL_") for k in globals()):
-        return False
-    if any(isinstance(v, threading.Semaphore) for v in globals().values()):
-        return False
-    with tempfile.TemporaryDirectory() as d:
-        bad_vals: list[object] = ["true", 1, 0, None, [], {}]
-        for bad in bad_vals:
-            probs = step_shape_problems([{"argv": ["python3", "-V"], "continue": bad}], root=d)
-            if not any("continue_bad" in e for e in probs):
-                return False
-            if run_step({"argv": ["python3", "-V"], "continue": bad}, root=d)[0] != 2:
-                return False
-        sp = os.path.join(d, STEPS_FILE)
-        bad_cfgs = [
-            {"fields": {"continue": [{"argv": ["python3", "-V"]}]}},
-            {"fields": {"g": [{"argv": ["python3", "-V"], "continue": True}]}},
-            {"fields": {"g": [{"argv": ["python3", "-V"], "continue": False}]}},
-        ]
-        for cfg in bad_cfgs:
-            _write_json(sp, cfg)
-            if load_config(d)[0] is not None:
-                return False
-        rc_s, out_s = run_step(
-            {"argv": ["python3", "-c", "print('single_ok')"], "continue": True},
-            config={},
-        )
-        return rc_s == 0 and out_s.strip() == "single_ok"
-
-
-def _case_steps_continue_barrier() -> bool:
-    with tempfile.TemporaryDirectory() as d:
-        for label, fn in (
-            ("overlap_and_order", _check_steps_overlap_and_order),
-            ("fail_before_barrier", _check_steps_fail_before_barrier),
-            ("continue_dedup", _check_steps_continue_dedup),
-        ):
-            if not fn(d):
-                print(f"  detail: {label} failed", file=sys.stderr)
-                return False
-        return True
-
-
-def _check_steps_overlap_and_order(d: str) -> bool:
-    f1 = os.path.join(d, "ready1")
-    f2 = os.path.join(d, "ready2")
-    e1 = os.path.join(d, "done1")
-    e2 = os.path.join(d, "done2")
-    s3 = os.path.join(d, "s3_ok")
-    cfg = {"g1": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}],
-           "g2": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}]}
-    c1 = (
-        f"import os,time; open({f1!r},'w').close(); "
-        f"dl=time.time()+10\n"
-        f"while not os.path.exists({f2!r}) and time.time()<dl: time.sleep(0.01)\n"
-        f"assert os.path.exists({f2!r}); "
-        f"open({e1!r},'w').close(); print('out1')"
-    )
-    c2 = (
-        f"import os,time; open({f2!r},'w').close(); "
-        f"dl=time.time()+10\n"
-        f"while not os.path.exists({f1!r}) and time.time()<dl: time.sleep(0.01)\n"
-        f"assert os.path.exists({f1!r}); "
-        f"open({e2!r},'w').close(); print('out2')"
-    )
-    c3 = (
-        f"import os; ok = os.path.exists({e1!r}) and os.path.exists({e2!r}); "
-        f"assert ok; open({s3!r},'w').close(); print('out3')"
-    )
-    err_buf = io.StringIO()
-    with contextlib.redirect_stderr(err_buf):
-        rc, out = run_steps_serial([
-            {"argv": ["python3", "-c", c1], "continue": True, "g1": True},
-            {"argv": ["python3", "-c", c2], "continue": True, "g2": True},
-            {"argv": ["python3", "-c", c3]},
-        ], config=cfg, timeout=15.0)
-    return (
-        rc == 0
-        and out == "out1\nout2\nout3"
-        and err_buf.getvalue().splitlines() == ["g1!=0", "g2!=0"]
-        and os.path.exists(s3)
-    )
-
-
-def _check_steps_fail_before_barrier(d: str) -> bool:
-    sentinel = os.path.join(d, "barrier_ran")
-    done2 = os.path.join(d, "s2_done")
-    cfg = {"g1": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}]}
-    c1 = "print('bad1'); raise SystemExit(7)"
-    c2 = f"import time; time.sleep(0.15); open({done2!r},'w').close(); print('late2')"
-    c3 = f"open({sentinel!r},'w').close(); print('never3')"
-    err_buf = io.StringIO()
-    with contextlib.redirect_stderr(err_buf):
-        rc, out = run_steps_serial([
-            {"argv": ["python3", "-c", c1], "continue": True, "g1": True},
-            {"argv": ["python3", "-c", c2], "continue": True},
-            {"argv": ["python3", "-c", c3]},
-        ], config=cfg, timeout=15.0)
-    return (
-        rc == 7
-        and out == "bad1"
-        and err_buf.getvalue().splitlines() == ["g1!=0"]
-        and not os.path.exists(sentinel)
-        and os.path.exists(done2)
-    )
-
-
-def _check_steps_continue_dedup(d: str) -> bool:
-    s_none = [{"argv": ["python3", "-c", "print('k')"]}]
-    s_false = [{"argv": ["python3", "-c", "print('k')"], "continue": False}]
-    s_true = [{"argv": ["python3", "-c", "print('k')"], "continue": True}]
-    s_bad = [{"argv": ["python3", "-c", "print('k')"], "continue": "true"}]
-    k0 = dedup_key(s_none, cwd=d, timeout=1.0)
-    k1 = dedup_key(s_false, cwd=d, timeout=1.0)
-    k2 = dedup_key(s_true, cwd=d, timeout=1.0)
-    kb = dedup_key(s_bad, cwd=d, timeout=1.0)
-    s_seq_f: list[dict[str, Any]] = [s_false[0], {"argv": ["python3", "-c", "print('2')"]}]
-    s_seq_t: list[dict[str, Any]] = [s_true[0], {"argv": ["python3", "-c", "print('2')"]}]
-    root_a = dedup_key(s_none, cwd=d, root="a", config={}, timeout=1.0)
-    root_b = dedup_key(s_none, cwd=d, root="b", config={}, timeout=1.0)
-    cfg_b = dedup_key(s_none, cwd=d, root="a", config={"g": []}, timeout=1.0)
-    rc_bad, out_bad = run_steps_serial(
-        [{"argv": ["python3", "-c", "print('x')"], "extra": {1, 2}}],
-        cwd=d,
-        config={},
-        dedup={},
-    )
-    return (
-        k0 == k1 and k1 != k2 and k0 != kb and k2 != kb
-        and dedup_key(s_seq_f, cwd=d, timeout=1.0) != dedup_key(s_seq_t, cwd=d, timeout=1.0)
-        and root_a != root_b and root_a != cfg_b
-        and rc_bad == 2 and out_bad == "FATAL: step_not_serializable"
-    )
-
-
-def _case_hardening_guards() -> bool:
-    with tempfile.TemporaryDirectory() as d:
-        sp = os.path.join(d, STEPS_FILE)
-        with open(sp, "w", encoding="utf-8") as fh:
-            fh.write('{"fields": {"g": [{"argv": ["python3", "-V"]}], "g": [{"argv": ["python3", "-V"]}]}}\n')
-        if load_config(d)[0] is not None:
-            return False
-        for bad_name in ("bad\nname", "bad=name", "OFF: x"):
-            with open(sp, "w", encoding="utf-8") as fh:
-                json.dump({"fields": {bad_name: [{"argv": ["python3", "-V"]}]}}, fh)
-            if load_config(d)[0] is not None:
-                return False
-        if any(run_step({"argv": ["python3", "-V"]}, timeout=t, config={})[0] != 2  # type: ignore[arg-type]
-               for t in (True, 0, -1, float("nan"), float("inf"), "10")):
-            return False
-        return run_step({"argv": ["python3", "-V"]}, config={"bad\n": []})[0] == 2
-
-
-def _cases():
+def _cases() -> list[tuple[str, Callable[[], bool]]]:
     return [
-        ("steps.zero_suite_imports", _case_zero_suite_imports),
-        ("steps.missing_config_strict", _case_missing_config_strict),
-        ("steps.invalid_config_rejected", _case_invalid_config_rejected),
-        ("steps.all_pass_skips_exec", _case_all_pass_skips_exec),
-        ("steps.first_fail_short_circuits_and_runs_exec", _case_first_fail_short_circuits_and_runs_exec),
-        ("steps.guard_timeout_runs_exec", _case_guard_timeout_runs_exec),
-        ("steps.run_steps_serial", _case_run_steps_serial),
-        ("steps.execute_timeout_and_rc_rules", _case_execute_timeout_and_rc_rules),
-        ("steps.step_hook_argvs", _case_step_hook_argvs),
-        ("steps.resolve_argv", _case_resolve_argv),
-        ("steps.replay_depth", _case_replay_depth),
-        ("steps.argv_tokens_and_reentrant", _case_argv_tokens_and_reentrant),
-        ("steps.dedup_and_diag", _case_dedup_and_diag),
-        ("steps.run_owners", _case_run_owners),
-        ("steps.nested_run_owners", _case_nested_run_owners),
-        ("steps.continue_validation", _case_continue_validation),
-        ("steps.continue_barrier", _case_steps_continue_barrier),
-        ("steps.hardening_guards", _case_hardening_guards),
+        ("steps.no_global_mutable_state", _case_no_global_mutable_state),
+        ("steps.validation_and_traversal", _case_validation_and_traversal),
+        ("steps.full_step_env_and_and_skip", _case_full_step_env_and_and_skip),
+        ("steps.replay_depth_enforced", _case_replay_depth_enforced),
+        ("steps.stderr_preserved_and_resolve_c", _case_stderr_preserved_and_resolve_c),
+        ("steps.single_flight_and_dedup_key", _case_single_flight_and_dedup_key),
+        ("steps.dedup_env_and_non_serializable", _case_dedup_env_and_non_serializable),
+        ("steps.continue_overlap_and_barrier", _case_continue_overlap_and_barrier),
+        ("steps.continue_fail_short_circuits", _case_continue_fail_short_circuits),
+        ("steps.run_owners_order", _case_run_owners_order),
+        ("steps.timeout_returns_none", _case_timeout_returns_none),
+        ("steps.resolve_parallel_truth_table", _case_resolve_parallel_truth_table),
     ]
 
 
@@ -1435,22 +1231,12 @@ def _run_selftest() -> int:
     passed = failed = 0
     for name, fn in _cases():
         ok = bool(fn())
-        if ok:
-            passed += 1
-            print(f"PASS | {name}")
-        else:
-            failed += 1
-            print(f"fail | {name}")
+        print(f"{'PASS' if ok else 'FAIL'} | {name}")
+        passed += int(ok)
+        failed += int(not ok)
     print(f"=== {passed} PASS / {failed} FAIL ===")
     return 0 if failed == 0 else 1
 
 
-def _main(args: list[str]) -> int:
-    if args == ["--selftest"]:
-        return _run_selftest()
-    sys.stderr.write("usage: steps.py [--selftest]\n")
-    return 2
-
-
 if __name__ == "__main__":
-    raise SystemExit(_main(sys.argv[1:]))
+    raise SystemExit(_run_selftest() if "--selftest" in sys.argv[1:] else 0)

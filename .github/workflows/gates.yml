@@ -1,6 +1,6 @@
 # 事实新鲜度与全部闸门的正面 CI 落点（issue #4 ②）。
 #
-# zreflect/hook.py 生成的 pre-commit 只装在跑过 hook.py --chain 的机器上，且可被
+# pre-commit hook 只装在手工接入了 hook.py.tmpl 的机器上，且可被
 # `git commit --no-verify` 跳过 —— 只在自己方便时生效的闸门 = 本仓最擅长的那种
 # 「从未跑过的闸门」。这里正面执行与本地 hook 同一条判据。
 #

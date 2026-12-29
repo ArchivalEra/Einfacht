@@ -562,7 +562,7 @@ RULES = (
          "declarative import boundary matrix: pure `knobs.py` (no `ast`), no non-gate importing a gate, and one-way `_LAYER_RANK` DAG",
          _rule_steps("module_boundaries")),
     Rule("hook_not_a_gate",
-         "`zreflect/hook.py` is a hook adapter, never scheduled in `REFLECT_GATES` or declaring `GATE`",
+         "`hook.py` is a hook adapter, never scheduled in `REFLECT_GATES` or declaring `GATE`",
          _rule_steps("hook_not_a_gate")),
     Rule("gate_and_module_disjoint",
          "no file is both a scheduled gate in `REFLECT_GATES` and a core platform module (nor declares both `GATE` and `MODULE`)",

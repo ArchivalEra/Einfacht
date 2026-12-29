@@ -266,10 +266,7 @@ def _snapshot_files(paths: list[Path]) -> dict[Path, bytes | None]:
 def _inject_refresh_failure(dst: Path) -> Path | None:
     (dst / "FACTS.json").write_text("{corrupt-json", encoding="utf-8")
     hook_p = dst / "reflect-local" / "hook.py"
-    if hook_p.is_file():
-        return hook_p
-    z_hook = dst / "zreflect" / "hook.py"
-    return z_hook if z_hook.is_file() else None
+    return hook_p if hook_p.is_file() else None
 
 
 def _run_rollback_check(repo_root: Path, from_ref: str, to_dir: Path, mode: str) -> None:

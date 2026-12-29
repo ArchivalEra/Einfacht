@@ -32,7 +32,7 @@ default 2 seconds): connect against a dead port waits until the end of
 time -- that is the probe's own failure mode and must be decoupled from
 the thing being probed (the same lesson as "probes stay off the boot path").
 
-**Scheduled in flat `REFLECT_GATES`**: `zreflect/hook.py` invokes
+**Scheduled in flat `REFLECT_GATES`**: `harness.py --run-all` invokes
 `harness.py --run-all` at commit (`doctor.py` stays `OFF` unless enabled by
 removing it from `REFLECT_OFF_GATES` and configuring `doctor.json`). It is
 scheduled in `knobs.json` under `REFLECT_GATES`, or run by hand before work

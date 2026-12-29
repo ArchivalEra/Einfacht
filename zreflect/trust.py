@@ -1123,20 +1123,7 @@ def cmd_migrate(argv=()):
 
 
 def _fs_hook_rel(dst):
-    if os.path.isfile(os.path.join(dst, "zreflect", "hook.py")):
-        return "zreflect/hook.py"
     return f"{knobs.dir_name('REFLECT_LOCAL_DIR', dst)}/hook.py"
-
-
-def _needs_hook_refresh(dst):
-    hook_p, _prev = _fs_git_hook_paths(dst)
-    if not (hook_p and os.path.isfile(hook_p)):
-        return False
-    try:
-        with open(hook_p, encoding="utf-8", errors="replace") as fh:
-            return "hook.py" in fh.read()
-    except OSError:
-        return False
 
 
 def _has_legacy_gates_dict(dst):
@@ -1171,14 +1158,6 @@ def _post_upgrade_refresh(dst):
         if r.returncode != 0:
             sys.stderr.write(r.stderr or r.stdout)
             return r.returncode
-    hook_py = os.path.join(dst, _fs_hook_rel(dst))
-    if os.path.isfile(hook_py) and _needs_hook_refresh(dst):
-        hr = subprocess.run([sys.executable, hook_py, "--chain"], cwd=dst, env=sub_env,
-                            capture_output=True, text=True, check=False,
-                            timeout=60, encoding="utf-8", errors="replace")
-        if hr.returncode != 0:
-            sys.stderr.write(hr.stderr or hr.stdout)
-            return hr.returncode
     return 0
 
 
@@ -2144,7 +2123,7 @@ def _selftest_happy_upgrade():
         os.makedirs(os.path.join(dst, "zreflect"))
         os.makedirs(os.path.join(dst, "reflect-local"))
         dst_hook = os.path.join(dst, "reflect-local", "hook.py")
-        shutil.copy2(os.path.join(knobs.zdir(), "hook.py"), dst_hook)
+        shutil.copy2(os.path.join(knobs.zdir(), "hook.py.tmpl"), dst_hook)
         _mk_git_repo(dst)
         subprocess.run([sys.executable, _FACTS_REL, "--init"], cwd=src,
                        env=dict(os.environ, GATE_REPO=src), capture_output=True, check=False)
@@ -2769,16 +2748,14 @@ def _selftest_suite_security_hardening():
         os.makedirs(os.path.join(hook_rt, "zreflect"))
         os.makedirs(os.path.join(hook_rt, ".git", "hooks"))
         open(os.path.join(hook_rt, _FACTS_REL), "w", encoding="utf-8").write("# stub\n")
-        open(os.path.join(hook_rt, "zreflect", "hook.py"), "w", encoding="utf-8").write("# stub\n")
-        open(os.path.join(hook_rt, ".git", "hooks", "pre-commit"), "w", encoding="utf-8").write("#!/bin/sh\n# hook.py\n")
         calls: list[dict] = []
         def _rec_refresh(cmd, **kw):
             if isinstance(cmd, list) and cmd[:1] == ["git"]:
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
             calls.append(kw)
-            return subprocess.CompletedProcess(cmd, 0 if len(calls) == 1 else 7, stdout="", stderr="err\n")
+            return subprocess.CompletedProcess(cmd, 7, stdout="", stderr="err\n")
         with patch.object(subprocess, "run", side_effect=_rec_refresh), patch.object(sys.modules[__name__], "_has_git", return_value=True):
-            if _post_upgrade_refresh(hook_rt) != 7 or len(calls) != 2 or any(c.get("timeout") != 60 for c in calls):
+            if _post_upgrade_refresh(hook_rt) != 7 or len(calls) != 1 or calls[0].get("timeout") != 60:
                 return False
         if hasattr(os, "symlink"):
             ext = os.path.join(rt, "outside_pkg")

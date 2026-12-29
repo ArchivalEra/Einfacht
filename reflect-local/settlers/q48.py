@@ -19,7 +19,7 @@ def main() -> int:
         f for f in ("README.md", "README.zh.md", "README.de.md")
         if "cryptography" not in pathlib.Path(f).read_text(encoding="utf-8")
     ]
-    return 0 if (not leaked and pathlib.Path("zreflect/hook.py").is_file() and not bad_docs and not miss_crypto) else 1
+    return 0 if (not leaked and pathlib.Path("zreflect/hook.py.tmpl").is_file() and not bad_docs and not miss_crypto) else 1
 
 
 if __name__ == "__main__":
