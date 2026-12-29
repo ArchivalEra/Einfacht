@@ -270,8 +270,9 @@ def _dedup_runner(fn):
             return cached
         res: tuple[int | None, str] | None = None
         try:
-            res = fn(cmd)
-            return res
+            out = fn(cmd)
+            res = out
+            return out
         finally:
             assert ev is not None
             with lock:

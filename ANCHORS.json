@@ -1,8 +1,9 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "076772400d9df482cb109f4c23594653c1d28ba8e9e09a7e0ab10a431346155b",
+  "knobs_sha256": "7d3f10bfe209614745200b026889a4d080a173c0d043a137959a557f9e79572c",
   "local_scripts": {
     "reflect-local/authors.py": "89d7631ab46db8e913b0f5397120f0276f39c88030671536755f796d2e6043ad",
+    "reflect-local/check_act.py": "7ff41e53151db432fdb7f45c271b9de947592db601e3e03973102d3fc8067a37",
     "reflect-local/check_cache.py": "9747b57834e7b6610d571493a33fa3cb6d29c6810301b53810f2184f8cd3392e",
     "reflect-local/check_parallel.py": "0565ea5238a7cfdacc7dcb66fa543565ba795e7bb69a6587684b2b1a5dbce7bf",
     "reflect-local/principles.json": "3f1ca51cc0f3d52f92e2496a6cfb7c76611769b07513bb59462cc84a342918eb",
@@ -57,7 +58,7 @@
     "reflect-local/verify_upgrade.py": "5357a9583c1aa001811f7b899f62465d968a78cb4631e7eea692a070105eeb14"
   },
   "policy_files": {
-    "reflect-local/ruff.toml": "b5edd1a51d44bba8f0b42e348a36d11cf67035bf051b3dd00079556011675499",
+    "reflect-local/ruff.toml": "63e817576b8d243014ef85084d10f1b183658c093aa6ad7754e1caa6e38617d1",
     "secrets.json": "843fd5bf5858c5ee84d29e5f39d425fe64328551aafc81febd067fbff2d470ae",
     "steps.json": "8c5817ffb0cb8ca028f225641ec459abe9f6c218eb391b1cb6e607a3b5f1e69f"
   },
@@ -124,7 +125,7 @@
   "revoked_ids": [],
   "schema": 2,
   "suite_seq": 52,
-  "suite_tree_sha256": "4ee7020584b441057f526a1cfe40b57801421372b0890df50926c55a1fc93737",
+  "suite_tree_sha256": "5ec3a5028883d66cb734cb898702341de507001272e595592f3d6421b957454c",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

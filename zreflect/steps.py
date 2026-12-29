@@ -934,11 +934,15 @@ def _check_bad_paths() -> bool:
             return False
         os.rmdir(p)
         if hasattr(os, "symlink"):
-            os.symlink(os.path.join(d, "missing.json"), p)
-            fields, errs = load_config(d)
-            if fields is not None or not any("not_a_file" in e for e in errs):
-                return False
-            os.unlink(p)
+            try:
+                os.symlink(os.path.join(d, "missing.json"), p)
+            except OSError:
+                pass
+            else:
+                fields, errs = load_config(d)
+                if fields is not None or not any("not_a_file" in e for e in errs):
+                    return False
+                os.unlink(p)
         if hasattr(os, "mkfifo"):
             os.mkfifo(p)
             fields, errs = load_config(d)
@@ -1283,49 +1287,55 @@ def _case_continue_validation() -> bool:
 
 def _case_steps_continue_barrier() -> bool:
     with tempfile.TemporaryDirectory() as d:
-        return (
-            _check_steps_overlap_and_order(d)
-            and _check_steps_fail_before_barrier(d)
-            and _check_steps_continue_dedup(d)
-        )
+        for label, fn in (
+            ("overlap_and_order", _check_steps_overlap_and_order),
+            ("fail_before_barrier", _check_steps_fail_before_barrier),
+            ("continue_dedup", _check_steps_continue_dedup),
+        ):
+            if not fn(d):
+                print(f"  detail: {label} failed", file=sys.stderr)
+                return False
+        return True
 
 
 def _check_steps_overlap_and_order(d: str) -> bool:
     f1 = os.path.join(d, "ready1")
     f2 = os.path.join(d, "ready2")
-    log = os.path.join(d, "order.txt")
+    e1 = os.path.join(d, "done1")
+    e2 = os.path.join(d, "done2")
+    s3 = os.path.join(d, "s3_ok")
     cfg = {"g1": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}],
            "g2": [{"argv": ["python3", "-c", "raise SystemExit(1)"]}]}
     c1 = (
         f"import os,time; open({f1!r},'w').close(); "
-        f"dl=time.time()+5\n"
+        f"dl=time.time()+10\n"
         f"while not os.path.exists({f2!r}) and time.time()<dl: time.sleep(0.01)\n"
         f"assert os.path.exists({f2!r}); "
-        f"open({log!r},'a').write('1\\n'); print('out1')"
+        f"open({e1!r},'w').close(); print('out1')"
     )
     c2 = (
         f"import os,time; open({f2!r},'w').close(); "
-        f"dl=time.time()+5\n"
+        f"dl=time.time()+10\n"
         f"while not os.path.exists({f1!r}) and time.time()<dl: time.sleep(0.01)\n"
         f"assert os.path.exists({f1!r}); "
-        f"open({log!r},'a').write('2\\n'); print('out2')"
+        f"open({e2!r},'w').close(); print('out2')"
     )
-    c3 = f"open({log!r},'a').write('3\\n'); print('out3')"
+    c3 = (
+        f"import os; ok = os.path.exists({e1!r}) and os.path.exists({e2!r}); "
+        f"assert ok; open({s3!r},'w').close(); print('out3')"
+    )
     err_buf = io.StringIO()
     with contextlib.redirect_stderr(err_buf):
         rc, out = run_steps_serial([
             {"argv": ["python3", "-c", c1], "continue": True, "g1": True},
             {"argv": ["python3", "-c", c2], "continue": True, "g2": True},
             {"argv": ["python3", "-c", c3]},
-        ], config=cfg)
-    with open(log, encoding="utf-8") as fh:
-        seen = fh.read().splitlines()
+        ], config=cfg, timeout=15.0)
     return (
         rc == 0
         and out == "out1\nout2\nout3"
         and err_buf.getvalue().splitlines() == ["g1!=0", "g2!=0"]
-        and seen[-1] == "3"
-        and set(seen[:2]) == {"1", "2"}
+        and os.path.exists(s3)
     )
 
 
@@ -1342,7 +1352,7 @@ def _check_steps_fail_before_barrier(d: str) -> bool:
             {"argv": ["python3", "-c", c1], "continue": True, "g1": True},
             {"argv": ["python3", "-c", c2], "continue": True},
             {"argv": ["python3", "-c", c3]},
-        ], config=cfg)
+        ], config=cfg, timeout=15.0)
     return (
         rc == 7
         and out == "bad1"

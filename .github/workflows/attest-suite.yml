@@ -28,7 +28,7 @@ jobs:
           check-latest: true
       - name: Verify suite seal integrity and README sync before attesting
         run: |
-          python -m pip install --quiet cryptography
+          python -m pip install --quiet 'cryptography==51.0.1'
           python zreflect/trust.py --verify-seal
           python zreflect/check_readme_sync.py
       - name: Verify seal version monotonicity against parent commit
