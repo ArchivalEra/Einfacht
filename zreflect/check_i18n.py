@@ -220,12 +220,7 @@ def _string_literals(tree, doc_nodes):
 
 def _default_source_paths():
     base = knobs.zdir()
-    paths = list(knobs.py_sources(base))
-    tmpl = os.path.join(base, "hook.py.tmpl")
-    if os.path.isfile(tmpl):
-        with open(tmpl, encoding="utf-8", errors="replace") as fh:
-            paths.append(("hook.py.tmpl", fh.read()))
-    return paths
+    return list(knobs.py_sources(base))
 
 
 def used_codes(paths=None):

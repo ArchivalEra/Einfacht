@@ -10,7 +10,7 @@
 #   TID251/TID253  banned APIs & banned module-level imports (configured below)
 #
 # CI (.github/workflows/gates.yml) reads this same file:
-#   python3 -m ruff check .
+#   python3 -m ruff check --config reflect-local/ruff.toml .
 
 line-length = 100
 target-version = "py311"

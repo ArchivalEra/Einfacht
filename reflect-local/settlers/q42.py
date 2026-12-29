@@ -69,7 +69,7 @@ def _check_upgrade_rollback() -> bool:
 
 
 def main() -> int:
-    ruff_cfg = tomllib.loads(pathlib.Path("ruff.toml").read_text(encoding="utf-8"))
+    ruff_cfg = tomllib.loads(pathlib.Path("reflect-local/ruff.toml").read_text(encoding="utf-8"))
     gates_yml = pathlib.Path(".github/workflows/gates.yml").read_text(encoding="utf-8")
     ok_r01 = "argv" in inspect.signature(trust._cmd_keygen).parameters
     ok_r08 = _check_run_steps_serial()

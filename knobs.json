@@ -25,5 +25,6 @@
   "REFLECT_OFF_GATES": "doctor.py",
   "REFLECT_PARALLEL": true,
   "REFLECT_READMES": "README.md,README.zh.md,README.de.md",
-  "REFLECT_REPLAY_TIMEOUT": "180"
+  "REFLECT_REPLAY_TIMEOUT": "180",
+  "REFLECT_RUFF": "reflect-local/ruff.toml"
 }

@@ -25,19 +25,19 @@ Coding agents love saying "all checks passed" and "numbers updated." Einfacht is
 Requires Python 3.11+ (stdlib only for core checks). Run from your target repository root:
 
 ```bash
-# 1. Copy the sealed suite and ruff config from your Einfacht checkout
-cp -r /path/to/Einfacht/zreflect /path/to/Einfacht/ruff.toml .
+# 1. Copy the sealed suite from your Einfacht checkout
+cp -r /path/to/Einfacht/zreflect .
 
-# 2. Scaffold config, questions/, and reflect-local/hook.py (never overwrites existing files)
+# 2. Scaffold config and questions/ (never overwrites existing files)
 python3 zreflect/facts.py --init
 
 # 3. Install the reversible pre-commit chain wrapper (leaves core.hooksPath untouched)
-python3 reflect-local/hook.py --chain
+python3 zreflect/hook.py --chain
 ```
 
 Optional:
 - **Trust & approvals**: `pip install cryptography` then `python3 zreflect/trust.py --init --pub /path/to/signing_pub.pem`
-- **Upgrades later**: never hand-copy `zreflect/`; run `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .`
+- **Upgrades later**: requires `gh` CLI and `cryptography`; never hand-copy `zreflect/`. Run the caller's `python3 zreflect/trust.py --upgrade /path/to/Einfacht --repo .` (verifies OIDC provenance before supervised two-phase handoff). Running `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .` directly requires out-of-band `gh attestation verify` first.
 
 ## 📘 Single manual & pluggable trust
 

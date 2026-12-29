@@ -25,19 +25,19 @@ Coding Agent 最擅长说“全部测试已通过”“数字已同步更新”�
 需要 Python 3.11+（核心检查仅用标准库）。在目标仓库根目录执行：
 
 ```bash
-# 1. 从 Einfacht 复制封缄核心与 ruff 配置
-cp -r /path/to/Einfacht/zreflect /path/to/Einfacht/ruff.toml .
+# 1. 从 Einfacht 复制封缄核心
+cp -r /path/to/Einfacht/zreflect .
 
-# 2. 生成初始配置、questions/ 与 reflect-local/hook.py（不覆盖已有文件）
+# 2. 生成初始配置与 questions/（不覆盖已有文件）
 python3 zreflect/facts.py --init
 
 # 3. 安装可逆的 pre-commit 链式包装器（不改 core.hooksPath）
-python3 reflect-local/hook.py --chain
+python3 zreflect/hook.py --chain
 ```
 
 可选：
 - **启用签批与校验**：`pip install cryptography`，然后运行 `python3 zreflect/trust.py --init --pub /path/to/signing_pub.pem`
-- **后续升级**：不要手工覆盖 `zreflect/`；运行 `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .`
+- **后续升级**：前置依赖 `gh` CLI 与 `cryptography`；不要手工覆盖 `zreflect/`。优先运行当前仓的 `python3 zreflect/trust.py --upgrade /path/to/Einfacht --repo .`（先校验 OIDC 证明，再执行受监督的双阶段切换）。若直接运行 `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .`，须先在带外完成 `gh attestation verify`。
 
 ## 📘 唯一手册与可插拔签批
 

@@ -67,7 +67,7 @@ def _slim_and_config_ok():
 
 
 def _ruff_tidy_ok():
-    cfg = tomllib.loads(pathlib.Path("ruff.toml").read_text(encoding="utf-8"))
+    cfg = tomllib.loads(pathlib.Path("reflect-local/ruff.toml").read_text(encoding="utf-8"))
     select = cfg.get("lint", {}).get("select", [])
     ignores = set(cfg.get("lint", {}).get("ignore", []))
     tidy = cfg.get("lint", {}).get("flake8-tidy-imports", {})

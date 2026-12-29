@@ -21,7 +21,6 @@
 !/knobs.json
 !/icon.svg
 !/secrets.json
-!/ruff.toml
 
 # ---- tracked directories (their own rules below) ----
 !/zreflect/

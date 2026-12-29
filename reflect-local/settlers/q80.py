@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0, "zreflect")
 import doc  # noqa: E402
 
-hk = pathlib.Path("reflect-local/hook.py").read_text(encoding="utf-8")
+hk = pathlib.Path("zreflect/hook.py").read_text(encoding="utf-8")
 d_src = pathlib.Path("zreflect/doc.py").read_text(encoding="utf-8")
 f_src = pathlib.Path("zreflect/facts.py").read_text(encoding="utf-8")
 h_src = pathlib.Path("zreflect/harness.py").read_text(encoding="utf-8")

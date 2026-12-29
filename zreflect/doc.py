@@ -446,7 +446,7 @@ def boundary_problems(kind, root=None):
         return _module_boundary_problems(zdir, root=base) if os.path.isdir(zdir) else []
     ldir = os.path.join(base, knobs.dir_name("REFLECT_LOCAL_DIR", base))
     if kind == "hook_not_a_gate":
-        cands = [os.path.join(ldir, "hook.py"), os.path.join(zdir, "hook.py.tmpl")]
+        cands = [os.path.join(zdir, "hook.py"), os.path.join(ldir, "hook.py")]
         hits = [os.path.relpath(p, base) for p in cands if os.path.isfile(p) and "GATE" in _top_decl_names(p)]
         gate_rels = set(knobs.gate_scripts(base))
         hits.extend(
@@ -562,7 +562,7 @@ RULES = (
          "declarative import boundary matrix: pure `knobs.py` (no `ast`), no non-gate importing a gate, and one-way `_LAYER_RANK` DAG",
          _rule_steps("module_boundaries")),
     Rule("hook_not_a_gate",
-         "`reflect-local/hook.py` is a hook adapter, never scheduled in `REFLECT_GATES` or declaring `GATE`",
+         "`zreflect/hook.py` is a hook adapter, never scheduled in `REFLECT_GATES` or declaring `GATE`",
          _rule_steps("hook_not_a_gate")),
     Rule("gate_and_module_disjoint",
          "no file is both a scheduled gate in `REFLECT_GATES` and a core platform module (nor declares both `GATE` and `MODULE`)",

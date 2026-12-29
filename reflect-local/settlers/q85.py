@@ -13,7 +13,7 @@ retired = (
     "contracts/forbid-run-steps-timeout.yml",
 )
 retired_gone = all(not pathlib.Path(p).exists() for p in retired)
-cfg = tomllib.loads(pathlib.Path("ruff.toml").read_text(encoding="utf-8"))
+cfg = tomllib.loads(pathlib.Path("reflect-local/ruff.toml").read_text(encoding="utf-8"))
 select = cfg.get("lint", {}).get("select", [])
 tidy = cfg.get("lint", {}).get("flake8-tidy-imports", {})
 ruff_ok = (

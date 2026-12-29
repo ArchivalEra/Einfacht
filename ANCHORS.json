@@ -1,17 +1,16 @@
 {
   "approver_pub": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAvf9ckQEI6CkK30ookgtqjT6I3H0PXzo6ov25212pyDQ=\n-----END PUBLIC KEY-----\n",
-  "knobs_sha256": "fc1f4d9db682f52836787c73178c2551a523bdc718d259cbd71645854572b572",
+  "knobs_sha256": "496245568cc4ff2702235da28b869a1d3382c52bcfbef04ae87355f4fac5e9f8",
   "local_scripts": {
     "reflect-local/authors.py": "89d7631ab46db8e913b0f5397120f0276f39c88030671536755f796d2e6043ad",
     "reflect-local/check_parallel.py": "30665c2dafc46afde8d341c1168a89be3e339f99aee1a95d37fb21f26954078b",
-    "reflect-local/hook.py": "26757505c7ce99de034c25ef1b5161c4d635e6767fa8cd8a726e586874167f29",
     "reflect-local/principles.json": "3f1ca51cc0f3d52f92e2496a6cfb7c76611769b07513bb59462cc84a342918eb",
     "reflect-local/settlers/q18.py": "433fe1de8b2bbba5f44774a4d1530093bd8c6d786aeee631efb04b6f0e3c13b5",
     "reflect-local/settlers/q20.py": "a0ab2c30a4e5f7d12f3efc5905bb40f127801beb8f69639263dad070ea5fe2ee",
-    "reflect-local/settlers/q42.py": "fd92d0d4d467fe7d58d13f9dc4861d8018b118cb5bd8ec521d6ada68a44d7b1e",
+    "reflect-local/settlers/q42.py": "5b6b6c7d3b2124eac75f614d6f21be322283a9d501d71d4984217f18ce0de0d4",
     "reflect-local/settlers/q46.py": "f67552fde8931eb404cd7f51545a9a04a9663efbf41886c50b3f4a09002868b5",
     "reflect-local/settlers/q47.py": "2a72939a87779ad56fd4daf577cb33bd0b1d3d58c4251ac8d389caaf666da43b",
-    "reflect-local/settlers/q48.py": "a95e429271c4e0f71bf21b71a747c96656dfcbf58bd139b4b6a3c6093c033197",
+    "reflect-local/settlers/q48.py": "f3efcf03e1c13d18b463a16efe0f4b4ca7d7d217a7ae0e31c4be11cf97d815f5",
     "reflect-local/settlers/q49.py": "87e6e8e8a06360cc2fa732df33ad20a7e14ef22ff4d907679d7e6f0b2fe0088d",
     "reflect-local/settlers/q50.py": "415e8e8eb5ba64735e8414239cfca4d691c00906cab7ac1dd1953a93de8b9469",
     "reflect-local/settlers/q51.py": "44a169c9c050feac9c41c82b922094ff5241e7166609fd672d7ba19476bdc0a3",
@@ -42,21 +41,23 @@
     "reflect-local/settlers/q77.py": "940d1ea2b4321d115cc9e603e2aafd068b2edd1d177fb8ed59a24a217e3a38c0",
     "reflect-local/settlers/q78.py": "4ed4d82774e6116d0a582c58f361ea5a8bd6a848a5c96109fec65efd7a361828",
     "reflect-local/settlers/q79.py": "1e6138bf1dbce8665ebd1bea9b0452430e8275bdadbed79dddd0abc60314c91b",
-    "reflect-local/settlers/q80.py": "4e1afaadd7bb9cc7b781969278fcfef1acb2756bf46263f9e79a9040525bb273",
+    "reflect-local/settlers/q80.py": "5908efec5e339e7de933e1ce29cefc289c96dd81390f0db1fa413f24b4dda8ad",
     "reflect-local/settlers/q81.py": "72dd1431c5ca7555a08f34731d1907585e98db8b0808068577c3f38667eb1cd6",
     "reflect-local/settlers/q82.py": "54e38688177cbf6428cc840838e50d6671ab5815693de488593111052946c392",
     "reflect-local/settlers/q83.py": "de90f8278885e91d758995c4aa7a25c4aaa99296d8ac8df8f0124ad6f1f4045b",
     "reflect-local/settlers/q84.py": "4497f696b2178cdb5b99ae3b2826cde7d7b54de4620be733a05046834f95c12d",
-    "reflect-local/settlers/q85.py": "49ae729a47233302daa6f90df00fe48780a568659995bea5e87329a135de248a",
+    "reflect-local/settlers/q85.py": "de9bca0890c1f4889c91acbac38c8a448ff3a1f8882a3031cb0d104e807a8029",
     "reflect-local/settlers/q86.py": "fe965728225f58b4593f313b75c9811b05c97993ba867cacf7053f8fd341444f",
-    "reflect-local/settlers/q87.py": "326a841a479c59ac89f392633b02e03fc3de9b894378a3b9e9f3655311dbf7dc",
+    "reflect-local/settlers/q87.py": "03fd5fc1f0187c728d247f5e727e3444c1979d5405331510cd0c65cfbaf25156",
     "reflect-local/settlers/q88.py": "b415e9d72ba9c001808b2e72047b82194a14e94fd95f5f949fc7a92c76ee2d5e",
-    "reflect-local/settlers/q89.py": "908c196ff1bf1b1085928d69e45a80c9377714c07591f1e61d43241896f623c9",
-    "reflect-local/settlers/q90.py": "105b632817d0359a5993566e85267574f8d32bdffa047788fccc81aa7a0764bf",
-    "reflect-local/settlers/q91.py": "09fee60a4767386a8426a928f37329d65da374741c957a058da1aa0d046da51d"
+    "reflect-local/settlers/q89.py": "6e63dc96beead8a673ae3e192efd8d268bde912e8416156fd333a5cd0079c2ee",
+    "reflect-local/settlers/q90.py": "c2e9730d1521db0b1dfe4d6a2fc5079bcd2601b81b8ef1a12d0ee77d95de9f18",
+    "reflect-local/settlers/q91.py": "09fee60a4767386a8426a928f37329d65da374741c957a058da1aa0d046da51d",
+    "reflect-local/verify_upgrade.py": "81361072d80a562d07c23e4f4d97ea495640d11c06cbc8d3d67ee8ac2d5a8195"
   },
   "policy_files": {
-    "secrets.json": "eec2659699907a76d7af0cfefe8792a36ff8ff40a4c9c985cbd017a1255ba939"
+    "reflect-local/ruff.toml": "b5edd1a51d44bba8f0b42e348a36d11cf67035bf051b3dd00079556011675499",
+    "secrets.json": "75dc3719130571fcfc867ae54ba5036598aaa3a53b1cc7620d6f947d2c5a46f0"
   },
   "questions": {
     "questions/18-harden-spec-gates-and-probes.md": "205d98e4d74d84604f4d801cb10a950076274a9abfa8111af9b538a9bb9022d4",
@@ -119,8 +120,8 @@
   "repo": "ArchivalEra/Einfacht",
   "revoked_ids": [],
   "schema": 2,
-  "suite_seq": 50,
-  "suite_tree_sha256": "0aeee019414e7692224ab065b58e353676a25e07b97ddadf2aa5f428abc26041",
+  "suite_seq": 51,
+  "suite_tree_sha256": "1e19729176cf2474a0dff1f1f4e91bb77e028c97bc2b6d4c74d2a6578f675cf3",
   "upstream_ref": "refs/heads/main",
   "upstream_repo": "ArchivalEra/Einfacht",
   "upstream_workflow": "ArchivalEra/Einfacht/.github/workflows/attest-suite.yml"

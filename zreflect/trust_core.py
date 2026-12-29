@@ -11,6 +11,7 @@ import steps
 from i18n import M, fatal, main_selftest_or
 
 ANCHOR_SCHEMA = 2
+SEAL_SCHEMA = 1
 ANCHORS_FILE = "ANCHORS.json"
 _KNOBS_JSON = "knobs.json"
 _SEAL_TARGET = "zreflect/SEAL.json"
@@ -24,8 +25,8 @@ ACTIVE_RECEIPT_ACTIONS = frozenset({
     SUITE_SWITCH_ACTION,
 })
 _NON_DELEGABLE_ACTIONS = (KEY_ROTATE_ACTION, SUITE_SWITCH_ACTION)
-CONTROLLED_FILES = frozenset({_KNOBS_JSON, steps.STEPS_FILE, "ruff.toml"})
-POLICY_KNOBS = ("REFLECT_SECRETS", "REFLECT_DOCTOR")
+CONTROLLED_FILES = frozenset({_KNOBS_JSON, steps.STEPS_FILE})
+POLICY_KNOBS = ("REFLECT_SECRETS", "REFLECT_DOCTOR", "REFLECT_RUFF")
 TRUSTED_UPSTREAM_REPO = "ArchivalEra/Einfacht"
 DEFAULT_UPSTREAM_WORKFLOW = f"{TRUSTED_UPSTREAM_REPO}/.github/workflows/attest-suite.yml"
 DEFAULT_UPSTREAM_REF = "refs/heads/main"
@@ -248,11 +249,12 @@ def _attest_cert_probs(cert, exp_repo, exp_wf, exp_ref, target):
     runner = cert.get("RunnerEnvironment")
     src_repo = cert.get("SourceRepository")
     src_ref = cert.get("SourceRepositoryRef")
-    signer_uri = cert.get("BuildSignerURI") or cert.get("SubjectAlternativeName") or ""
-    if ((runner and str(runner).lower() != "github-hosted")
-            or (src_repo and src_repo != exp_repo)
-            or (src_ref and src_ref != exp_ref)
-            or (signer_uri and not _workflow_matches(str(signer_uri), exp_wf, exp_ref))):
+    signer_uri = cert.get("BuildSignerURI") or cert.get("SubjectAlternativeName")
+    if (not isinstance(runner, str) or runner.strip().lower() != "github-hosted"
+            or not isinstance(src_repo, str) or not src_repo or src_repo != exp_repo
+            or not isinstance(src_ref, str) or not src_ref or src_ref != exp_ref
+            or not isinstance(signer_uri, str) or not signer_uri.strip()
+            or not _workflow_matches(signer_uri.strip(), exp_wf, exp_ref)):
         return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
     return []
 
@@ -266,10 +268,11 @@ def _attest_stmt_probs(stmt, seal_sha256, target):
     subjects = stmt.get("subject")
     if not isinstance(subjects, list) or not subjects:
         return [M("approval.hash_mismatch", target=target)]
-    if seal_sha256:
-        digests = {((s.get("digest") or {}).get("sha256") if isinstance(s, dict) else None) for s in subjects}
-        if seal_sha256 not in digests:
-            return [M("approval.hash_mismatch", target=target)]
+    if not isinstance(seal_sha256, str) or not seal_sha256:
+        return [M("approval.hash_mismatch", target=target)]
+    digests = {((s.get("digest") or {}).get("sha256") if isinstance(s, dict) else None) for s in subjects}
+    if seal_sha256 not in digests:
+        return [M("approval.hash_mismatch", target=target)]
     return []
 
 
@@ -584,8 +587,71 @@ def classify_suite_transition(head_anc, target_obj, *, target_workflow=None, tar
     }
 
 
+def eval_seal_schema(seal_d):
+    """Validate optional `seal_schema` and `min_upgrade_from` bounds on `SEAL.json`."""
+    if not isinstance(seal_d, dict):
+        return [M("seal.broken", path=_SEAL_TARGET)]
+    if "seal_schema" in seal_d:
+        s = seal_d["seal_schema"]
+        if isinstance(s, bool) or not isinstance(s, int) or not (1 <= s <= SEAL_SCHEMA):
+            return [M("seal.broken", path=_SEAL_TARGET)]
+    if "min_upgrade_from" in seal_d:
+        m = seal_d["min_upgrade_from"]
+        seq = safe_int(seal_d.get("suite_seq"), 0)
+        if isinstance(m, bool) or not isinstance(m, int) or seq is None or not (0 <= m <= seq):
+            return [M("seal.broken", path=_SEAL_TARGET)]
+    return []
+
+
+def _is_unsafe_rel(rel, unsafe_set):
+    if not isinstance(rel, str) or not rel or rel in unsafe_set:
+        return True
+    if rel.startswith("/") or "\\" in rel:
+        return True
+    if len(rel) >= 2 and rel[1] == ":" and rel[0].isalpha():
+        return True
+    return ".." in rel.split("/")
+
+
+def plan_retired_files(old_seal_files, new_seal_files, *, anchored_paths=(),
+                       disk_hashes=None, unsafe_paths=()):
+    """Purely classify files removed between `old_seal_files` and `new_seal_files`."""
+    old_map = old_seal_files if isinstance(old_seal_files, dict) else {}
+    new_map = new_seal_files if isinstance(new_seal_files, dict) else {}
+    anchored_set = set(anchored_paths or ())
+    unsafe_set = set(unsafe_paths or ())
+    plan: dict[str, list[str]] = {
+        "delete": [], "skip_modified": [], "skip_anchored": [], "skip_unsafe": [], "absent": [],
+    }
+    for rel in sorted(set(old_map) - set(new_map)):
+        if _is_unsafe_rel(rel, unsafe_set):
+            plan["skip_unsafe"].append(rel)
+        elif rel in anchored_set:
+            plan["skip_anchored"].append(rel)
+        elif disk_hashes is not None and (rel not in disk_hashes or disk_hashes[rel] is None):
+            plan["absent"].append(rel)
+        elif disk_hashes is not None and disk_hashes[rel] == old_map[rel]:
+            plan["delete"].append(rel)
+        else:
+            plan["skip_modified"].append(rel)
+    return plan
+
+
+def _classify_retired_knobs(knobs_d, src_registry, seal_d, retired_knobs):
+    raw_retired = retired_knobs if isinstance(retired_knobs, (list, dict)) else seal_d.get("retired_knobs")
+    if isinstance(raw_retired, (list, dict)):
+        ret_set = {k for k in raw_retired if isinstance(k, str)}
+        return sorted(k for k in knobs_d if isinstance(k, str) and k in ret_set)
+    if src_registry is None:
+        return []
+    return sorted(
+        k for k in knobs_d
+        if isinstance(k, str) and k.startswith("REFLECT_") and k not in src_registry
+    )
+
+
 def classify_compat(dst_anc, src_seal, *, dst_gates, src_gates, dst_knobs, src_registry,
-                    off_gates, target_workflow=None, target_ref=None):
+                    off_gates, target_workflow=None, target_ref=None, retired_knobs=None):
     """Purely compare consumer state against target suite (never blocks on retired knobs)."""
     anc = dst_anc if isinstance(dst_anc, dict) else {}
     seal_d = src_seal if isinstance(src_seal, dict) else {}
@@ -603,12 +669,8 @@ def classify_compat(dst_anc, src_seal, *, dst_gates, src_gates, dst_knobs, src_r
         old_seq = safe_int(anc.get("suite_seq"), 0) or 0
         new_seq = safe_int(seal_d.get("suite_seq"), 0) or 0
     knobs_d = dst_knobs or {}
-    retired_knobs = (
-        sorted(k for k in knobs_d if isinstance(k, str)
-               and k.startswith("REFLECT_") and k not in src_registry)
-        if src_registry is not None else []
-    )
-    carriers = [f"{k}={knobs_d[k]!r}" for k in retired_knobs if knobs_d.get(k) not in (None, "")]
+    retired_list = _classify_retired_knobs(knobs_d, src_registry, seal_d, retired_knobs)
+    carriers = [f"{k}={knobs_d[k]!r}" for k in retired_list if knobs_d.get(k) not in (None, "")]
     stale_off = sorted(g for g in (off_gates or ()) if src_gates and g not in src_gates)
     return {
         "direction": direction,
@@ -618,7 +680,7 @@ def classify_compat(dst_anc, src_seal, *, dst_gates, src_gates, dst_knobs, src_r
         "to_seq": new_seq,
         "added_gates": sorted(set(src_gates) - set(dst_gates)),
         "retired_gates": sorted(set(dst_gates) - set(src_gates)),
-        "retired_knobs": retired_knobs,
+        "retired_knobs": retired_list,
         "retired_carriers": carriers,
         "stale_off_gates": stale_off,
         "legacy_anchor_fields": legacy_anchor_fields(anc),
@@ -652,6 +714,10 @@ def _check_plan_locks(snapshot, base_anc, contract, *, repo_name, now,
     if tr is None:
         return None, False, [M("approval.anchors_broken")]
     switched = tr["kind"] in ("switch", "downgrade")
+    if not switched and "min_upgrade_from" in seal_d:
+        min_seq = safe_int(seal_d.get("min_upgrade_from"), None)
+        if min_seq is not None and tr["old_seq"] < min_seq:
+            return tr, switched, [M("trust.upgrade_too_old", old_seq=tr["old_seq"], min_seq=min_seq)]
     if switched and tr["prev_sw"] != tr["cur_sw"]:
         sw_probs = verify_receipt(
             snapshot.get("receipt_bundle"), repo_name=repo_name, action=SUITE_SWITCH_ACTION,
@@ -681,7 +747,8 @@ def _plan_pre_hook_clean(base_anc, dst_local_scripts, hook_rel):
 
 
 def _plan_result(compat, err, *, tr=None, contract=None, switched=False,
-                 seal_data=None, migrated=None, pre_hook_clean=False, hook_rel=None):
+                 seal_data=None, migrated=None, pre_hook_clean=False, hook_rel=None,
+                 retired_plan=None):
     return {
         "seal_data": seal_data,
         "transition": tr,
@@ -691,6 +758,9 @@ def _plan_result(compat, err, *, tr=None, contract=None, switched=False,
         "base_migrated_anchors": migrated,
         "pre_hook_clean": pre_hook_clean,
         "hook_rel": hook_rel,
+        "retired_plan": retired_plan if retired_plan is not None else {
+            "delete": [], "skip_modified": [], "skip_anchored": [], "skip_unsafe": [], "absent": [],
+        },
         "blocking_errors": (err,) if err is not None else (),
     }
 
@@ -727,6 +797,29 @@ def _plan_migrated_anchors(snapshot, contract, switched):
     )
 
 
+def _validate_plan_seal(snapshot):
+    seal_d = snapshot.get("src_seal")
+    if not isinstance(seal_d, dict) or not isinstance(seal_d.get("files"), dict):
+        return None, M("seal.broken", path=_SEAL_TARGET)
+    schema_probs = eval_seal_schema(seal_d)
+    if schema_probs:
+        return None, schema_probs[0]
+    seal_probs = eval_seal_files(seal_d.get("files"), snapshot.get("src_files") or {}, seal_d.get("tree_sha256"))
+    if seal_probs:
+        return None, seal_probs[0]
+    return seal_d, None
+
+
+def _plan_retired(snapshot, seal_d):
+    return plan_retired_files(
+        (snapshot.get("dst_seal") or {}).get("files"),
+        seal_d.get("files"),
+        anchored_paths=snapshot.get("dst_anchored_paths") or (),
+        disk_hashes=snapshot.get("dst_retired_hashes"),
+        unsafe_paths=snapshot.get("dst_retired_unsafe") or (),
+    )
+
+
 def plan_upgrade(snapshot, *, repo_name="", target_workflow=None, target_ref=None,
                  now=None, verify_sig_fn=None, verify_attest_fn=None):
     """Plan an upgrade/switch across seq 1..48; retired knobs are marked, never blocked/pruned."""
@@ -744,12 +837,10 @@ def plan_upgrade(snapshot, *, repo_name="", target_workflow=None, target_ref=Non
     unsafe = snapshot.get("unsafe_files") or ()
     if unsafe:
         return _plan_result(compat, unsafe[0], hook_rel=hook_rel)
-    seal_d = snapshot.get("src_seal")
-    if not isinstance(seal_d, dict) or not isinstance(seal_d.get("files"), dict):
-        return _plan_result(compat, M("seal.broken", path=_SEAL_TARGET), hook_rel=hook_rel)
-    seal_probs = eval_seal_files(seal_d.get("files"), snapshot.get("src_files") or {}, seal_d.get("tree_sha256"))
-    if seal_probs:
-        return _plan_result(compat, seal_probs[0], hook_rel=hook_rel)
+    seal_d, seal_err = _validate_plan_seal(snapshot)
+    if seal_err is not None or seal_d is None:
+        return _plan_result(compat, seal_err, hook_rel=hook_rel)
+    retired_plan = _plan_retired(snapshot, seal_d)
     contract = _resolve_plan_contract(
         base_anc, seal_d, snapshot.get("src_anchors"), target_workflow, target_ref,
     )
@@ -761,15 +852,18 @@ def plan_upgrade(snapshot, *, repo_name="", target_workflow=None, target_ref=Non
             verify_sig_fn=verify_sig_fn, verify_attest_fn=verify_attest_fn,
         )
         if lock_probs:
-            return _plan_result(compat, lock_probs[0], tr=tr, contract=contract, switched=switched, hook_rel=hook_rel)
+            return _plan_result(
+                compat, lock_probs[0], tr=tr, contract=contract, switched=switched,
+                hook_rel=hook_rel, retired_plan=retired_plan,
+            )
     migrated, mprobs = _plan_migrated_anchors(snapshot, contract, switched)
     if mprobs:
-        return _plan_result(compat, mprobs[0], hook_rel=hook_rel)
+        return _plan_result(compat, mprobs[0], hook_rel=hook_rel, retired_plan=retired_plan)
     return _plan_result(
         compat, None, tr=tr, contract=contract, switched=switched,
         seal_data=seal_d, migrated=migrated,
         pre_hook_clean=_plan_pre_hook_clean(base_anc, snapshot.get("dst_local_scripts") or {}, hook_rel),
-        hook_rel=hook_rel,
+        hook_rel=hook_rel, retired_plan=retired_plan,
     )
 
 
@@ -1266,16 +1360,98 @@ def _selftest_legacy_shapes_and_upgrade_plan():
     return _selftest_upgrade_plan_hook()
 
 
+def _selftest_retired_and_schema():
+    old_f = {
+        "zreflect/keep.py": "k1",
+        "zreflect/unmod.py": "u1",
+        "zreflect/mod.py": "m1",
+        "zreflect/anch.py": "a1",
+        "zreflect/absent.py": "x1",
+        "../escape.py": "e1",
+        "/abs/path.py": "e2",
+        "C:\\win\\path.py": "e3",
+        "zreflect/sym.py": "s1",
+    }
+    new_f = {"zreflect/keep.py": "k2"}
+    disk = {"zreflect/unmod.py": "u1", "zreflect/mod.py": "m_dirty", "zreflect/anch.py": "a1", "zreflect/sym.py": "s1"}
+    rp = plan_retired_files(old_f, new_f, anchored_paths=("zreflect/anch.py",), disk_hashes=disk, unsafe_paths=("zreflect/sym.py",))
+    retired_ok = rp == {
+        "delete": ["zreflect/unmod.py"],
+        "skip_modified": ["zreflect/mod.py"],
+        "skip_anchored": ["zreflect/anch.py"],
+        "skip_unsafe": ["../escape.py", "/abs/path.py", "C:\\win\\path.py", "zreflect/sym.py"],
+        "absent": ["zreflect/absent.py"],
+    }
+    rp_no_disk = plan_retired_files({"zreflect/a.py": "1"}, {})
+    no_disk_ok = rp_no_disk["skip_modified"] == ["zreflect/a.py"] and rp_no_disk["delete"] == []
+    schema_ok = (
+        eval_seal_schema({"files": {}}) == []
+        and eval_seal_schema({"seal_schema": 1, "suite_seq": 5, "min_upgrade_from": 3}) == []
+        and [p.code for p in eval_seal_schema({"seal_schema": 99})] == ["seal.broken"]
+        and [p.code for p in eval_seal_schema({"seal_schema": True})] == ["seal.broken"]
+        and [p.code for p in eval_seal_schema({"min_upgrade_from": True, "suite_seq": 5})] == ["seal.broken"]
+        and [p.code for p in eval_seal_schema({"min_upgrade_from": 6, "suite_seq": 5})] == ["seal.broken"]
+    )
+    files = {_T_FILE: sha256_text("a")}
+    seal_d = {
+        "seal_schema": 1, "min_upgrade_from": 20, "upstream_repo": TRUSTED_UPSTREAM_REPO,
+        "suite_seq": 48, "tree_sha256": compute_tree_sha(files), "files": files,
+    }
+    dst_anc = {
+        "schema": 2, "repo": _T_ORG, "approver_pub": "PUB", "upstream_repo": TRUSTED_UPSTREAM_REPO,
+        "upstream_workflow": DEFAULT_UPSTREAM_WORKFLOW, "upstream_ref": DEFAULT_UPSTREAM_REF,
+        "revoked_ids": [], "suite_seq": 19, "suite_tree_sha256": "t19", "knobs_sha256": "k19",
+        "local_scripts": {}, "questions": {},
+    }
+    too_old = plan_upgrade({
+        "src_seal": seal_d, "src_seal_sha256": "s48", "src_files": files,
+        "dst_anchors": dst_anc, "dst_head_anchors": dst_anc, "dst_seal": {"files": {"zreflect/old.py": "o1"}},
+        "dst_retired_hashes": {"zreflect/old.py": "o1"},
+    }, repo_name=_T_ORG)
+    upgrade_old_ok = (
+        [p.code for p in too_old["blocking_errors"]] == ["trust.upgrade_too_old"]
+        and too_old["retired_plan"]["delete"] == ["zreflect/old.py"]
+    )
+    compat_explicit = classify_compat(
+        dst_anc, dict(seal_d, retired_knobs={"REFLECT_EXP": None}),
+        dst_gates=(), src_gates=(), dst_knobs={"REFLECT_EXP": "1", "REFLECT_OTHER": "2"},
+        src_registry=set(), off_gates=(),
+    )
+    return retired_ok and no_disk_ok and schema_ok and upgrade_old_ok and compat_explicit["retired_knobs"] == ["REFLECT_EXP"]
+
+
+def _selftest_attest_fail_closed():
+    base_entry = _fake_gh_entry(digest="sealsha")
+    base_cert = dict(base_entry["verificationResult"]["signature"]["certificate"])
+    base_stmt = dict(base_entry["verificationResult"]["statement"])
+    no_runner = {k: v for k, v in base_cert.items() if k != "RunnerEnvironment"}
+    empty_signer = dict(base_cert, BuildSignerURI="")
+    no_repo = {k: v for k, v in base_cert.items() if k != "SourceRepository"}
+    no_ref = {k: v for k, v in base_cert.items() if k != "SourceRepositoryRef"}
+    return (
+        _attest_cert_probs(base_cert, TRUSTED_UPSTREAM_REPO, DEFAULT_UPSTREAM_WORKFLOW, DEFAULT_UPSTREAM_REF, _SEAL_TARGET) == []
+        and [p.code for p in _attest_cert_probs(no_runner, TRUSTED_UPSTREAM_REPO, DEFAULT_UPSTREAM_WORKFLOW, DEFAULT_UPSTREAM_REF, _SEAL_TARGET)] == ["approval.scope_mismatch"]
+        and [p.code for p in _attest_cert_probs(empty_signer, TRUSTED_UPSTREAM_REPO, DEFAULT_UPSTREAM_WORKFLOW, DEFAULT_UPSTREAM_REF, _SEAL_TARGET)] == ["approval.scope_mismatch"]
+        and [p.code for p in _attest_cert_probs(no_repo, TRUSTED_UPSTREAM_REPO, DEFAULT_UPSTREAM_WORKFLOW, DEFAULT_UPSTREAM_REF, _SEAL_TARGET)] == ["approval.scope_mismatch"]
+        and [p.code for p in _attest_cert_probs(no_ref, TRUSTED_UPSTREAM_REPO, DEFAULT_UPSTREAM_WORKFLOW, DEFAULT_UPSTREAM_REF, _SEAL_TARGET)] == ["approval.scope_mismatch"]
+        and _attest_stmt_probs(base_stmt, "sealsha", _SEAL_TARGET) == []
+        and [p.code for p in _attest_stmt_probs(base_stmt, None, _SEAL_TARGET)] == ["approval.hash_mismatch"]
+        and [p.code for p in _attest_stmt_probs(base_stmt, "", _SEAL_TARGET)] == ["approval.hash_mismatch"]
+    )
+
+
 def _cases():
     return [
         ("★ trust_core.migrate_4_laws", _selftest_migration),
         ("★ trust_core.static_contract_defaults", _selftest_static_contract),
         ("★ trust_core.seal_and_attestation", _selftest_seal_and_receipt),
+        ("★ trust_core.attest_fail_closed", _selftest_attest_fail_closed),
         ("★ trust_core.bundle_candidate_selection", _selftest_bundle_candidate_selection),
         ("★ trust_core.anchors_head_integrity", _selftest_anchors_integrity),
         ("★ trust_core.classify_suite_transition", _selftest_classify_transition),
         ("★ trust_core.hybrid_pq_dual_sig", _selftest_hybrid_pq),
         ("★ trust_core.legacy_shapes_and_upgrade_plan", _selftest_legacy_shapes_and_upgrade_plan),
+        ("★ trust_core.retired_files_and_seal_schema", _selftest_retired_and_schema),
     ]
 
 

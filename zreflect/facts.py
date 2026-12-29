@@ -459,16 +459,7 @@ def cmd_init(argv):
     for name in kept:
         print(str(M("facts.init_kept", name=name)))
     _init_questions_dir(root)
-    import shutil  # noqa: PLC0415
-
     import trust  # noqa: PLC0415
-    ldir_name = knobs.dir_name("REFLECT_LOCAL_DIR", root)
-    dst_hook = os.path.join(root, ldir_name, "hook.py")
-    src_hook = os.path.join(knobs.zdir(), "hook.py.tmpl")
-    if not os.path.isfile(dst_hook) and os.path.isfile(src_hook):
-        os.makedirs(os.path.dirname(dst_hook), exist_ok=True)
-        shutil.copy2(src_hook, dst_hook)
-        print(str(M("facts.init_created", name=ldir_name + "/hook.py")))
     _init_anchors_if_configured(root, trust)
     if created:
         print(str(M("facts.init_next")))
@@ -623,12 +614,7 @@ def _quiet(fn):
 
 
 def _hook_tmpl_synced():
-    tool = knobs.tool_repo()
-    src_tmpl = os.path.join(knobs.zdir(), "hook.py.tmpl")
-    real_hook = os.path.join(tool, knobs.dir_name("REFLECT_LOCAL_DIR", tool), "hook.py")
-    if not os.path.isfile(src_tmpl) or not os.path.isfile(real_hook):
-        return True
-    return open(src_tmpl, "rb").read() == open(real_hook, "rb").read()
+    return os.path.isfile(os.path.join(knobs.zdir(), "hook.py"))
 
 
 def _consumer_bootstrap_ok(d):
@@ -638,8 +624,7 @@ def _consumer_bootstrap_ok(d):
     if not _hook_tmpl_synced():
         return False
     shutil.copytree(knobs.zdir(), os.path.join(d, "zreflect"),
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "SUITE.sig.jsonl", "SEAL.json"))
-    shutil.copy2(os.path.join(knobs.tool_repo(), "ruff.toml"), os.path.join(d, "ruff.toml"))
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "SUITE.sig.jsonl", "SEAL.json"))
     _tree, err = trust.reseal([], force_all=True, root=d, zdir=os.path.join(d, "zreflect"))
     if err:
         return False
@@ -663,7 +648,7 @@ def _consumer_bootstrap_ok(d):
         suite_steps = [
             {"argv": ["{python}", "zreflect/facts.py", "--init"]},
             {"argv": ["{python}", "zreflect/facts.py"]},
-            {"argv": ["{python}", "reflect-local/hook.py", "--chain"]},
+            {"argv": ["{python}", "zreflect/hook.py", "--chain"]},
         ]
         rc, _out = steps_mod.run_steps_serial(
             suite_steps,
@@ -684,7 +669,8 @@ def _consumer_bootstrap_ok(d):
     finally:
         os.environ.clear()
         os.environ.update(saved_env)
-    return (os.path.isfile(os.path.join(d, "reflect-local", "hook.py"))
+    return (os.path.isfile(os.path.join(d, "zreflect", "hook.py"))
+            and not os.path.exists(os.path.join(d, "reflect-local", "hook.py"))
             and not os.path.exists(os.path.join(d, "reflect-local", "authors.py"))
             and not os.path.exists(os.path.join(d, "reflect-local", knobs.default("REFLECT_PRINCIPLES"))))
 

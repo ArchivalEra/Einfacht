@@ -25,19 +25,19 @@ Coding-Agents behaupten gern „alle Prüfungen bestanden“ und „Zahlen aktua
 Erfordert Python 3.11+ (nur Standardbibliothek für Kernprüfungen). Im Root des Ziel-Repositories ausführen:
 
 ```bash
-# 1. Versiegelten Kern und ruff-Konfiguration aus deinem Einfacht-Checkout kopieren
-cp -r /path/to/Einfacht/zreflect /path/to/Einfacht/ruff.toml .
+# 1. Versiegelten Kern aus deinem Einfacht-Checkout kopieren
+cp -r /path/to/Einfacht/zreflect .
 
-# 2. Grundkonfiguration, questions/ und reflect-local/hook.py anlegen (überschreibt nichts)
+# 2. Grundkonfiguration und questions/ anlegen (überschreibt nichts)
 python3 zreflect/facts.py --init
 
 # 3. Umkehrbaren pre-commit-Chain-Wrapper installieren (lässt core.hooksPath unberührt)
-python3 reflect-local/hook.py --chain
+python3 zreflect/hook.py --chain
 ```
 
 Optional:
 - **Vertrauen & Freigaben**: `pip install cryptography` und dann `python3 zreflect/trust.py --init --pub /path/to/signing_pub.pem`
-- **Spätere Upgrades**: `zreflect/` nie von Hand kopieren; stattdessen `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .`
+- **Spätere Upgrades**: setzt `gh` CLI und `cryptography` voraus; `zreflect/` nie von Hand kopieren. Führe das eigene `python3 zreflect/trust.py --upgrade /path/to/Einfacht --repo .` aus (prüft zuerst die OIDC-Herkunft vor dem überwachten zweiphasigen Handoff). Ein direkter Aufruf von `python3 /path/to/Einfacht/zreflect/trust.py --upgrade /path/to/Einfacht --repo .` erfordert vorheriges Out-of-Band-`gh attestation verify`.
 
 ## 📘 Zentrales Handbuch & austauschbare Freigaben
 

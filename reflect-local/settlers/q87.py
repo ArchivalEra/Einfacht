@@ -178,7 +178,7 @@ def _check_workflows():
         ("knobs.dir_name('REFLECT_LOCAL_DIR')", "gates.yml mypy list missing knobs.dir_name('REFLECT_LOCAL_DIR')"),
         ("settlers/*.py", "gates.yml mypy list missing settlers/*.py"),
         ("trust.py --verify-seal", "gates.yml dropped required verify-seal"),
-        ("ruff check .", "gates.yml dropped required ruff check"),
+        ("ruff check --config reflect-local/ruff.toml .", "gates.yml dropped required ruff check"),
     )
     forbidden = (
         ("facts.py --check", "gates.yml still runs redundant facts.py --check"),
