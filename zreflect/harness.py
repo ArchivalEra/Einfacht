@@ -341,7 +341,10 @@ def run_gates(repo: str, listing: list[str] | None = None) -> tuple[bool, int, i
 
 
 def run_plugins(repo: str) -> tuple[bool, list[str]]:
-    return _run_group(repo, _plugin_files(repo), empty_msg=M("harness.no_plugins"))
+    plugins = _plugin_files(repo)
+    if not plugins:
+        return True, [str(M("harness.no_plugins"))]
+    return _run_group(repo, plugins, empty_msg=M("harness.no_plugins"))
 
 
 def run_modules(repo: str, *, lang_smoke: bool = False) -> tuple[bool, list[str]]:
@@ -545,7 +548,7 @@ def _t_missing_and_empty() -> bool:
     d1 = _fixture({}, [{"argv": ["{python}", "zreflect/check_gone.py"]}])
     d2 = _fixture({}, [])
     try:
-        return (not run_gates(d1)[0]) and (not run_gates(d2)[0])
+        return (not run_gates(d1)[0]) and (not run_gates(d2)[0]) and run_plugins(d2)[0]
     finally:
         shutil.rmtree(d1, True)
         shutil.rmtree(d2, True)

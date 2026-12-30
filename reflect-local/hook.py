@@ -2,7 +2,7 @@
 """Optional user-owned pre-commit hook template (copy to `<REFLECT_LOCAL_DIR>/hook.py`).
 
 Wire it however you prefer (plain `.git/hooks/pre-commit`, husky, lefthook, or
-pre-commit). `trust.py --upgrade` never overwrites `<REFLECT_LOCAL_DIR>/hook.py`.
+pre-commit). Replacing `zreflect/` never overwrites `<REFLECT_LOCAL_DIR>/hook.py`.
 This file is simply the process root: wrap `harness.py --run-all` in plain Python
 `with`/`try`/`finally` to own your per-commit lifecycle (e.g. `LOCAL_RUN_DIR`).
 """

@@ -63,12 +63,6 @@ REGISTRY = {
     "REFLECT_RUFF": ("file", "", "knobs.sem.reflect_ruff"),
 }
 
-# Rank-0 single origin mapping retired REFLECT_* knob name -> replacement name or None,
-# bounded by min_upgrade_from.
-RETIRED_REGISTRY: dict[str, str | None] = {
-    "REFLECT_PARALLEL": None,
-}
-
 KINDS = ("file", "list", "dir", "path", "number", "positive_int", "bool", "map", "value")
 CONFIG_NAME = "knobs.json"
 GATES_KNOB = "REFLECT_GATES"
@@ -383,8 +377,6 @@ def _list_entry_problems(k, v):
 
 def _config_entry_problems(base, k, v):
     if k not in REGISTRY:
-        if k in RETIRED_REGISTRY:
-            return []
         return [_issue("knobs.phantom_token", token=k)]
     if k == GATES_KNOB:
         return _gates_entry_problems(v)
@@ -396,16 +388,6 @@ def _config_entry_problems(base, k, v):
     if not val:
         return [] if k in OPTIONAL_EMPTY_KNOBS else [_issue("knobs.config_invalid_value", knob=k)]
     return _config_kind_problem(base, k, val)
-
-
-def retired_knob_warnings(root=None) -> list[KnobIssue]:
-    """Return `knobs.retired_knob` warnings for configured keys listed in `RETIRED_REGISTRY`."""
-    data = _config_data(root)
-    return [
-        _issue("knobs.retired_knob", knob=k, replacement=RETIRED_REGISTRY[k] or "none")
-        for k in sorted(data)
-        if k in RETIRED_REGISTRY
-    ]
 
 
 def config_problems(root=None) -> list[KnobIssue]:
@@ -508,23 +490,6 @@ def _config_problems_case():
             fh.write('{"%s": "1", "REFLECT_FACTS": "missing.json"}\n' % ghost)
         return [x.code for x in config_problems(d)] == [
             "knobs.config_missing_target", "knobs.phantom_token"]
-
-
-def _parallel_retired_case():
-    import tempfile  # noqa: PLC0415
-    if "REFLECT_PARALLEL" in REGISTRY or "REFLECT_PARALLEL" not in RETIRED_REGISTRY:
-        return False
-    with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, CONFIG_NAME)
-        with open(p, "w", encoding="utf-8") as fh:
-            json.dump({"REFLECT_PARALLEL": True}, fh)
-        warns = retired_knob_warnings(d)
-        return (
-            config_problems(d) == []
-            and len(warns) == 1
-            and warns[0].code == "knobs.retired_knob"
-            and warns[0].params == {"knob": "REFLECT_PARALLEL", "replacement": "none"}
-        )
 
 
 def _gates_knob_case(d, cfg_p):
@@ -700,38 +665,26 @@ def _get_helpers_case():
     )
 
 
-def _retired_and_ruff_case():
+def _ruff_contract_case():
     import tempfile  # noqa: PLC0415
-    saved = dict(RETIRED_REGISTRY)
-    try:
-        with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, CONFIG_NAME)
-            with open(p, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps({"REFLECT_BOGUS_TYPO": "1"}) + "\n")
-            typo_ok = [x.code for x in config_problems(d)] == ["knobs.phantom_token"]
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, CONFIG_NAME)
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"REFLECT_BOGUS_TYPO": "1"}) + "\n")
+        typo_ok = [x.code for x in config_problems(d)] == ["knobs.phantom_token"]
 
-            RETIRED_REGISTRY["REFLECT_OLD_TEST"] = "REFLECT_DOCS"
-            with open(p, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps({"REFLECT_OLD_TEST": "legacy"}) + "\n")
-            warns = retired_knob_warnings(d)
-            retired_ok = (
-                config_problems(d) == []
-                and len(warns) == 1
-                and warns[0].code == "knobs.retired_knob"
-                and warns[0].params == {"knob": "REFLECT_OLD_TEST", "replacement": "REFLECT_DOCS"}
-            )
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"REFLECT_PARALLEL": True}) + "\n")
+        parallel_ok = [x.code for x in config_problems(d)] == ["knobs.phantom_token"]
 
-            with open(p, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps({"REFLECT_RUFF": ""}) + "\n")
-            ruff_empty_ok = config_problems(d) == []
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"REFLECT_RUFF": ""}) + "\n")
+        ruff_empty_ok = config_problems(d) == []
 
-            with open(p, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps({"REFLECT_RUFF": "missing_ruff.toml"}) + "\n")
-            ruff_missing_ok = [x.code for x in config_problems(d)] == ["knobs.config_missing_target"]
-            return typo_ok and retired_ok and ruff_empty_ok and ruff_missing_ok
-    finally:
-        RETIRED_REGISTRY.clear()
-        RETIRED_REGISTRY.update(saved)
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"REFLECT_RUFF": "missing_ruff.toml"}) + "\n")
+        ruff_missing_ok = [x.code for x in config_problems(d)] == ["knobs.config_missing_target"]
+        return typo_ok and parallel_ok and ruff_empty_ok and ruff_missing_ok
 
 
 def _cases():
@@ -744,8 +697,7 @@ def _cases():
         ("★ knobs.positive_int_and_runtime", _positive_int_and_runtime_case),
         ("★ knobs.docs_names_follow_registry", _docs_follow_case),
         ("★ knobs.config_problems_detected", _config_problems_case),
-        ("★ knobs.retired_and_ruff_contract", _retired_and_ruff_case),
-        ("★ knobs.parallel_retired_contract", _parallel_retired_case),
+        ("★ knobs.ruff_and_phantom_contract", _ruff_contract_case),
         ("knobs.get_and_helpers", _get_helpers_case),
     ]
 

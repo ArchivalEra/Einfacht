@@ -24,7 +24,7 @@ def main() -> int:
     )
     no_skip_downgrade = ph["skipped"] == 1 and ph["ran"] == 0 and ph["skip_list"] == ["s.py"]
     harness_ok = callable(getattr(harness, "run_phase", None)) and callable(getattr(i18n, "off", None))
-    retired_ok = "REFLECT_PARALLEL" in knobs.RETIRED_REGISTRY and "REFLECT_PARALLEL" not in knobs.REGISTRY
+    retired_ok = "REFLECT_PARALLEL" not in knobs.REGISTRY and not hasattr(knobs, "RETIRED_REGISTRY")
     return 0 if (off_ok and no_skip_downgrade and harness_ok and retired_ok) else 1
 
 

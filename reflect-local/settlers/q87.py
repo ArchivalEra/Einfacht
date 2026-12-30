@@ -18,7 +18,6 @@ sys.path.insert(0, os.path.join(ROOT, "zreflect"))
 
 import check_facts  # noqa: E402
 import check_facts_replay  # noqa: E402
-import doc  # noqa: E402
 import doctor  # noqa: E402
 import facts  # noqa: E402
 import knobs  # noqa: E402
@@ -93,20 +92,21 @@ def _check_duplicate_gate():
     cp = _load_local("check_duplicate")
     with tempfile.TemporaryDirectory() as td:
         os.makedirs(os.path.join(td, "zreflect"))
-        os.makedirs(os.path.join(td, "reflect-local"))
+        os.makedirs(os.path.join(td, "notes"))
         open(os.path.join(td, "knobs.json"), "w", encoding="utf-8").write(
-            '{"REFLECT_GATES": [{"argv": ["{python}", "reflect-local/check_local_orch.py"], "continue": "bad"}]}\n'
+            '{"REFLECT_GATES": [{"argv": ["{python}", "reflect-local/check_a.py"], "continue": "bad"}]}\n'
         )
         open(os.path.join(td, "FACTS.json"), "w", encoding="utf-8").write("{bad json")
-        open(os.path.join(td, "reflect-local", "check_local_orch.py"), "w", encoding="utf-8").write(
-            "import steps\n"
-            "def run(_a): return steps.run_owners([], lambda x: x)\n"
+        open(os.path.join(td, "notes", "dup.md"), "w", encoding="utf-8").write(
+            '```json\n{"steps": [{"argv": ["python3", "reflect-local/check_a.py"]}]}\n```\n'
         )
         probs = cp.problems(td, rules={})
     if not any("continue" in p or "config_invalid_value" in p for p in probs):
         return f"check_duplicate missed non-bool continue: {probs}"
-    if not any("parallel.facts_unreadable" in p for p in probs):
+    if not any("duplicate.unreadable" in p for p in probs):
         return f"check_duplicate swallowed corrupt FACTS.json: {probs}"
+    if not any("duplicate.step_argv" in p for p in probs):
+        return f"check_duplicate missed cross-file duplicate step: {probs}"
     return None
 
 
@@ -149,28 +149,6 @@ def _check_facts_gate():
     return None
 
 
-def _check_questions_aligned():
-    expected = {
-        "82": "reflect-local/settlers/q82.py",
-        "83": "reflect-local/settlers/q83.py",
-        "86": "reflect-local/settlers/q86.py",
-    }
-    qdir = pathlib.Path(ROOT, "questions")
-    for num, settler in expected.items():
-        matches = list(qdir.glob(f"{num}-*.md"))
-        if len(matches) != 1:
-            return f"expected single question file for Q{num}, got {matches}"
-        meta, _body, err = doc.parse_question_record(matches[0].read_text(encoding="utf-8"))
-        if err or meta.get("status") != "resolved":
-            return f"Q{num} not resolved JSON header: err={err} meta={meta}"
-        sv = meta.get("settling") or {}
-        if sv.get("kind") != "command" or settler not in str(sv.get("steps")):
-            return f"Q{num} settler not wired to {settler}: {sv}"
-        if not pathlib.Path(ROOT, settler).is_file():
-            return f"missing settler {settler}"
-    return None
-
-
 def _check_workflows():
     gates = pathlib.Path(ROOT, ".github/workflows/gates.yml").read_text(encoding="utf-8")
     required = (
@@ -209,7 +187,6 @@ def main():
         ("check_duplicate", _check_duplicate_gate),
         ("facts_accept_schema2", _check_facts_accept_schema2),
         ("check_facts", _check_facts_gate),
-        ("questions_aligned", _check_questions_aligned),
         ("workflows", _check_workflows),
     )
     for name, fn in checks:

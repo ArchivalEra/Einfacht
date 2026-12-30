@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Layer-3 trust adapters: 4 Ports (FS, Git, Crypto, HTTP Approver), SEAL.json, ANCHORS.json, --migrate, --upgrade."""
+"""Layer-3 trust adapters: 4 Ports (FS, Git, Crypto, HTTP Approver), SEAL.json, and ANCHORS.json."""
 from __future__ import annotations
 
-import ast
 import base64
 import contextlib
 import json
@@ -25,7 +24,6 @@ import trust_core  # noqa: E402
 from i18n import M, fatal, main_selftest_or  # noqa: E402
 
 SEAL_NAME = "SEAL.json"
-ATTEST_BUNDLE_NAME = trust_core.ATTEST_BUNDLE_NAME
 ANCHORS_FILE = trust_core.ANCHORS_FILE
 RECEIPT_ENV = "EINFACHT_APPROVAL_RECEIPT"
 APPROVER_URL_ENV = "EINFACHT_APPROVER_URL"
@@ -38,7 +36,6 @@ _RECEIPT_FILE = "einfacht-receipt.json"
 _HEAD_PREFIX = "HEAD:"
 _DOC_REL = "zreflect/doc.py"
 _STEPS_JSON = steps.STEPS_FILE
-_FACTS_REL = "zreflect/facts.py"
 _DOC_NAME = "doc.py"
 _PEM_HDR = "BEGIN PUBLIC KEY"
 _EXP_FUTURE = "2099-01-01T00:00:00+00:00"
@@ -86,19 +83,6 @@ def load_system_pub(filename="signing_pub.pem"):
         return None
     loaded = _read_pub_text(sys_path)
     return loaded if (loaded and _PEM_HDR in loaded) else None
-
-
-def pinned_upstream_contract(root=None, seal_d=None):
-    """Return upstream static contract `(repo, workflow, ref)` from `SEAL.json` and defaults."""
-    resolved_seal = seal_d
-    if resolved_seal is None and root:
-        resolved_seal, _ = load_seal(seal_path(os.path.join(root, "zreflect")))
-    repo_val = (resolved_seal or {}).get("upstream_repo") or trust_core.TRUSTED_UPSTREAM_REPO
-    return trust_core.upstream_static_contract({
-        "upstream_repo": repo_val,
-        "upstream_workflow": (resolved_seal or {}).get("upstream_workflow"),
-        "upstream_ref": (resolved_seal or {}).get("upstream_ref"),
-    })
 
 
 def _mldsa_mod():
@@ -207,7 +191,9 @@ def load_seal(path=None):
     if not os.path.isfile(p):
         return None, M("seal.missing", path=p)
     data = _load_json_dict(p)
-    if data is None or not isinstance(data.get("files"), dict):
+    if (data is None or not isinstance(data.get("files"), dict)
+            or not isinstance(data.get("tree_sha256"), str) or not data["tree_sha256"]
+            or set(data) != {"files", "tree_sha256"}):
         return None, M("seal.broken", path=p)
     return data, None
 
@@ -223,17 +209,19 @@ def _classify_gh_attest_error(err_txt):
     return "signature_invalid"
 
 
-def verify_gh_attestation(seal_file, *, repo, workflow, source_ref, bundle_path=None):
+def verify_gh_attestation(seal_file, *, repo=trust_core.DEFAULT_UPSTREAM_REPO, workflow=None,
+                          source_ref=trust_core.DEFAULT_UPSTREAM_REF, bundle_path=None):
     """Verify `SEAL.json` SLSA provenance via `gh attestation verify` (live API or offline `--bundle`)."""
     if not seal_file or not os.path.isfile(seal_file):
         return False, "receipt_required"
     gh_bin = shutil.which("gh")
     if not gh_bin:
         return False, "gh_unavailable"
+    wf = workflow or f"{repo}/.github/workflows/attest-suite.yml"
     try:
         cmd = [
             gh_bin, "attestation", "verify", seal_file,
-            "--repo", repo, "--signer-workflow", workflow, "--source-ref", source_ref,
+            "--repo", repo, "--signer-workflow", wf, "--source-ref", source_ref,
             "--deny-self-hosted-runners", "--format", "json",
         ]
         if bundle_path:
@@ -247,25 +235,45 @@ def verify_gh_attestation(seal_file, *, repo, workflow, source_ref, bundle_path=
         return False, "signature_invalid"
 
 
-def load_suite_attestation(zdir=None, *, bundle_path=None):
-    """Load `--upgrade` offline `zreflect/SUITE.sig.jsonl` bundle text (or explicit `bundle_path`), else `None`."""
-    p = bundle_path or os.path.join(zdir or knobs.zdir(), ATTEST_BUNDLE_NAME)
-    if not os.path.isfile(p):
-        return None
+def _sha256_raw_file(path):
     try:
-        with open(p, encoding="utf-8") as fh:
-            return fh.read()
+        with open(path, "rb") as fh:
+            return trust_core.sha256_bytes(fh.read())
     except OSError:
         return None
 
 
+def verify_attest_problems(target_dir=None, *, repo=trust_core.DEFAULT_UPSTREAM_REPO,
+                           workflow=None, source_ref=trust_core.DEFAULT_UPSTREAM_REF,
+                           bundle_path=None, verify_attest_fn=None):
+    """Verify local files match `zreflect/SEAL.json` and its GitHub OIDC attestation."""
+    base = os.path.abspath(target_dir or knobs.repo_root())
+    zd, data, disk_probs = load_verified_seal(base, os.path.join(base, "zreflect"))
+    if disk_probs or not data:
+        return disk_probs
+    seal_p = seal_path(zd)
+
+    def _run_attest(_seal_d, contract):
+        if verify_attest_fn is not None:
+            return verify_attest_fn(_seal_d, contract)
+        exp_repo, exp_wf, exp_ref = contract
+        return verify_gh_attestation(
+            seal_p, repo=exp_repo, workflow=exp_wf, source_ref=exp_ref, bundle_path=bundle_path,
+        )
+
+    return trust_core.verify_suite_attestation(
+        data, repo=repo, workflow=workflow, ref=source_ref,
+        verify_attest_fn=_run_attest, seal_sha256=_sha256_raw_file(seal_p),
+    )
+
+
 def _collect_suite_relpaths(root, zdir):
-    """Collect sorted repo-relative paths of all upstream suite files (`zreflect/**` only)."""
+    """Collect sorted repo-relative paths of all suite files (`zreflect/**` only)."""
     out = []
     for dirpath, dirnames, filenames in os.walk(zdir):
         dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".mypy_cache", ".ruff_cache"))
         for fname in sorted(filenames):
-            if fname.endswith((".pyc", ".pyo")) or fname in (SEAL_NAME, ATTEST_BUNDLE_NAME):
+            if fname.endswith((".pyc", ".pyo")) or fname == SEAL_NAME:
                 continue
             out.append(os.path.relpath(os.path.join(dirpath, fname), root).replace(os.sep, "/"))
     return sorted(set(out))
@@ -510,30 +518,7 @@ def _git_prev_sha_and_diff(base, rel):
     return prev_sha, ((d.stdout if d is not None else "") or "")[:_MAX_DIFF_SUMMARY_CHARS]
 
 
-def _switch_target_obj(base, anchors):
-    cur_anc = load_anchors(base)
-    base_anc = anchors or {}
-    if isinstance(cur_anc, dict) and any(
-        cur_anc.get(k) != base_anc.get(k)
-        for k in ("suite_seq", "suite_tree_sha256", "upstream_repo", "upstream_workflow", "upstream_ref")
-    ):
-        return cur_anc, False
-    data, _ = load_seal(seal_path(os.path.join(base, "zreflect")))
-    return data, True
-
-
-def _is_suite_switch_target(head_anc, target_obj, *, is_seal: bool = False):
-    tr = trust_core.classify_suite_transition(head_anc, target_obj, is_seal=is_seal)
-    if tr is None or tr["prev_sw"] == tr["cur_sw"] or tr["kind"] not in ("switch", "downgrade"):
-        return None
-    return tr["prev_sw"], tr["cur_sw"], tr["label"]
-
-
 def _seal_pair(base, anchors):
-    sw_target, sw_is_seal = _switch_target_obj(base, anchors)
-    sw = _is_suite_switch_target(anchors, sw_target, is_seal=sw_is_seal)
-    if sw is not None:
-        return sw[0], sw[1]
     sp = seal_path(os.path.join(base, "zreflect"))
     cur_file_sha = _sha256_norm_file(sp) or "DELETED"
     head_file_sha = _head_seal_file_sha(base)
@@ -542,7 +527,8 @@ def _seal_pair(base, anchors):
     data, _ = load_seal(sp)
     if data:
         tree_sha = data.get("tree_sha256") or trust_core.compute_tree_sha(data.get("files") or {})
-        anc_tree = (anchors or {}).get("suite_tree_sha256")
+        cur_anc = load_anchors(base) or {}
+        anc_tree = cur_anc.get("suite_tree_sha256") or (anchors or {}).get("suite_tree_sha256")
         if anc_tree and tree_sha != anc_tree:
             return anc_tree, tree_sha
     return None, None
@@ -573,8 +559,7 @@ def _anchored_overrides(base, anchors):
     return out
 
 
-def _file_request(base, rel, rname, agent, prev_override=None, target_override=None, *,
-                  action_override=None, diff_override=None):
+def _file_request(base, rel, rname, agent, prev_override=None, target_override=None):
     full = os.path.join(base, rel)
     text = None
     if os.path.isfile(full):
@@ -586,13 +571,12 @@ def _file_request(base, rel, rname, agent, prev_override=None, target_override=N
     target_sha = target_override or _sha256_norm_file(full) or "DELETED"
     git_prev, diff_sum = _git_prev_sha_and_diff(base, rel)
     prev_sha = prev_override if prev_override is not None else git_prev
-    summary = (f"{diff_override}\n{diff_sum}" if diff_sum else diff_override) if diff_override else diff_sum
-    action = action_override or (trust_core.KEY_ROTATE_ACTION if rel == ANCHORS_FILE else _FILE_EDIT)
+    action = trust_core.KEY_ROTATE_ACTION if rel == ANCHORS_FILE else _FILE_EDIT
     return {
         "repo": rname, "agent_id": agent, "action": action, "target_path": rel,
         "prev_sha256": prev_sha, "target_sha256": target_sha,
         "target_content": text if (text is not None and len(text.encode("utf-8")) <= _MAX_TARGET_CONTENT_BYTES) else "",
-        "diff_summary": summary or (f"(new or binary file {rel})"),
+        "diff_summary": diff_sum or (f"(new or binary file {rel})"),
     }
 
 
@@ -613,8 +597,6 @@ def build_requests(changed_paths, root=None, repo_name=None, anchors=None):
     agent = os.environ.get("USER", "agent")
     anc = anchors if anchors is not None else (load_anchors(base) or {})
     overrides = _anchored_overrides(base, anc)
-    sw_target, sw_is_seal = _switch_target_obj(base, anc)
-    sw_info = _is_suite_switch_target(anc, sw_target, is_seal=sw_is_seal)
     out = []
     for raw in sorted(set(changed_paths or ())):
         raw_norm = str(raw).replace("\\", "/")
@@ -625,12 +607,7 @@ def build_requests(changed_paths, root=None, repo_name=None, anchors=None):
         prev_ov, target_ov = overrides.get(rel, (None, None))
         if prev_ov is None and rel.startswith(qdir_prefix) and anc:
             prev_ov = "NONE"
-        is_sw = rel == _SEAL_REL and sw_info is not None
-        out.append(_file_request(
-            base, rel, rname, agent, prev_override=prev_ov, target_override=target_ov,
-            action_override=trust_core.SUITE_SWITCH_ACTION if is_sw else None,
-            diff_override=sw_info[2] if (is_sw and sw_info is not None) else None,
-        ))
+        out.append(_file_request(base, rel, rname, agent, prev_override=prev_ov, target_override=target_ov))
     return out
 
 
@@ -772,46 +749,6 @@ def _require_anchors_or_head(base):
     return anchors, []
 
 
-def _verify_seal_attestation(zd, seal_d, contract, *, bundle_path=None, verify_attest_fn=None):
-    seal_p = seal_path(zd)
-    bundle_data = load_suite_attestation(zd, bundle_path=bundle_path) if bundle_path else None
-
-    def _run_attest(seal_data, contract_tuple, bundle_raw):
-        if verify_attest_fn is not None:
-            return verify_attest_fn(seal_data, contract_tuple, bundle_raw)
-        exp_repo, exp_wf, exp_ref = contract_tuple
-        return verify_gh_attestation(
-            seal_p, repo=exp_repo, workflow=exp_wf, source_ref=exp_ref, bundle_path=bundle_path,
-        )
-
-    return trust_core.verify_suite_attestation(
-        seal_d, contract, bundle_data=bundle_data, verify_attest_fn=_run_attest,
-        seal_sha256=_sha256_norm_file(seal_p),
-    )
-
-
-def verify_suite_switch(head_anc, seal_d, *, root=None, receipt=None,
-                        target_upstream_workflow=None, target_upstream_ref=None):
-    """Verify owner-signed `suite.switch` for downgrades or upstream contract switches."""
-    rt = root or knobs.repo_root()
-    rec = receipt if receipt is not None else load_receipt(root=rt)
-    tr = trust_core.classify_suite_transition(
-        head_anc, seal_d, target_workflow=target_upstream_workflow, target_ref=target_upstream_ref,
-        is_seal=True,
-    )
-    if tr is None:
-        return [M("approval.anchors_broken")]
-    if tr["kind"] not in ("switch", "downgrade") or tr["prev_sw"] == tr["cur_sw"]:
-        return []
-    return trust_core.verify_receipt(
-        rec, repo_name=(head_anc or {}).get("repo") or repo_id(rt),
-        action=trust_core.SUITE_SWITCH_ACTION, target=_SEAL_REL,
-        prev_sha256=tr["prev_sw"], target_sha256=tr["cur_sw"],
-        pub_b64=(head_anc or {}).get("approver_pub"), pq_pub=(head_anc or {}).get("pq_pub"),
-        revoked_ids=(head_anc or {}).get("revoked_ids") or (), verify_sig_fn=verify_signature,
-    )
-
-
 def _verify_seal_tree_or_file(rt, zd, data, anchors, head_anc, receipt, *, ref="HEAD"):
     tree_sha = data.get("tree_sha256") or trust_core.compute_tree_sha(data.get("files") or {})
     cur_file_sha = _sha256_norm_file(seal_path(zd)) or "DELETED"
@@ -826,27 +763,8 @@ def _verify_seal_tree_or_file(rt, zd, data, anchors, head_anc, receipt, *, ref="
     return []
 
 
-def _verify_anchor_lock(rt, zd, data, anchors, receipt, *, ref="HEAD"):
-    tr = trust_core.classify_suite_transition(anchors, data, is_seal=True)
-    if tr is None:
-        return [M("approval.anchors_broken")]
-    if tr["kind"] in ("switch", "downgrade"):
-        return verify_suite_switch(anchors, data, root=rt, receipt=receipt)
-    head_anc, err = _baseline_anchors(rt, ref=ref)
-    if err:
-        return [M("approval.anchors_broken")]
-    head_tr = trust_core.classify_suite_transition(head_anc, anchors, is_seal=False) if head_anc else None
-    if head_tr is not None and head_tr["kind"] in ("switch", "downgrade"):
-        return verify_suite_switch(
-            head_anc, data, root=rt, receipt=receipt,
-            target_upstream_workflow=anchors.get("upstream_workflow"),
-            target_upstream_ref=anchors.get("upstream_ref"),
-        )
-    return _verify_seal_tree_or_file(rt, zd, data, anchors, head_anc, receipt, ref=ref)
-
-
 def verify_problems(root=None, zdir=None, receipt=None):
-    """Verify `zreflect/SEAL.json`, anti-downgrade switch, and seal receipt if changed."""
+    """Verify `zreflect/SEAL.json` integrity and require `file.edit` receipt if changed."""
     zd, rt = zdir or knobs.zdir(), root or knobs.tool_repo()
     zd, data, probs = load_verified_seal(rt, zd)
     if probs or not data:
@@ -854,10 +772,13 @@ def verify_problems(root=None, zdir=None, receipt=None):
     anchors, anc_err = _require_anchors_or_head(rt)
     if anc_err or not anchors:
         return anc_err
-    return _verify_anchor_lock(rt, zd, data, anchors, receipt)
+    head_anc, err = _baseline_anchors(rt)
+    if err:
+        return [M("approval.anchors_broken")]
+    return _verify_seal_tree_or_file(rt, zd, data, anchors, head_anc, receipt)
 
 
-def reseal(targets, force_all=False, root=None, zdir=None, bump_seq=False, min_upgrade_from=None):
+def reseal(targets, force_all=False, root=None, zdir=None):
     """Update `zreflect/SEAL.json` for `targets` (or all suite files when `force_all=True`)."""
     zd, rt = zdir or knobs.zdir(), root or knobs.tool_repo()
     old_data, _ = load_seal(seal_path(zd))
@@ -873,29 +794,11 @@ def reseal(targets, force_all=False, root=None, zdir=None, bump_seq=False, min_u
         for rel in rels
     }
     tree = trust_core.compute_tree_sha(new_files)
-    old_seq = trust_core.safe_int((old_data or {}).get("suite_seq"), 1)
-    if old_seq is None:
-        return None, M("seal.broken", path=seal_path(zd))
-    new_seq = old_seq + (1 if bump_seq else 0)
-    raw_min = (old_data or {}).get("min_upgrade_from", 0) if min_upgrade_from is None else min_upgrade_from
-    parsed_min = trust_core.safe_int(raw_min, 0)
-    cur_min = 0 if parsed_min is None else max(0, min(parsed_min, new_seq))
-    out: dict[str, Any] = {
-        "seal_schema": trust_core.SEAL_SCHEMA,
-        "upstream_repo": (old_data or {}).get("upstream_repo") or trust_core.TRUSTED_UPSTREAM_REPO,
-        "suite_seq": new_seq,
-        "min_upgrade_from": cur_min,
-        "tree_sha256": tree,
-        "files": new_files,
-    }
-    for key in ("upstream_workflow", "upstream_ref", "retired_knobs"):
-        if (old_data or {}).get(key):
-            out[key] = old_data[key]
-    _write_json_atomic(seal_path(zd), out, indent=1)
+    _write_json_atomic(seal_path(zd), {"files": new_files, "tree_sha256": tree}, indent=1)
     return tree, None
 
 
-def verify_pr_base(base_ref, root=None, receipt=None, *, verify_attest_fn=None):
+def verify_pr_base(base_ref, root=None, receipt=None):
     """Verify PR `ANCHORS.json` and `zreflect/SEAL.json` against `base_ref` (fail-closed)."""
     rt = root or knobs.repo_root()
     zd, data, disk_probs = load_verified_seal(rt, os.path.join(rt, "zreflect"))
@@ -914,26 +817,13 @@ def verify_pr_base(base_ref, root=None, receipt=None, *, verify_attest_fn=None):
     if not cur_anc:
         return [M("approval.anchors_broken")]
     rec = receipt if receipt is not None else load_receipt(root=rt)
-    int_probs = trust_core.verify_upgrade_commit(
+    int_probs = trust_core.eval_anchors_diff(
         head_anc, cur_anc, repo_name=cur_anc.get("repo") or repo_id(rt),
         receipt=rec, verify_sig_fn=verify_signature,
     )
     if int_probs:
         return int_probs
-    # Legitimate same-contract upward suite upgrades are verified by OIDC attestation, not file.edit receipt.
-    base_for_tr = (
-        trust_core.canonicalize_legacy_anchors(head_anc)[0] or head_anc
-        if trust_core.is_legacy_anchor_shape(head_anc) else head_anc
-    )
-    seal_tr = trust_core.classify_suite_transition(base_for_tr, data, is_seal=True)
-    head_tr = trust_core.classify_suite_transition(base_for_tr, cur_anc, is_seal=False)
-    if (seal_tr is not None and head_tr is not None
-            and seal_tr["kind"] == "upgrade" and head_tr["kind"] == "upgrade"
-            and cur_anc.get("suite_seq") == seal_tr["new_seq"]
-            and cur_anc.get("suite_tree_sha256") == data.get("tree_sha256")
-            and head_tr["t_contract"] == seal_tr["t_contract"]):
-        return _verify_seal_attestation(zd, data, seal_tr["t_contract"], verify_attest_fn=verify_attest_fn)
-    return _verify_anchor_lock(rt, zd, data, cur_anc, rec, ref=base_ref)
+    return _verify_seal_tree_or_file(rt, zd, data, cur_anc, head_anc, rec, ref=base_ref)
 
 
 def _check_integrity(anchors, root, rec, *, baseline=None):
@@ -958,7 +848,7 @@ def _run_anchor_gate(root, receipt, eval_fn):
     )
     rec = receipt if receipt is not None else load_receipt(root=base)
     int_probs = _check_integrity(anchors, base, rec)
-    if any(getattr(p, "code", "") in ("approval.anchors_broken", "trust.suite_downgrade") for p in int_probs):
+    if any(getattr(p, "code", "") == "approval.anchors_broken" for p in int_probs):
         return int_probs
     return int_probs + eval_fn(base, anchors, rec, ctx)
 
@@ -1013,7 +903,7 @@ def check_questions_against_anchor(files, root=None, receipt=None, qdir=None):
 
 
 # ---------------------------------------------------------------------------
-# Init, Sync, Migrate, Upgrade
+# Init & Sync
 # ---------------------------------------------------------------------------
 
 def _add_preserved_policy_files(base, preserve_from, out):
@@ -1046,17 +936,9 @@ def policy_files_map(root=None, *, preserve_from=None):
     return out
 
 
-def _build_anchors(root, pub_b64=None, pq_pub=None, *,
-                   upstream_repo=None, upstream_workflow=None, upstream_ref=None):
+def _build_anchors(root, pub_b64=None, pq_pub=None):
     files = doc.collect_questions(root=root)
     seal_d, _ = load_seal(seal_path(os.path.join(root, "zreflect")))
-    def_repo, def_wf, def_ref = pinned_upstream_contract(root, seal_d=seal_d)
-    same_or_none = not upstream_repo or upstream_repo == def_repo
-    up_repo, up_wf, up_ref = trust_core.upstream_static_contract({
-        "upstream_repo": upstream_repo or def_repo,
-        "upstream_workflow": upstream_workflow or (def_wf if same_or_none else None),
-        "upstream_ref": upstream_ref or (def_ref if same_or_none else None),
-    })
     pub = pub_b64 if pub_b64 is not None else load_system_pub("signing_pub.pem")
     if not (isinstance(pub, str) and pub.strip()):
         sys_pub = os.path.join(default_system_pub_dir(), "signing_pub.pem")
@@ -1067,11 +949,7 @@ def _build_anchors(root, pub_b64=None, pq_pub=None, *,
         "schema": trust_core.ANCHOR_SCHEMA,
         "repo": repo_id(root),
         "approver_pub": pub,
-        "upstream_repo": up_repo,
-        "upstream_workflow": up_wf,
-        "upstream_ref": up_ref,
         "revoked_ids": [],
-        "suite_seq": trust_core.safe_int((seal_d or {}).get("suite_seq"), 1) or 1,
         "suite_tree_sha256": (seal_d or {}).get("tree_sha256") or "",
         "knobs_sha256": _sha256_norm_file(os.path.join(root, _CONFIG_NAME)) or "NONE",
         "local_scripts": local_scripts_map(root),
@@ -1084,584 +962,12 @@ def _build_anchors(root, pub_b64=None, pq_pub=None, *,
     return out
 
 
-def init_anchors(root=None, pub_b64=None, pq_pub=None, *,
-                 upstream_repo=None, upstream_workflow=None, upstream_ref=None):
+def init_anchors(root=None, pub_b64=None, pq_pub=None):
     """Initialize `<repo>/ANCHORS.json` schema v2 if absent."""
     base = root or knobs.repo_root()
     if os.path.exists(os.path.join(base, ANCHORS_FILE)):
         return 1
-    write_anchors(base, _build_anchors(
-        base, pub_b64=pub_b64, pq_pub=pq_pub,
-        upstream_repo=upstream_repo, upstream_workflow=upstream_workflow, upstream_ref=upstream_ref,
-    ))
-    return 0
-
-
-def cmd_migrate(argv=()):
-    """Migrate `<repo>/ANCHORS.json` from schema v1/v1-release to v2 OIDC static contract (idempotent, monotonic)."""
-    _ = argv
-    base = knobs.repo_root()
-    raw = load_anchors(base)
-    if not raw:
-        return fatal(M("approval.anchors_broken"))
-    seal_d, _ = load_seal(seal_path(os.path.join(base, "zreflect")))
-    up_repo, up_wf, up_ref = trust_core.upstream_static_contract(
-        raw, default_repo=(seal_d or {}).get("upstream_repo") or trust_core.TRUSTED_UPSTREAM_REPO,
-    )
-    migrated, probs = trust_core.migrate_anchors(
-        raw,
-        local_scripts=None if "local_scripts" in raw else local_scripts_map(base),
-        suite_seq=(seal_d or {}).get("suite_seq"),
-        suite_tree_sha=(seal_d or {}).get("tree_sha256"),
-        upstream_repo=up_repo, upstream_workflow=up_wf, upstream_ref=up_ref,
-    )
-    if probs or not migrated:
-        return fatal(probs[0] if probs else M("approval.anchors_broken"))
-    write_anchors(base, migrated)
-    print(f"migrate.ok(schema={migrated['schema']}, suite_seq={migrated['suite_seq']})")
-    return 0
-
-
-def _has_legacy_gates_dict(dst):
-    raw = _load_json_dict(os.path.join(dst, _CONFIG_NAME))
-    return isinstance(raw, dict) and isinstance(raw.get("REFLECT_GATES"), dict)
-
-
-def _check_legacy_gates_refresh(dst):
-    if not _has_legacy_gates_dict(dst):
-        return None
-    facts_p = knobs.repo_path("REFLECT_FACTS", dst) or os.path.join(dst, knobs.default("REFLECT_FACTS"))
-    if facts_p and os.path.isfile(facts_p) and _load_json_dict(facts_p) is None:
-        sys.stderr.write(f"corrupt facts file: {facts_p}\n")
-        return 2
-    sys.stderr.write(
-        "compat hint [legacy_gates_dict]: flatten REFLECT_GATES dict in knobs.json "
-        "to a flat steps list (use continue: true); refresh skipped until migrated\n"
-    )
-    return 0
-
-
-def _post_upgrade_refresh(dst):
-    legacy_rc = _check_legacy_gates_refresh(dst)
-    if legacy_rc is not None:
-        return legacy_rc
-    sub_env = dict(os.environ, GATE_REPO=dst)
-    facts_py = os.path.join(dst, _FACTS_REL)
-    if os.path.isfile(facts_py):
-        r = subprocess.run([sys.executable, _FACTS_REL, "--accept-changes"], cwd=dst, env=sub_env,
-                           capture_output=True, text=True, check=False, timeout=60,
-                           encoding="utf-8", errors="replace")
-        if r.returncode != 0:
-            sys.stderr.write(r.stderr or r.stdout)
-            return r.returncode
-    return 0
-
-
-def _src_registry_knobs(src_z):
-    """Statically parse REFLECT_* knob names declared in `src/zreflect/knobs.py` without executing untrusted code."""
-    knobs_py = os.path.join(src_z, "knobs.py")
-    if os.path.islink(src_z) or not os.path.isfile(knobs_py) or os.path.islink(knobs_py):
-        return None
-    try:
-        with open(knobs_py, encoding="utf-8") as fh:
-            tree = ast.parse(fh.read(), filename=knobs_py)
-    except (OSError, SyntaxError, UnicodeDecodeError) as exc:
-        print(f"warning: unreadable {knobs_py}: {exc}", file=sys.stderr)
-        return None
-    for node in tree.body:
-        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-            continue
-        is_assign = isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "REGISTRY" for t in node.targets
-        )
-        is_ann = isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "REGISTRY"
-        if (is_assign or is_ann) and isinstance(node.value, ast.Dict):
-            return {k.value for k in node.value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
-    return None
-
-
-def _has_legacy_meta_fn(path):
-    """True iff `path` is a historical gate script declaring a top-level `def meta():`."""
-    fname = os.path.basename(path)
-    if (not doc.is_gate_candidate(fname)
-            or not os.path.isfile(path) or os.path.islink(path)):
-        return False
-    try:
-        with open(path, encoding="utf-8") as fh:
-            tree = ast.parse(fh.read(), filename=path)
-    except (OSError, SyntaxError, UnicodeDecodeError):
-        return False
-    return any(isinstance(n, ast.FunctionDef) and n.name == "meta" for n in tree.body)
-
-
-def _dir_gates(zdir, *, read_config=False):
-    if os.path.islink(zdir) or not os.path.isdir(zdir):
-        return set()
-    root = os.path.dirname(os.path.abspath(zdir))
-    configured = (
-        {os.path.basename(rel) for rel in knobs.gate_scripts(root) if rel.startswith("zreflect/")}
-        if read_config else set()
-    )
-    out = set()
-    for fname in os.listdir(zdir):
-        full = os.path.join(zdir, fname)
-        if not os.path.islink(full) and os.path.isfile(full) and (
-            fname in configured or doc.is_gate_candidate(fname) or _has_legacy_meta_fn(full)
-        ):
-            out.add(fname)
-    return out
-
-
-def _read_dst_knobs_and_off(dst):
-    dst_knobs = _load_json_dict(os.path.join(dst, _CONFIG_NAME)) or {}
-    off_gates = sorted(knobs.get_list("REFLECT_OFF_GATES", dst))
-    return dst_knobs, off_gates
-
-
-def compat_report(src, dst=None, *, target_workflow=None, target_ref=None):
-    """Statelessly compare current `dst` state against target `src` suite."""
-    dst_rt = dst or knobs.repo_root()
-    src_z, dst_z = os.path.join(src, "zreflect"), os.path.join(dst_rt, "zreflect")
-    dst_anc = load_anchors(dst_rt) or {}
-    head_anc, _ = _baseline_anchors(dst_rt)
-    seal_d, _ = load_seal(seal_path(src_z))
-    dst_knobs, off_gates = _read_dst_knobs_and_off(dst_rt)
-    return trust_core.classify_compat(
-        head_anc or dst_anc, seal_d,
-        dst_gates=_dir_gates(dst_z, read_config=True), src_gates=_dir_gates(src_z, read_config=False),
-        dst_knobs=dst_knobs, src_registry=_src_registry_knobs(src_z),
-        off_gates=off_gates, target_workflow=target_workflow, target_ref=target_ref,
-    )
-
-
-def format_compat_hints(rep):
-    """Format `compat_report` into `i18n` messages (`Message`) for upgrades and switches."""
-    msgs = [M(
-        "trust.compat_summary",
-        direction=rep.get("direction", "same"),
-        from_up=rep.get("from_upstream", ""), from_seq=rep.get("from_seq", 0),
-        to_up=rep.get("to_upstream", ""), to_seq=rep.get("to_seq", 0),
-    )]
-    for kind in ("added_gates", "retired_gates", "retired_knobs",
-                 "retired_carriers", "stale_off_gates", "legacy_anchor_fields"):
-        vals = rep.get(kind) or ()
-        if vals:
-            msgs.append(M("trust.compat_hint", kind=kind, items=", ".join(vals)))
-    if rep.get("legacy_gates_dict"):
-        msgs.append(M("trust.compat_hint", kind="legacy_gates_dict", items="REFLECT_GATES"))
-    return msgs
-
-
-def _anchored_paths_set(anchors):
-    if not isinstance(anchors, dict):
-        return set()
-    out = {_CONFIG_NAME} if anchors.get("knobs_sha256") not in (None, "", "NONE") else set()
-    for field in ("local_scripts", "policy_files", "questions"):
-        mapping = anchors.get(field)
-        if isinstance(mapping, dict):
-            out.update(k for k in mapping if isinstance(k, str))
-    return out
-
-
-def _probe_retired_candidates(dst, dst_seal, src_seal):
-    old_files = (dst_seal or {}).get("files") if isinstance(dst_seal, dict) else None
-    new_files = (src_seal or {}).get("files") if isinstance(src_seal, dict) else None
-    if not isinstance(old_files, dict) or not isinstance(new_files, dict):
-        return {}, ()
-    hashes: dict[str, str | None] = {}
-    unsafe: list[str] = []
-    for rel in sorted(set(old_files) - set(new_files)):
-        if trust_core._is_unsafe_rel(rel, ()):
-            unsafe.append(rel)
-            continue
-        full = os.path.join(dst, rel)
-        if os.path.islink(full):
-            unsafe.append(rel)
-        elif os.path.isfile(full):
-            hashes[rel] = _sha256_norm_file(full)
-    return hashes, tuple(unsafe)
-
-
-def _read_upgrade_snapshot(src, dst):
-    src_z, dst_z = os.path.join(src, "zreflect"), os.path.join(dst, "zreflect")
-    seal_d, _err = load_seal(seal_path(src_z))
-    dst_seal, _derr = load_seal(seal_path(dst_z))
-    unsafe = tuple(_suite_unsafe_files(src, src_z))
-    seal_ok = isinstance(seal_d, dict) and isinstance(seal_d.get("files"), dict)
-    src_files = {} if (unsafe or not seal_ok) else {
-        rel: _sha256_norm_file(os.path.join(src, rel)) or ""
-        for rel in _collect_suite_relpaths(src, src_z)
-    }
-    bundle_p = os.path.join(src_z, ATTEST_BUNDLE_NAME)
-    bundle_raw = load_suite_attestation(src_z, bundle_path=bundle_p) if os.path.isfile(bundle_p) else None
-    head_anc, head_err = _baseline_anchors(dst)
-    dst_anc = load_anchors(dst)
-    dst_knobs, dst_off_gates = _read_dst_knobs_and_off(dst)
-    ret_hashes, ret_unsafe = _probe_retired_candidates(dst, dst_seal, seal_d)
-    return {
-        "src_seal": seal_d,
-        "src_seal_sha256": _sha256_norm_file(seal_path(src_z)) or "" if seal_ok else "",
-        "src_files": src_files,
-        "src_bundle_raw": bundle_raw,
-        "src_anchors": load_anchors(src),
-        "src_registry": _src_registry_knobs(src_z),
-        "src_gates": _dir_gates(src_z, read_config=False),
-        "dst_seal": dst_seal,
-        "dst_anchored_paths": _anchored_paths_set(head_anc or dst_anc),
-        "dst_retired_hashes": ret_hashes,
-        "dst_retired_unsafe": ret_unsafe,
-        "dst_anchors": dst_anc,
-        "dst_head_anchors": head_anc,
-        "dst_head_err": head_err,
-        "dst_knobs": dst_knobs,
-        "dst_gates": _dir_gates(dst_z, read_config=True),
-        "dst_off_gates": dst_off_gates,
-        "dst_local_scripts": {k: v for k, v in local_scripts_map(dst).items() if v},
-        "receipt_bundle": load_receipt(root=dst),
-        "unsafe_files": unsafe,
-    }
-
-
-def _backup_file_state(path):
-    if not path:
-        return None, None
-    if os.path.islink(path):
-        return ("symlink", os.readlink(path)), None
-    if not os.path.isfile(path):
-        return None, None
-    with open(path, "rb") as fh:
-        return fh.read(), os.stat(path).st_mode
-
-
-def _restore_file_bytes(path, raw, mode=None):
-    if not path:
-        return
-    if raw is not None:
-        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        if os.path.islink(path):
-            os.unlink(path)
-        if isinstance(raw, tuple) and len(raw) == 2 and raw[0] == "symlink":
-            if os.path.isfile(path):
-                os.unlink(path)
-            os.symlink(raw[1], path)
-            return
-        with open(path, "wb") as fh:
-            fh.write(raw)
-        if mode is not None:
-            os.chmod(path, mode)
-    elif os.path.islink(path) or os.path.isfile(path):
-        os.unlink(path)
-
-
-def _safe_non_z_retired(dst, retired_delete):
-    out = []
-    for rel in retired_delete or ():
-        if not isinstance(rel, str) or rel.startswith("zreflect/") or trust_core._is_unsafe_rel(rel, ()):
-            continue
-        full = os.path.join(dst, rel)
-        if os.path.isfile(full) and not os.path.islink(full):
-            out.append(rel)
-    return out
-
-
-def _fs_backup_tx(dst, retired_delete=()):
-    stage = tempfile.mkdtemp(prefix=".zreflect-stage-", dir=dst)
-    dst_z = os.path.join(dst, "zreflect")
-    facts_p = knobs.repo_path("REFLECT_FACTS", dst) or os.path.join(dst, knobs.default("REFLECT_FACTS"))
-    old_facts, _ = _backup_file_state(facts_p)
-    old_anc, _ = _backup_file_state(os.path.join(dst, ANCHORS_FILE))
-    bak_retired = {
-        rel: _backup_file_state(os.path.join(dst, rel))
-        for rel in _safe_non_z_retired(dst, retired_delete)
-    }
-    return {
-        "stage": stage,
-        "staged_z": os.path.join(stage, "zreflect"),
-        "bak_z": os.path.join(stage, "bak_zreflect"),
-        "had_z": os.path.exists(dst_z),
-        "bak_retired": bak_retired,
-        "retired_delete": tuple(bak_retired),
-        "old_anc": old_anc,
-        "facts_p": facts_p, "old_facts": old_facts,
-    }
-
-
-def _fs_restore_tx(dst, tok):
-    dst_z = os.path.join(dst, "zreflect")
-    if os.path.exists(tok["bak_z"]):
-        if os.path.exists(dst_z):
-            shutil.rmtree(dst_z, ignore_errors=True)
-        shutil.move(tok["bak_z"], dst_z)
-    elif not tok.get("had_z", True) and os.path.exists(dst_z):
-        shutil.rmtree(dst_z, ignore_errors=True)
-    for rel, (raw, mode) in (tok.get("bak_retired") or {}).items():
-        _restore_file_bytes(os.path.join(dst, rel), raw, mode)
-    _restore_file_bytes(os.path.join(dst, ANCHORS_FILE), tok["old_anc"])
-    _restore_file_bytes(tok["facts_p"], tok["old_facts"])
-
-
-def _fs_cleanup_tx(tok):
-    shutil.rmtree(tok["stage"], ignore_errors=True)
-
-
-def _unlink_retired_non_z(dst, retired_delete):
-    for rel in _safe_non_z_retired(dst, retired_delete):
-        os.unlink(os.path.join(dst, rel))
-
-
-def _atomic_swap_upgrade(src, dst, tok, *, refresh_fn=None, retired_delete=()):
-    dst_z = os.path.join(dst, "zreflect")
-    shutil.copytree(
-        os.path.join(src, "zreflect"), tok["staged_z"], symlinks=True,
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ATTEST_BUNDLE_NAME),
-    )
-    if os.path.exists(dst_z):
-        shutil.move(dst_z, tok["bak_z"])
-    shutil.move(tok["staged_z"], dst_z)
-    _unlink_retired_non_z(dst, retired_delete)
-    return refresh_fn(dst) if refresh_fn is not None else 0
-
-
-def _fs_verify_post(dst, plan):
-    _zd, _data, disk_probs = load_verified_seal(dst, os.path.join(dst, "zreflect"))
-    if disk_probs:
-        return disk_probs
-    cur_anc = load_anchors(dst)
-    if plan.get("base_migrated_anchors") is not None and (
-        not cur_anc or trust_core.is_legacy_anchor_shape(cur_anc)
-    ):
-        return [M("approval.anchors_broken")]
-    return []
-
-
-def _gh_attest_adapter(seal_file_dir):
-    def _verify(_seal_d, contract, bundle_data):
-        exp_repo, exp_wf, exp_ref = contract
-        seal_p = os.path.join(seal_file_dir, SEAL_NAME)
-        bp = os.path.join(seal_file_dir, ATTEST_BUNDLE_NAME)
-        use_bp = bp if (bundle_data is not None and os.path.isfile(bp)) else None
-        return verify_gh_attestation(
-            seal_p, repo=exp_repo, workflow=exp_wf, source_ref=exp_ref, bundle_path=use_bp,
-        )
-    return _verify
-
-
-def _src_supports_upgrade_apply(src_z):
-    tp = os.path.join(src_z, "trust.py")
-    if os.path.islink(src_z) or not os.path.isfile(tp) or os.path.islink(tp):
-        return False
-    try:
-        with open(tp, encoding="utf-8", errors="replace") as fh:
-            return "--upgrade-apply" in fh.read()
-    except OSError:
-        return False
-
-
-def _run_phase2_apply(src, dst, tok):
-    """Supervised Phase-2 subprocess: pure applier, never writes ANCHORS.json."""
-    retired = list(tok.get("retired_delete") or ())
-    ret_path = os.path.join(tok["stage"], "retired.json")
-    _write_json_atomic(ret_path, {"delete": retired})
-    cmd = [
-        sys.executable, os.path.join(src, "zreflect", "trust.py"),
-        "--upgrade-apply", "--src", src, "--repo", dst, "--retired-file", ret_path,
-    ]
-    sub_env = dict(os.environ, GATE_REPO=dst)
-    try:
-        cp = subprocess.run(cmd, cwd=dst, env=sub_env, capture_output=True, text=True,
-                            check=False, timeout=120, encoding="utf-8", errors="replace")
-    except (OSError, subprocess.SubprocessError) as exc:
-        sys.stderr.write(f"phase2 failed: {exc}\n")
-        return 1
-    if cp.returncode != 0:
-        sys.stderr.write(cp.stderr or cp.stdout)
-    return cp.returncode
-
-
-def _default_swap_and_refresh(src, dst, tok, do_swap):
-    if (do_swap is None and os.path.realpath(src) != os.path.realpath(knobs.tool_repo())
-            and _src_supports_upgrade_apply(os.path.join(src, "zreflect"))):
-        return _run_phase2_apply(src, dst, tok)
-    runner = do_swap or _atomic_swap_upgrade
-    return runner(src, dst, tok, refresh_fn=_post_upgrade_refresh, retired_delete=tok.get("retired_delete") or ())
-
-
-def default_upgrade_ports(src, *, verify_attest_fn=None, swap_fn=None):
-    """Build real FS/Git/subprocess/OIDC ports for `run_upgrade_tx` (zero Approver HTTP)."""
-    src_z = os.path.join(src, "zreflect")
-    return {
-        "read_snapshot": _read_upgrade_snapshot,
-        "backup": _fs_backup_tx,
-        "swap_and_refresh": lambda s, d, tok: _default_swap_and_refresh(s, d, tok, swap_fn),
-        "write_anchors_atomic": write_anchors,
-        "verify_post": _fs_verify_post,
-        "rollback": _fs_restore_tx,
-        "cleanup": _fs_cleanup_tx,
-        "verify_sig": verify_signature,
-        "verify_attest": verify_attest_fn if verify_attest_fn is not None else _gh_attest_adapter(src_z),
-        "repo_id": repo_id,
-    }
-
-
-def _tx_result(ok, plan, *, final_anchors=None, rolled_back=False, stage_failed=None, errors=(), hints=()):
-    return {
-        "ok": ok, "plan": plan, "final_anchors": final_anchors,
-        "rolled_back": rolled_back, "stage_failed": stage_failed,
-        "errors": tuple(errors), "hints": tuple(hints),
-    }
-
-
-def _tx_apply_stage(src, dst, plan, ports, tok, hints):
-    rc = ports["swap_and_refresh"](src, dst, tok)
-    if rc != 0:
-        return None, _tx_result(
-            False, plan, rolled_back=True, stage_failed="refresh",
-            errors=(rc if isinstance(rc, int) else M("trust.refresh_failed", rc=str(rc)),),
-            hints=hints,
-        )
-    final_anc = plan.get("base_migrated_anchors")
-    if final_anc is not None:
-        ports["write_anchors_atomic"](dst, final_anc)
-    vprobs = ports["verify_post"](dst, plan)
-    if vprobs:
-        return None, _tx_result(False, plan, rolled_back=True, stage_failed="verify", errors=vprobs, hints=hints)
-    return final_anc, None
-
-
-def _backup_with_retired(ports, dst, plan):
-    retired_del = tuple((plan.get("retired_plan") or {}).get("delete") or ())
-    bk = ports["backup"]
-    if retired_del:
-        try:
-            return bk(dst, retired_delete=retired_del)
-        except TypeError:
-            return bk(dst)
-    return bk(dst)
-
-
-def run_upgrade_tx(src, dst, *, ports, target_workflow=None, target_ref=None, now=None):
-    """Run one-shot transactional upgrade/switch with single rollback owner in Phase 1."""
-    snap = ports["read_snapshot"](src, dst)
-    plan = trust_core.plan_upgrade(
-        snap, repo_name=ports["repo_id"](dst),
-        target_workflow=target_workflow, target_ref=target_ref,
-        now=now, verify_sig_fn=ports["verify_sig"], verify_attest_fn=ports["verify_attest"],
-    )
-    hints = list(format_compat_hints(plan["compat"]))
-    for rel in (plan.get("retired_plan") or {}).get("skip_modified") or ():
-        hints.append(M("trust.retired_modified", file=rel))
-    if isinstance(snap.get("dst_knobs"), dict) and isinstance(snap["dst_knobs"].get("REFLECT_GATES"), dict):
-        hints.append(M("trust.compat_hint", kind="legacy_gates_dict", items="REFLECT_GATES"))
-    hints_t = tuple(hints)
-    if plan["blocking_errors"]:
-        return _tx_result(False, plan, stage_failed="plan", errors=plan["blocking_errors"], hints=hints_t)
-    tok = _backup_with_retired(ports, dst, plan)
-    err_res = None
-    try:
-        final_anc, err_res = _tx_apply_stage(src, dst, plan, ports, tok, hints_t)
-    except BaseException:
-        try:
-            ports["rollback"](dst, tok)
-        finally:
-            ports["cleanup"](tok)
-        raise
-    if err_res is not None:
-        try:
-            ports["rollback"](dst, tok)
-        finally:
-            ports["cleanup"](tok)
-        return err_res
-    ports["cleanup"](tok)
-    return _tx_result(True, plan, final_anchors=final_anc, hints=hints_t)
-
-
-def _run_upgrade(src, dst, *, verify_attest_fn=None, target_workflow=None, target_ref=None):
-    if os.path.realpath(src) == os.path.realpath(dst):
-        return fatal(M("trust.unknown_command"))
-    res = run_upgrade_tx(
-        src, dst, ports=default_upgrade_ports(src, verify_attest_fn=verify_attest_fn),
-        target_workflow=target_workflow, target_ref=target_ref,
-    )
-    if not res["ok"]:
-        err = res["errors"][0] if res["errors"] else M("approval.anchors_broken")
-        if isinstance(err, int):
-            print(str(M("trust.refresh_failed", rc=str(err))), file=sys.stderr)
-            return err
-        return fatal(err)
-    rep = res["plan"]["compat"]
-    if len(res["hints"]) > 1 or rep.get("direction") in ("downgrade", "switch"):
-        for msg in res["hints"]:
-            print(msg)
-    print(f"upgrade.ok(from={src!r}, suite_seq={(res['plan']['seal_data'] or {}).get('suite_seq', 1)})")
-    return 0
-
-
-def _cmd_upgrade_apply(argv):
-    """Phase-2 pure applier: swap suite files, unlink safe retired paths, run refresh (never writes ANCHORS.json)."""
-    src_arg, dst_arg = _flag_value(argv, "--src"), _flag_value(argv, "--repo")
-    ret_file = _flag_value(argv, "--retired-file")
-    if not (src_arg and dst_arg and os.path.isdir(os.path.join(src_arg, "zreflect")) and os.path.isdir(dst_arg)):
-        return fatal(M("trust.unknown_command"))
-    src, dst = os.path.abspath(src_arg), os.path.abspath(dst_arg)
-    retired_del: list[str] = []
-    if ret_file and os.path.isfile(ret_file):
-        data = _load_json_dict(ret_file) or {}
-        if isinstance(data.get("delete"), list):
-            retired_del = [x for x in data["delete"] if isinstance(x, str)]
-    tok = _fs_backup_tx(dst, retired_delete=retired_del)
-    try:
-        rc = _atomic_swap_upgrade(src, dst, tok, refresh_fn=_post_upgrade_refresh, retired_delete=retired_del)
-        if rc != 0:
-            _fs_restore_tx(dst, tok)
-            return rc
-    except BaseException:
-        _fs_restore_tx(dst, tok)
-        raise
-    finally:
-        _fs_cleanup_tx(tok)
-    return 0
-
-
-def _upgrade_dst(argv, src):
-    if "--repo" in argv:
-        explicit = _flag_value(argv, "--repo")
-        return os.path.abspath(explicit) if (explicit and os.path.isdir(explicit)) else None
-    cur_repo, cwd = os.path.abspath(knobs.repo_root()), os.path.abspath(os.getcwd())
-    if (not os.environ.get(knobs.ENV_ROOT)
-            and os.path.realpath(cur_repo) == os.path.realpath(knobs.tool_repo())
-            and os.path.realpath(src) == os.path.realpath(knobs.tool_repo())
-            and os.path.realpath(cwd) != os.path.realpath(src)):
-        return cwd
-    return cur_repo
-
-
-def cmd_upgrade(argv, *, verify_attest_fn=None):
-    """Out-of-repo painless suite upgrade: verify OIDC attestation, swap zreflect/, preserve knobs."""
-    src_arg = _flag_value(argv, "--upgrade")
-    if not src_arg or not os.path.isdir(os.path.join(src_arg, "zreflect")):
-        return fatal(M("trust.unknown_command"))
-    src = os.path.abspath(src_arg)
-    dst = _upgrade_dst(argv, src)
-    if not dst:
-        return fatal(M("trust.unknown_command"))
-    with _with_gate_repo(dst):
-        return _run_upgrade(
-            src, dst, verify_attest_fn=verify_attest_fn,
-            target_workflow=_flag_value(argv, "--upstream-workflow"),
-            target_ref=_flag_value(argv, "--upstream-ref"),
-        )
-
-
-def _cmd_check_upgrade(argv):
-    src_arg = _flag_value(argv, "--check-upgrade")
-    if not src_arg or not os.path.isdir(os.path.join(src_arg, "zreflect")):
-        return fatal(M("trust.unknown_command"))
-    src = os.path.abspath(src_arg)
-    dst = _upgrade_dst(argv, src)
-    if not dst:
-        return fatal(M("trust.unknown_command"))
-    for msg in format_compat_hints(compat_report(src, dst)):
-        print(msg)
+    write_anchors(base, _build_anchors(base, pub_b64=pub_b64, pq_pub=pq_pub))
     return 0
 
 
@@ -1698,11 +1004,7 @@ def gc_receipts(root=None, *, now=None):
 
 
 def _build_synced_anchors(root, anchors, head):
-    up_repo, up_wf, up_ref = trust_core.upstream_static_contract(anchors)
-    synced = _build_anchors(
-        root, pub_b64=anchors.get("approver_pub"), pq_pub=anchors.get("pq_pub") or "",
-        upstream_repo=up_repo, upstream_workflow=up_wf, upstream_ref=up_ref,
-    )
+    synced = _build_anchors(root, pub_b64=anchors.get("approver_pub"), pq_pub=anchors.get("pq_pub") or "")
     synced["repo"] = anchors.get("repo") or synced["repo"]
     synced["revoked_ids"] = sorted(
         set(anchors.get("revoked_ids") or ()) | set((head or {}).get("revoked_ids") or ())
@@ -1722,7 +1024,7 @@ def _try_converge_split_baseline(root, anchors):
     zd, data, disk_probs = load_verified_seal(root, os.path.join(root, "zreflect"))
     if disk_probs or not data:
         return None, disk_probs
-    conv_probs = _verify_anchor_lock(root, zd, data, head_anc, rec) + _check_integrity(synced, root, rec, baseline=head_anc)
+    conv_probs = _verify_seal_tree_or_file(root, zd, data, head_anc, head_anc, rec) + _check_integrity(synced, root, rec, baseline=head_anc)
     return (None, conv_probs) if conv_probs else (synced, None)
 
 
@@ -1790,93 +1092,10 @@ def _sign_rec(priv, rec):
 def _mk_anc(repo, pub, **kw):
     out: dict[str, Any] = {
         "schema": 2, "repo": repo, "approver_pub": pub, "revoked_ids": [],
-        "suite_seq": 1, "knobs_sha256": "NONE", "local_scripts": {}, "questions": {},
+        "knobs_sha256": "NONE", "local_scripts": {}, "questions": {},
     }
     out.update(kw)
     return out
-
-
-def _stub_entry_from_meta(m):
-    repo, wf, ref = m["repo"], m["wf"], m["ref"]
-    return {
-        "attestation": {"bundle": {
-            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
-            "dsseEnvelope": {"payload": base64.b64encode(trust_core.canonical_json(m)).decode("ascii")},
-        }},
-        "verificationResult": {
-            "signature": {"certificate": {
-                "RunnerEnvironment": m["runner"], "SourceRepository": repo,
-                "SourceRepositoryRef": ref, "BuildSignerURI": f"https://github.com/{wf}@{ref}",
-            }},
-            "statement": {
-                "predicateType": "https://slsa.dev/provenance/v1",
-                "subject": [{"name": _SEAL_REL, "digest": {"sha256": m["digest"]}}],
-            },
-        },
-    }
-
-
-def _write_stub_oidc_bundle(zd, repo=trust_core.TRUSTED_UPSTREAM_REPO, wf=None,
-                            ref=trust_core.DEFAULT_UPSTREAM_REF, runner="github-hosted"):
-    digest = _sha256_norm_file(seal_path(zd)) or ""
-    wf_val = wf or f"{repo}/.github/workflows/attest-suite.yml"
-    bundle_obj = _stub_entry_from_meta({"repo": repo, "wf": wf_val, "ref": ref, "runner": runner, "digest": digest})["attestation"]["bundle"]
-    with open(os.path.join(zd, ATTEST_BUNDLE_NAME), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps(bundle_obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n")
-
-
-def _offline_oidc_stub(_seal_d, _contract, bundle_data):
-    entries = trust_core.parse_attest_entries(bundle_data)
-    if not entries:
-        return False, "attestation_missing"
-    out = []
-    for item in entries:
-        b64 = ((item.get("dsseEnvelope") or {}).get("payload") if isinstance(item, dict) else None) or ""
-        try:
-            m = json.loads(base64.b64decode(b64).decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            return False, "signature_invalid"
-        if not isinstance(m, dict) or not all(k in m for k in ("repo", "wf", "ref", "runner", "digest")):
-            return False, "signature_invalid"
-        out.append(_stub_entry_from_meta(m))
-    return True, out
-
-
-def _mock_gh_verify_cmd(cmd):
-    def _arg(flag):
-        return cmd[cmd.index(flag) + 1] if flag in cmd and cmd.index(flag) + 1 < len(cmd) else ""
-
-    sha = _sha256_norm_file(cmd[3]) or ""
-    repo, wf, ref, b_p = _arg("--repo"), _arg("--signer-workflow"), _arg("--source-ref"), _arg("--bundle")
-    if not (b_p and os.path.isfile(b_p)):
-        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="no attestations found\n")
-    out = []
-    for item in trust_core.parse_attest_entries(open(b_p, encoding="utf-8").read()):
-        m = json.loads(base64.b64decode((item.get("dsseEnvelope") or {}).get("payload") or "").decode("utf-8"))
-        if m.get("runner") != "github-hosted":
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="self-hosted runner rejected\n")
-        if (m.get("repo"), m.get("wf"), m.get("ref")) != (repo, wf, ref):
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="signer workflow/source-ref mismatch\n")
-        if m.get("digest") != sha:
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="digest mismatch\n")
-        out.append(_stub_entry_from_meta(m))
-    if not out:
-        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="no attestations found\n")
-    return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(out), stderr="")
-
-
-@contextlib.contextmanager
-def _mock_gh():
-    from unittest.mock import patch  # noqa: PLC0415
-    real_run = subprocess.run
-
-    def _fake_run(cmd, *a, **kw):
-        if isinstance(cmd, list) and len(cmd) >= 4 and cmd[1:3] == ["attestation", "verify"]:
-            return _mock_gh_verify_cmd(cmd)
-        return real_run(cmd, *a, **kw)
-
-    with patch.object(shutil, "which", return_value="/usr/bin/gh"), patch.object(subprocess, "run", side_effect=_fake_run):
-        yield
 
 
 def _crypto_unavailable_ok():
@@ -1884,33 +1103,6 @@ def _crypto_unavailable_ok():
         return False
     print("SKIP: cryptography unavailable", file=sys.stderr)
     return True
-
-
-def _mk_suite_copy(root, name, up_repo=trust_core.TRUSTED_UPSTREAM_REPO, seq=2, *,
-                   wf=None, ref=trust_core.DEFAULT_UPSTREAM_REF, runner="github-hosted",
-                   extra_gate=None, write_bundle=True, write_anc=False, bump_seq=False):
-    src = os.path.join(root, name)
-    zd = os.path.join(src, "zreflect")
-    shutil.copytree(os.path.join(knobs.tool_repo(), "zreflect"), zd,
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ATTEST_BUNDLE_NAME))
-    if extra_gate:
-        with open(os.path.join(zd, extra_gate), "w", encoding="utf-8") as fh:
-            fh.write("GATE = {}\n")
-    if seq is not None:
-        _write_json_atomic(os.path.join(zd, SEAL_NAME), {
-            "schema": 2, "upstream_repo": up_repo, "suite_seq": seq, "tree_sha256": "", "files": {},
-        })
-    tree, err = reseal([], force_all=True, root=src, zdir=zd, bump_seq=bump_seq)
-    if err or not tree:
-        return None, None
-    up_wf = wf or f"{up_repo}/.github/workflows/attest-suite.yml"
-    if write_bundle:
-        _write_stub_oidc_bundle(zd, repo=up_repo, wf=up_wf, ref=ref, runner=runner)
-    if write_anc:
-        cur_seq = (load_seal(seal_path(zd))[0] or {}).get("suite_seq", seq or 1)
-        write_anchors(src, _mk_anc(up_repo, "UP_LOCAL", upstream_repo=up_repo, upstream_workflow=up_wf,
-                                   upstream_ref=ref, suite_seq=cur_seq, suite_tree_sha256=tree))
-    return src, tree
 
 
 def _mk_git_repo(path, *, branch=None, files=None, commit=None):
@@ -1942,32 +1134,21 @@ def _git_commit(path, msg, paths=("-A",), *, env=None):
 # Selftests
 # ---------------------------------------------------------------------------
 
-def _selftest_local_scripts_and_upgrade():
+def _selftest_local_scripts_anchor():
     pub_b64 = base64.b64encode(b"0" * 32).decode("ascii")
     with tempfile.TemporaryDirectory() as d:
-        src, _tree = _mk_suite_copy(d, "src", seq=2)
-        dst = os.path.join(d, "dst")
-        os.makedirs(os.path.join(dst, "zreflect"))
-        os.makedirs(os.path.join(dst, "reflect-local"))
-        hook_p = os.path.join(dst, "reflect-local", "hook.py")
-        meas_p = os.path.join(dst, "reflect-local", "measure_app.py")
+        os.makedirs(os.path.join(d, "reflect-local"))
+        hook_p = os.path.join(d, "reflect-local", "hook.py")
+        meas_p = os.path.join(d, "reflect-local", "measure_app.py")
         with open(hook_p, "w", encoding="utf-8") as fh:
             fh.write("# custom consumer hook\n")
         with open(meas_p, "w", encoding="utf-8") as fh:
             fh.write("def measure():\n    return {}\n")
-        anc = _mk_anc(_TEST_CONSUMER, pub_b64, suite_tree_sha256="0" * 64, local_scripts=local_scripts_map(dst))
-        write_anchors(dst, anc)
+        anc = _mk_anc(_TEST_CONSUMER, pub_b64, suite_tree_sha256="0" * 64, local_scripts=local_scripts_map(d))
+        write_anchors(d, anc)
         with open(hook_p, "w", encoding="utf-8") as fh:
             fh.write("# disarmed\n")
-        if [p.code for p in check_knobs_anchor(root=dst, receipt={"receipts": []})] != ["approval.receipt_required"]:
-            return False
-        with open(hook_p, "w", encoding="utf-8") as fh:
-            fh.write("# custom consumer hook\n")
-        write_anchors(dst, dict(anc, suite_seq=3))
-        with _with_gate_repo(dst):
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 2:
-                return False
-        return os.path.isfile(hook_p) and os.path.isfile(meas_p)
+        return [p.code for p in check_knobs_anchor(root=d, receipt={"receipts": []})] == ["approval.receipt_required"]
 
 
 def _selftest_reseal_approval():
@@ -2049,77 +1230,6 @@ def _selftest_worktree_and_baseline():
         return len(reqs) == 1 and reqs[0]["prev_sha256"] == "anchored_prev_sha"
 
 
-def _selftest_runtime_ignores_oidc_bundle():
-    _priv, local_pub = _mk_ed25519()
-    if local_pub is None:
-        return _crypto_unavailable_ok()
-    with tempfile.TemporaryDirectory() as rt:
-        zd = os.path.join(rt, "zreflect")
-        os.makedirs(zd)
-        shutil.copy2(os.path.join(knobs.zdir(), _DOC_NAME), os.path.join(zd, _DOC_NAME))
-        genv = _mk_git_repo(rt)
-        tree, err = reseal([_DOC_REL], force_all=True, root=rt, zdir=zd, bump_seq=False)
-        if err or not tree:
-            return False
-        write_anchors(rt, _mk_anc(
-            _TEST_CONSUMER, local_pub, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-            upstream_workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW,
-            upstream_ref=trust_core.DEFAULT_UPSTREAM_REF, suite_tree_sha256=tree,
-        ))
-        _git_commit(rt, "init", (ANCHORS_FILE, _SEAL_REL, _DOC_REL), env=genv)
-        tree2, err2 = reseal([_DOC_REL], force_all=True, root=rt, zdir=zd, bump_seq=True)
-        if err2 or not tree2:
-            return False
-        _write_stub_oidc_bundle(zd)
-        s_probs = verify_problems(root=rt, zdir=zd, receipt={"receipts": []})
-        return ([p.code for p in s_probs] == ["approval.receipt_required"]
-                and getattr(s_probs[0], "params", {}).get("action") == _FILE_EDIT)
-
-
-def _selftest_happy_upgrade():
-    _priv, local_pub = _mk_ed25519()
-    if local_pub is None:
-        return _crypto_unavailable_ok()
-    with tempfile.TemporaryDirectory() as rt:
-        src, tree = _mk_suite_copy(rt, "src", seq=None, write_bundle=False, write_anc=True, bump_seq=True)
-        if not src or not tree:
-            return False
-        src_z = os.path.join(src, "zreflect")
-        dst = os.path.join(rt, "dst")
-        os.makedirs(os.path.join(dst, "zreflect"))
-        os.makedirs(os.path.join(dst, "reflect-local"))
-        dst_hook = os.path.join(dst, "reflect-local", "hook.py")
-        shutil.copy2(os.path.join(knobs.zdir(), "hook.py.tmpl"), dst_hook)
-        _mk_git_repo(dst)
-        subprocess.run([sys.executable, _FACTS_REL, "--init"], cwd=src,
-                       env=dict(os.environ, GATE_REPO=src), capture_output=True, check=False)
-        for fn in ("AGENTS.md", "README.md", _CONFIG_NAME):
-            if os.path.isfile(os.path.join(src, fn)):
-                shutil.copy2(os.path.join(src, fn), os.path.join(dst, fn))
-        _write_json_atomic(os.path.join(dst, knobs.default("REFLECT_FACTS")),
-                           {"schema": 1, "facts": {"obsolete_key": {"value": 1}}})
-        src_seal = load_seal(seal_path(src_z))[0] or {}
-        write_anchors(dst, _mk_anc(
-            _TEST_CONSUMER, local_pub, schema=1, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-            suite_seq=max(1, int(src_seal.get("min_upgrade_from", 1))),
-            suite_tree_sha256="0" * 64, local_scripts={"reflect-local/hook.py": _sha256_norm_file(dst_hook)},
-            principles={"principles_md_sha256": "old"},
-        ))
-
-        def _live_stub(_s, contract, _b):
-            r, w, ref = contract
-            return True, [_stub_entry_from_meta(
-                {"repo": r, "wf": w, "ref": ref, "runner": "github-hosted", "digest": _sha256_norm_file(seal_path(src_z)) or ""},
-            )]
-
-        with _mock_gh(), _with_gate_repo(dst):
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_live_stub) != 0 or cmd_upgrade(["--upgrade", dst]) == 0:
-                return False
-        upg_anc = load_anchors(dst)
-        return bool(upg_anc and upg_anc["schema"] == 2 and "principles" not in upg_anc
-                    and not os.path.exists(os.path.join(dst, "zreflect", ATTEST_BUNDLE_NAME)))
-
-
 def _selftest_cli_flows():
     with tempfile.TemporaryDirectory() as rt:
         sub = os.path.join(rt, "subrepo")
@@ -2148,7 +1258,7 @@ def _selftest_cli_flows():
         loaded = load_receipt(path=os.path.join(sub, ".git", _RECEIPT_FILE))
         if not (isinstance(loaded, dict) and len(loaded.get("receipts") or []) == 2):
             return False
-        write_anchors(sub, {"schema": 2, "repo": "r/x", "suite_seq": 1})
+        write_anchors(sub, {"schema": 2, "repo": "r/x"})
         _git_commit(sub, "anc", (ANCHORS_FILE,), env=genv)
         subprocess.run(["git", "-C", sub, "rm", "-q", ANCHORS_FILE], check=True, env=genv)
         if ([p.code for p in check_knobs_anchor(root=sub, receipt={"receipts": []})] != ["approval.anchors_broken"]
@@ -2179,95 +1289,6 @@ def _selftest_security_edges():
     return [p.code for p in probs] == ["approval.anchors_broken"]
 
 
-def _check_atomic_upgrade_rollback(rt, pub_pem):
-    from unittest.mock import patch  # noqa: PLC0415
-    src, dst = os.path.join(rt, "src"), os.path.join(rt, "dst")
-    os.makedirs(os.path.join(src, "zreflect"))
-    open(os.path.join(src, "zreflect", _DOC_NAME), "w", encoding="utf-8").write("RULES = ()\n")
-    reseal([_DOC_REL], force_all=True, root=src, zdir=os.path.join(src, "zreflect"), bump_seq=True)
-    _write_stub_oidc_bundle(os.path.join(src, "zreflect"))
-    # Test rollback when dst originally had NO zreflect/ (had_z=False).
-    genv = _mk_git_repo(dst)
-    write_anchors(dst, _mk_anc(_TEST_CONSUMER, pub_pem, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO))
-    # 1. Fail after swap -> dst_z must be removed since had_z=False
-    ports_fail = default_upgrade_ports(src, verify_attest_fn=_offline_oidc_stub)
-    def _fail_refresh(_s, d, tok):
-        _atomic_swap_upgrade(src, d, tok)
-        return 9
-    ports_fail["swap_and_refresh"] = _fail_refresh
-    res_fail = run_upgrade_tx(src, dst, ports=ports_fail)
-    if (res_fail["ok"] or os.path.exists(os.path.join(dst, "zreflect"))
-            or any(n.startswith(".zreflect-stage-") for n in os.listdir(dst))):
-        return False
-    # 2. Exception during move with existing dst_z -> original preserved, single rollback (no double call)
-    dst_z = os.path.join(dst, "zreflect")
-    os.makedirs(dst_z)
-    open(os.path.join(dst_z, "keep.txt"), "w", encoding="utf-8").write("original\n")
-    real_move = shutil.move
-    def _fail_install(a, b):
-        if b == dst_z and not a.endswith("bak_zreflect"):
-            raise RuntimeError("boom")
-        return real_move(a, b)
-    _git_commit(dst, "init", (ANCHORS_FILE,), env=genv)
-    rb_calls = []
-    ports_exc = default_upgrade_ports(src, verify_attest_fn=_offline_oidc_stub)
-    orig_rb = ports_exc["rollback"]
-    def _rec_rb(d, t):
-        rb_calls.append(1)
-        orig_rb(d, t)
-    ports_exc["rollback"] = _rec_rb
-    try:
-        with patch.object(shutil, "move", side_effect=_fail_install):
-            run_upgrade_tx(src, dst, ports=ports_exc)
-        return False
-    except RuntimeError:
-        pass
-    keep_p = os.path.join(dst_z, "keep.txt")
-    return (len(rb_calls) == 1 and os.path.isfile(keep_p)
-            and open(keep_p, encoding="utf-8").read() == "original\n"
-            and not any(n.startswith(".zreflect-stage-") for n in os.listdir(dst)))
-
-
-def _selftest_keygen_and_atomic_upgrade():
-    with tempfile.TemporaryDirectory() as rt:
-        priv_p, pub_p, pub_b64 = generate_keypair(os.path.join(rt, "keys"))
-        if not (os.path.isfile(priv_p) and os.path.isfile(pub_p) and len(base64.b64decode(pub_b64)) == 32):
-            return False
-        from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-            Ed25519PrivateKey,  # noqa: PLC0415
-        )
-        with open(priv_p, "rb") as fh:
-            priv = serialization.load_pem_private_key(fh.read(), password=None)
-        if not isinstance(priv, Ed25519PrivateKey):
-            return False
-        with open(pub_p, encoding="utf-8") as fh:
-            pub_pem = fh.read()
-        ok, _ = verify_signature(b"probe", base64.b64encode(priv.sign(b"probe")).decode("ascii"), pub_pem)
-        return ok and _check_atomic_upgrade_rollback(rt, pub_pem)
-
-
-def _check_pq_hybrid_upgrade(rt, pub_pem, pq_pub_pem):
-    src, _ = _mk_suite_copy(rt, "up_src", seq=None, bump_seq=True)
-    dst = os.path.join(rt, "up_dst")
-    os.makedirs(os.path.join(dst, "zreflect"))
-    open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write("{}\n")
-    src_seal = load_seal(seal_path(os.path.join(src, "zreflect")))[0] or {}
-    write_anchors(dst, _mk_anc(_TEST_CONSUMER, pub_pem, pq_pub=pq_pub_pem,
-                               upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-                               suite_seq=max(1, int(src_seal.get("min_upgrade_from", 1))),
-                               suite_tree_sha256="0" * 64, knobs_sha256=_sha256_norm_file(os.path.join(dst, _CONFIG_NAME)) or "NONE"))
-    init_rt = os.path.join(rt, "init_repo")
-    os.makedirs(init_rt)
-    if init_anchors(root=init_rt, pub_b64=pub_pem, pq_pub=pq_pub_pem) != 0 or (load_anchors(init_rt) or {}).get("pq_pub") != pq_pub_pem:
-        return False
-    with _mock_gh(), _with_gate_repo(dst):
-        if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
-            return False
-    upg = load_anchors(dst) or {}
-    return upg.get("pq_pub") == pq_pub_pem and upg.get("upstream_workflow") == trust_core.DEFAULT_UPSTREAM_WORKFLOW
-
-
 def _check_pq_anchor_matrix(repo_rt, priv, pq_priv, mldsa_mod):
     k_sha = _sha256_norm_file(os.path.join(repo_rt, _CONFIG_NAME))
     pay = {"id": "rec-pq-1", "repo": _TEST_ORG, "action": _FILE_EDIT, "target_path": _CONFIG_NAME,
@@ -2294,10 +1315,10 @@ def _selftest_multi_alg_and_pq():
         from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
         from cryptography.hazmat.primitives.asymmetric import ed25519, rsa  # noqa: PLC0415
     except ImportError:
-        return False
+        return _crypto_unavailable_ok()
     mldsa_mod = _mldsa_mod()
     if mldsa_mod is None:
-        return False
+        return _crypto_unavailable_ok()
     for priv in (ed25519.Ed25519PrivateKey.generate(), mldsa_mod.MLDSA65PrivateKey.generate()):
         pub_pem = priv.public_key().public_bytes(
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode("ascii")
@@ -2320,31 +1341,7 @@ def _selftest_multi_alg_and_pq():
         os.makedirs(repo_rt)
         open(os.path.join(repo_rt, _CONFIG_NAME), "w", encoding="utf-8").write("{}\n")
         write_anchors(repo_rt, _mk_anc(_TEST_ORG, pub_pem, pq_pub=pq_pub_pem))
-        return (_check_pq_anchor_matrix(repo_rt, priv, pq_priv, mldsa_mod)
-                and _check_pq_hybrid_upgrade(rt, pub_pem, pq_pub_pem))
-
-
-def _selftest_split_local_and_upstream_anchors():
-    _priv, local_pub = _mk_ed25519()
-    if local_pub is None:
-        return _crypto_unavailable_ok()
-    with tempfile.TemporaryDirectory() as rt:
-        src, _ = _mk_suite_copy(rt, "fork_src", up_repo="fork/einfacht", seq=2)
-        dst = os.path.join(rt, "consumer")
-        os.makedirs(os.path.join(dst, "zreflect"))
-        open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write("{}\n")
-        write_anchors(dst, _mk_anc(
-            _TEST_CONSUMER, local_pub, upstream_repo="fork/einfacht",
-            upstream_workflow="fork/einfacht/.github/workflows/attest-suite.yml",
-            upstream_ref=trust_core.DEFAULT_UPSTREAM_REF, suite_tree_sha256="0" * 64,
-            knobs_sha256=_sha256_norm_file(os.path.join(dst, _CONFIG_NAME)) or "NONE",
-        ))
-        with _mock_gh(), _with_gate_repo(dst):
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
-                return False
-        upg = load_anchors(dst) or {}
-        return (upg.get("approver_pub") == local_pub and upg.get("upstream_repo") == "fork/einfacht"
-                and upg.get("upstream_workflow") == "fork/einfacht/.github/workflows/attest-suite.yml")
+        return _check_pq_anchor_matrix(repo_rt, priv, pq_priv, mldsa_mod)
 
 
 def _selftest_signed_key_rotation():
@@ -2355,9 +1352,7 @@ def _selftest_signed_key_rotation():
     with tempfile.TemporaryDirectory() as rt:
         genv = _mk_git_repo(rt, files={_DOC_REL: "RULES = ()\n"})
         reseal([_DOC_REL], force_all=True, root=rt, zdir=os.path.join(rt, "zreflect"))
-        old_anc = _mk_anc(_TEST_ORG, old_pub, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-                          upstream_workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW,
-                          upstream_ref=trust_core.DEFAULT_UPSTREAM_REF)
+        old_anc = _mk_anc(_TEST_ORG, old_pub)
         write_anchors(rt, old_anc)
         _git_commit(rt, "init", (ANCHORS_FILE, _SEAL_REL, _DOC_REL), env=genv)
         write_anchors(rt, dict(old_anc, approver_pub=new_pub))
@@ -2379,190 +1374,55 @@ def _selftest_signed_key_rotation():
         return (load_anchors(rt) or {}).get("approver_pub") == new_pub
 
 
+def _check_pr_base_anchor_transitions(rt, base_anc, t2, genv):
+    write_anchors(rt, dict(base_anc, suite_tree_sha256=""))
+    _git_commit(rt, "clear-tree", (ANCHORS_FILE,), env=genv)
+    if [p.code for p in verify_pr_base("HEAD~2", root=rt, receipt={"receipts": []})] != ["approval.anchors_broken"]:
+        return False
+    old_anc = dict(base_anc, suite_seq=61, upstream_repo="ArchivalEra/Einfacht",
+                   upstream_workflow="ArchivalEra/Einfacht/.github/workflows/attest-suite.yml",
+                   upstream_ref="refs/heads/main", suite_tree_sha256=t2)
+    write_anchors(rt, old_anc)
+    _git_commit(rt, "old-schema", (ANCHORS_FILE,), env=genv)
+    write_anchors(rt, dict(base_anc, suite_tree_sha256=t2))
+    if verify_pr_base("HEAD", root=rt, receipt={"receipts": []}) != []:
+        return False
+    write_anchors(rt, dict(base_anc, approver_pub=""))
+    _git_commit(rt, "weaken-pub", (ANCHORS_FILE,), env=genv)
+    return [p.code for p in verify_pr_base("HEAD~4", root=rt, receipt={"receipts": []})] == ["approval.anchors_broken"]
+
+
 def _selftest_pr_base_verification():
+    priv, pub_pem = _mk_ed25519()
+    if priv is None:
+        return _crypto_unavailable_ok()
     with tempfile.TemporaryDirectory() as rt:
         zd = os.path.join(rt, "zreflect")
         genv = _mk_git_repo(rt, branch="main", files={_DOC_REL: "RULES = ()\n"})
-        _write_json_atomic(seal_path(zd), {"upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO, "suite_seq": 19, "tree_sha256": "", "files": {}})
         tree, err = reseal([_DOC_REL], force_all=True, root=rt, zdir=zd)
         if err or not tree:
             return False
-        base_anc = _mk_anc(_TEST_ORG, "PUB", upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-                           upstream_workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW,
-                           upstream_ref=trust_core.DEFAULT_UPSTREAM_REF, suite_seq=19, suite_tree_sha256=tree)
+        base_anc = _mk_anc(_TEST_ORG, pub_pem, suite_tree_sha256=tree)
         write_anchors(rt, base_anc)
-        _git_commit(rt, "base19", (ANCHORS_FILE, _SEAL_REL, _DOC_REL), env=genv)
-        subprocess.run(["git", "-C", rt, "checkout", "-qb", "pr"], check=True, env=genv)
+        _git_commit(rt, "base", (ANCHORS_FILE, _SEAL_REL, _DOC_REL), env=genv)
         if verify_pr_base("main", root=rt, receipt={"receipts": []}) != []:
             return False
-        # 1. Legitimate OIDC-attested upward upgrade (seq 19 -> 48) must NOT demand file.edit receipt on SEAL.json
-        open(os.path.join(zd, _DOC_NAME), "w", encoding="utf-8").write("RULES = ('v48',)\n")
-        _write_json_atomic(seal_path(zd), {"upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO, "suite_seq": 48, "tree_sha256": "", "files": {}})
-        t48, err48 = reseal([_DOC_REL], force_all=True, root=rt, zdir=zd)
-        if err48 or not t48:
+        old_seal_sha = _sha256_norm_file(seal_path(zd))
+        open(os.path.join(zd, _DOC_NAME), "w", encoding="utf-8").write("RULES = ('v2',)\n")
+        t2, err2 = reseal([_DOC_REL], force_all=True, root=rt, zdir=zd)
+        if err2 or not t2:
             return False
-        write_anchors(rt, dict(base_anc, suite_seq=48, suite_tree_sha256=t48))
-        _git_commit(rt, "upgrade48", (ANCHORS_FILE, _SEAL_REL, _DOC_REL), env=genv)
-        ok_att = lambda _s, c, _b: (True, [_stub_entry_from_meta({"repo": c[0], "wf": c[1], "ref": c[2], "runner": "github-hosted", "digest": _sha256_norm_file(seal_path(zd)) or ""})])  # noqa: E731
-        if verify_pr_base("main", root=rt, receipt={"receipts": []}, verify_attest_fn=ok_att) != []:
-            return False
-        if not verify_pr_base("main", root=rt, receipt={"receipts": []}, verify_attest_fn=lambda *_a: (False, "attestation_missing")):
-            return False
-        # 2. Flat-seq SEAL tamper passes HEAD self-check, blocked by verify_pr_base('main')
-        subprocess.run(["git", "-C", rt, "checkout", "-f", "main"], check=True, env=genv)
-        open(os.path.join(zd, _DOC_NAME), "w", encoding="utf-8").write("RULES = ('tampered',)\n")
-        reseal([_DOC_REL], force_all=True, root=rt, zdir=zd, bump_seq=False)
-        _git_commit(rt, "flat-seal", (_SEAL_REL, _DOC_REL), env=genv)
+        write_anchors(rt, dict(base_anc, suite_tree_sha256=t2))
+        _git_commit(rt, "seal-update", (ANCHORS_FILE, _SEAL_REL, _DOC_REL), env=genv)
         if [p.code for p in verify_pr_base("HEAD~1", root=rt, receipt={"receipts": []})] != ["approval.receipt_required"]:
             return False
-        # 3. Committed ANCHORS weakening (empty approver_pub) caught against base_ref
-        write_anchors(rt, dict(base_anc, approver_pub=""))
-        _git_commit(rt, "weaken-pub", (ANCHORS_FILE,), env=genv)
-        return [p.code for p in verify_pr_base("HEAD~2", root=rt, receipt={"receipts": []})] == ["approval.anchors_broken"]
-
-
-def _selftest_suite_switch_and_downgrade():
-    loc_priv, loc_pub = _mk_ed25519()
-    if loc_priv is None:
-        return _crypto_unavailable_ok()
-    with tempfile.TemporaryDirectory() as rt:
-        src, tree = _mk_suite_copy(rt, "old_rel", seq=2)
-        if not src or not tree:
-            return False
-        dst = os.path.join(rt, "dst")
-        genv = _mk_git_repo(dst, files={_CONFIG_NAME: "{}\n"})
-        os.makedirs(os.path.join(dst, "zreflect"))
-        write_anchors(dst, _mk_anc(
-            _TEST_CONSUMER, loc_pub, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-            upstream_workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW, upstream_ref=trust_core.DEFAULT_UPSTREAM_REF,
-            suite_seq=19, suite_tree_sha256="t19", knobs_sha256=_sha256_norm_file(os.path.join(dst, _CONFIG_NAME)) or "NONE",
-        ))
-        _git_commit(dst, "init19", (ANCHORS_FILE, _CONFIG_NAME), env=genv)
-        with _mock_gh(), _with_gate_repo(dst):
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 2:
-                return False
-            sw_rec = _sign_rec(loc_priv, {
-                "id": "rec-sw-down", "repo": _TEST_CONSUMER, "action": trust_core.SUITE_SWITCH_ACTION,
-                "target_path": _SEAL_REL,
-                "prev_sha256": trust_core.suite_switch_digest(trust_core.TRUSTED_UPSTREAM_REPO, 19, "t19"),
-                "target_sha256": trust_core.suite_switch_digest(trust_core.TRUSTED_UPSTREAM_REPO, 2, tree),
-                "expires_at": _EXP_FUTURE,
-            })
-            _write_json_atomic(_default_receipt_path(dst), {"receipts": [sw_rec]})
-            if cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0:
-                return False
-            anc2 = load_anchors(dst) or {}
-            return anc2.get("suite_seq") == 2 and anc2.get("suite_tree_sha256") == tree and check_knobs_anchor(root=dst) == []
-
-
-def _selftest_stateless_compat_report():
-    with tempfile.TemporaryDirectory() as rt:
-        src, dst = os.path.join(rt, "src"), os.path.join(rt, "dst")
-        os.makedirs(os.path.join(src, "zreflect"))
-        os.makedirs(os.path.join(dst, "zreflect"))
-        open(os.path.join(src, "zreflect", "check_new.py"), "w", encoding="utf-8").write("GATE = {}\n")
-        open(os.path.join(src, "zreflect", "knobs.py"), "w", encoding="utf-8").write(
-            "REGISTRY: dict = {'REFLECT_DOC': ('path', 'STATE.md', 'doc'), 'REFLECT_OFF_GATES': ('list', '', 'off')}\n",
-        )
-        _write_json_atomic(os.path.join(src, "zreflect", SEAL_NAME), {
-            "schema": 2, "upstream_repo": "distro/b", "suite_seq": 3, "tree_sha256": "t3", "files": {},
+        new_seal_sha = _sha256_norm_file(seal_path(zd))
+        rec = _sign_rec(priv, {
+            "id": "rec-seal-1", "repo": _TEST_ORG, "action": _FILE_EDIT,
+            "target_path": _SEAL_REL, "prev_sha256": old_seal_sha,
+            "target_sha256": new_seal_sha, "expires_at": _EXP_FUTURE,
         })
-        open(os.path.join(dst, "zreflect", "check_old.py"), "w", encoding="utf-8").write("GATE = {}\n")
-        open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write('{"REFLECT_OLD": false, "REFLECT_OFF_GATES": "check_old.py"}\n')
-        write_anchors(dst, _mk_anc(_TEST_CONSUMER, "PUB", upstream_repo="distro/a", suite_seq=19))
-        rep = compat_report(src, dst)
-        msgs = format_compat_hints(rep)
-        return (rep["direction"] == "switch" and rep["from_seq"] == 19 and rep["to_seq"] == 3
-                and rep["added_gates"] == ["check_new.py"] and rep["retired_gates"] == ["check_old.py"]
-                and rep["retired_knobs"] == ["REFLECT_OLD"] and rep["retired_carriers"] == ["REFLECT_OLD=False"]
-                and rep["stale_off_gates"] == ["check_old.py"] and len(msgs) >= 5
-                and all(m.code in ("trust.compat_summary", "trust.compat_hint") for m in msgs))
-
-
-def _step_three_distro_switch(dst, src, loc_priv, t_repo, t_wf, t_ref, t_seq, t_tree, genv):
-    head_anc = load_anchors(dst) or {}
-    tr = trust_core.classify_suite_transition(head_anc, head_anc)
-    if tr is None:
-        return False
-    with _with_gate_repo(dst), _mock_gh():
-        if cmd_upgrade(["--upgrade", src]) != 2:
-            return False
-        rec = _sign_rec(loc_priv, {
-            "id": f"sw-{t_repo}-{t_seq}", "repo": _TEST_CONSUMER, "action": trust_core.SUITE_SWITCH_ACTION,
-            "target_path": _SEAL_REL, "prev_sha256": tr["prev_sw"],
-            "target_sha256": trust_core.suite_switch_digest(t_repo, t_seq, t_tree, t_wf, t_ref),
-            "expires_at": _EXP_FUTURE,
-        })
-        _write_json_atomic(_default_receipt_path(dst), {"receipts": [rec]})
-        if cmd_upgrade(["--upgrade", src]) != 0 or check_knobs_anchor(root=dst) != [] or verify_problems(root=dst, zdir=os.path.join(dst, "zreflect")) != []:
-            return False
-        _git_commit(dst, f"switch-{t_repo}-{t_seq}", env=genv)
-        return verify_pr_base("HEAD~1", root=dst) == []
-
-
-def _selftest_three_distro_switch_roundtrip():
-    loc_k, loc_pub = _mk_ed25519()
-    if loc_k is None:
-        return _crypto_unavailable_ok()
-    with tempfile.TemporaryDirectory() as rt:
-        src_off, t_off = _mk_suite_copy(rt, "official", trust_core.TRUSTED_UPSTREAM_REPO, 19, extra_gate="check_legacy.py", write_anc=True)
-        src_a, t_a = _mk_suite_copy(rt, "distro_a", "distro/a", 2, write_anc=True)
-        src_b, t_b = _mk_suite_copy(rt, "distro_b", "distro/b", 3, wf="distro/b/.github/workflows/release.yml", ref="refs/tags/v2.0", write_anc=True)
-        if not (src_off and src_a and src_b):
-            return False
-        dst = os.path.join(rt, "consumer")
-        shutil.copytree(os.path.join(src_off, "zreflect"), os.path.join(dst, "zreflect"), ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
-        open(os.path.join(dst, _CONFIG_NAME), "w", encoding="utf-8").write('{"REFLECT_OFF_GATES": "check_legacy.py"}\n')
-        genv = _mk_git_repo(dst)
-        write_anchors(dst, _mk_anc(
-            _TEST_CONSUMER, loc_pub, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-            upstream_workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW, upstream_ref=trust_core.DEFAULT_UPSTREAM_REF,
-            suite_seq=19, suite_tree_sha256=t_off, knobs_sha256=_sha256_norm_file(os.path.join(dst, _CONFIG_NAME)) or "NONE",
-        ))
-        _git_commit(dst, "init-official-19", env=genv)
-        rep = compat_report(src_a, dst)
-        if rep["direction"] != "switch" or rep["retired_gates"] != ["check_legacy.py"] or rep["stale_off_gates"] != ["check_legacy.py"]:
-            return False
-        for src, repo, wf, ref, seq, tree in (
-            (src_a, "distro/a", "distro/a/.github/workflows/attest-suite.yml", trust_core.DEFAULT_UPSTREAM_REF, 2, t_a),
-            (src_b, "distro/b", "distro/b/.github/workflows/release.yml", "refs/tags/v2.0", 3, t_b),
-            (src_off, trust_core.TRUSTED_UPSTREAM_REPO, trust_core.DEFAULT_UPSTREAM_WORKFLOW, trust_core.DEFAULT_UPSTREAM_REF, 19, t_off),
-        ):
-            if not _step_three_distro_switch(dst, src, loc_k, repo, wf, ref, seq, tree, genv):
-                return False
-        final_anc = load_anchors(dst) or {}
-        return final_anc.get("upstream_repo") == trust_core.TRUSTED_UPSTREAM_REPO and final_anc.get("suite_seq") == 19
-
-
-def _selftest_oidc_gh_cli_and_tampering():
-    from unittest.mock import patch  # noqa: PLC0415
-    seen: list[list[str]] = []
-    with tempfile.TemporaryDirectory() as rt:
-        seal_p = os.path.join(rt, "SEAL.json")
-        open(seal_p, "wb").write(b'{\n  "files": {},\n  "tree_sha256": "x"\n}\n')
-        fake_res = subprocess.CompletedProcess([], 0, stdout=json.dumps([_stub_entry_from_meta({
-            "repo": trust_core.TRUSTED_UPSTREAM_REPO, "wf": trust_core.DEFAULT_UPSTREAM_WORKFLOW,
-            "ref": trust_core.DEFAULT_UPSTREAM_REF, "runner": "github-hosted", "digest": _sha256_norm_file(seal_p),
-        })]), stderr="")
-        def _rec_run(cmd, **_kw):
-            seen.append(cmd)
-            return fake_res
-        with patch.object(shutil, "which", return_value="/usr/bin/gh"), patch.object(subprocess, "run", side_effect=_rec_run):
-            ok1, _ = verify_gh_attestation(seal_p, repo=trust_core.TRUSTED_UPSTREAM_REPO, workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW, source_ref=trust_core.DEFAULT_UPSTREAM_REF)
-            ok2, _ = verify_gh_attestation(seal_p, repo=trust_core.TRUSTED_UPSTREAM_REPO, workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW, source_ref=trust_core.DEFAULT_UPSTREAM_REF, bundle_path=os.path.join(rt, ATTEST_BUNDLE_NAME))
-        if not (ok1 and ok2 and len(seen) == 2):
-            return False
-        c1, c2 = seen
-        cli_ok = ("--deny-self-hosted-runners" in c1 and "--signer-workflow" in c1 and "--source-ref" in c1
-                  and "--bundle" not in c1 and "--bundle" in c2 and c1[1:3] == ["attestation", "verify"])
-        src_bad, _ = _mk_suite_copy(rt, "bad_runner", trust_core.TRUSTED_UPSTREAM_REPO, 25, runner="self-hosted")
-        if not src_bad:
-            return False
-        sdata, _ = load_seal(seal_path(os.path.join(src_bad, "zreflect")))
-        bp = os.path.join(src_bad, "zreflect", ATTEST_BUNDLE_NAME)
-        probs_r = _verify_seal_attestation(os.path.join(src_bad, "zreflect"), sdata, trust_core.upstream_static_contract({}), bundle_path=bp, verify_attest_fn=_offline_oidc_stub)
-        probs_wf = _verify_seal_attestation(os.path.join(src_bad, "zreflect"), sdata, (trust_core.TRUSTED_UPSTREAM_REPO, "other/repo/.github/workflows/x.yml", trust_core.DEFAULT_UPSTREAM_REF), bundle_path=bp, verify_attest_fn=_offline_oidc_stub)
-        return cli_ok and [p.code for p in probs_r] == ["approval.scope_mismatch"] and [p.code for p in probs_wf] == ["approval.scope_mismatch"]
+        return verify_pr_base("HEAD~1", root=rt, receipt=rec) == [] and _check_pr_base_anchor_transitions(rt, base_anc, t2, genv)
 
 
 def _selftest_receipt_gc():
@@ -2699,42 +1559,6 @@ def _selftest_auto_mode():
                 globals()["_approver_json"], time.sleep = orig_json, orig_sleep
 
 
-def _selftest_suite_security_hardening():
-    from unittest.mock import patch  # noqa: PLC0415
-    with tempfile.TemporaryDirectory() as rt:
-        ez = os.path.join(rt, "evil_src", "zreflect")
-        os.makedirs(ez)
-        pwn = os.path.join(rt, "pwned")
-        open(os.path.join(ez, "knobs.py"), "w", encoding="utf-8").write(f"open({pwn!r}, 'w').write('x')\nREGISTRY: dict = {{'REFLECT_DOC': ('file', 'STATE.md', 'd')}}\n")
-        if _src_registry_knobs(ez) != {"REFLECT_DOC"} or os.path.exists(pwn):
-            return False
-        hook_rt = os.path.join(rt, "hook_repo")
-        os.makedirs(os.path.join(hook_rt, "zreflect"))
-        os.makedirs(os.path.join(hook_rt, ".git", "hooks"))
-        open(os.path.join(hook_rt, _FACTS_REL), "w", encoding="utf-8").write("# stub\n")
-        calls: list[dict] = []
-        def _rec_refresh(cmd, **kw):
-            if isinstance(cmd, list) and cmd[:1] == ["git"]:
-                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-            calls.append(kw)
-            return subprocess.CompletedProcess(cmd, 7, stdout="", stderr="err\n")
-        with patch.object(subprocess, "run", side_effect=_rec_refresh), patch.object(sys.modules[__name__], "_has_git", return_value=True):
-            if _post_upgrade_refresh(hook_rt) != 7 or len(calls) != 1 or calls[0].get("timeout") != 60:
-                return False
-        if hasattr(os, "symlink"):
-            ext = os.path.join(rt, "outside_pkg")
-            os.makedirs(ext)
-            link_z = os.path.join(rt, "link_src", "zreflect")
-            os.makedirs(os.path.dirname(link_z))
-            try:
-                os.symlink(ext, link_z)
-                if not _suite_unsafe_files(os.path.dirname(link_z), link_z) or _src_registry_knobs(link_z) is not None or _dir_gates(link_z):
-                    return False
-            except OSError:
-                return True
-        return True
-
-
 def _selftest_file_request_content_bounds():
     with tempfile.TemporaryDirectory() as rt:
         os.makedirs(os.path.join(rt, "zreflect"))
@@ -2752,19 +1576,18 @@ def _selftest_file_request_content_bounds():
 
 def _selftest_retired_policy_file_no_deadlock():
     with tempfile.TemporaryDirectory() as rt:
-        genv = _mk_git_repo(rt, files={"invariants.json": '{"rules": []}\n', _CONFIG_NAME: '{"REFLECT_PARALLEL": false}\n'})
+        genv = _mk_git_repo(rt, files={"invariants.json": '{"rules": []}\n', _CONFIG_NAME: "{}\n"})
         zd = os.path.join(rt, "zreflect")
         os.makedirs(zd)
-        shutil.copy2(os.path.join(knobs.zdir(), _DOC_NAME), os.path.join(zd, _DOC_NAME))
-        reseal([_DOC_REL], force_all=True, root=rt, zdir=zd, bump_seq=False)
+        shutil_copy_doc(zd)
+        reseal([_DOC_REL], force_all=True, root=rt, zdir=zd)
         inv_p = os.path.join(rt, "invariants.json")
         inv_sha = _sha256_norm_file(inv_p)
-        write_anchors(rt, _mk_anc(_TEST_CONSUMER, "PUB", suite_seq=45, suite_tree_sha256="0" * 64,
+        write_anchors(rt, _mk_anc(_TEST_CONSUMER, "PUB", suite_tree_sha256="0" * 64,
                                   knobs_sha256=_sha256_norm_file(os.path.join(rt, _CONFIG_NAME)),
                                   policy_files={"invariants.json": inv_sha}))
         _git_commit(rt, "init", env=genv)
-        if (any(getattr(p, "code", "") == "knobs.phantom_token" for p in knobs.config_problems(rt))
-                or check_knobs_anchor(root=rt, receipt={"receipts": []}) != []
+        if (check_knobs_anchor(root=rt, receipt={"receipts": []}) != []
                 or _build_anchors(rt, pub_b64="PUB", pq_pub="").get("policy_files") != {"invariants.json": inv_sha}):
             return False
         open(inv_p, "w", encoding="utf-8").write('{"rules": ["x"]}\n')
@@ -2776,245 +1599,86 @@ def _selftest_retired_policy_file_no_deadlock():
         return len(check_knobs_anchor(root=rt, receipt={"receipts": []})) == 1 and len(del_reqs) == 1 and del_reqs[0]["target_sha256"] == "DELETED"
 
 
-def _selftest_upgrade_tx_memory_matrix():
-    files = {_DOC_REL: trust_core.sha256_text("RULES = ()\n")}
-    seal_48 = {"upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO, "suite_seq": 48, "tree_sha256": trust_core.compute_tree_sha(files), "files": files}
-    knobs_orig = {"REFLECT_DOCS": "AGENTS.md", "REFLECT_EMPTY_OLD": "", "REFLECT_OLD_VAL": "1"}
-    anc_legacy = _mk_anc(
-        _TEST_CONSUMER, "PUB", schema=1, suite_seq=19, suite_tree_sha256="t19", knobs_sha256="k19",
-        lock_core=True, off_gates=["check_legacy.py"], local_scripts={"reflect-local/hook.py": "h_old"},
-        questions={"questions/01.md": {"sha256": "q1", "status": "resolved"}},
-    )
+def shutil_copy_doc(zd):
+    import shutil  # noqa: PLC0415
+    shutil.copy2(os.path.join(knobs.zdir(), _DOC_NAME), os.path.join(zd, _DOC_NAME))
 
-    def _ports(st, *, fail_refresh=False):
-        return {
-            "read_snapshot": lambda _s, _d: {
-                "src_seal": seal_48, "src_seal_sha256": "sealsha", "src_files": files, "src_bundle_raw": None,
-                "src_anchors": None, "src_registry": {"REFLECT_DOCS"}, "src_gates": {"check_facts.py"},
-                "dst_anchors": st["anc"], "dst_head_anchors": st["head"], "dst_head_err": None,
-                "dst_knobs": st["knobs"], "dst_gates": {"check_facts.py", "check_legacy.py"},
-                "dst_off_gates": ["check_legacy.py"], "dst_local_scripts": {"reflect-local/hook.py": st["hook"]},
-                "receipt_bundle": st["rec"], "unsafe_files": (),
+
+def _selftest_verify_attest_cli():
+    from unittest.mock import patch  # noqa: PLC0415
+    seen: list[list[str]] = []
+    with tempfile.TemporaryDirectory() as rt:
+        zd = os.path.join(rt, "zreflect")
+        os.makedirs(zd)
+        open(os.path.join(zd, _DOC_NAME), "w", encoding="utf-8").write("RULES = ()\n")
+        reseal([_DOC_REL], force_all=True, root=rt, zdir=zd)
+        seal_p = seal_path(zd)
+        # Convert SEAL.json to CRLF to verify raw-byte subject digest is used (not LF-normalized).
+        raw_crlf = open(seal_p, "rb").read().replace(b"\n", b"\r\n")
+        open(seal_p, "wb").write(raw_crlf)
+        sha = trust_core.sha256_bytes(raw_crlf)
+        entry = {
+            "verificationResult": {
+                "signature": {"certificate": {
+                    "RunnerEnvironment": "github-hosted",
+                    "SourceRepository": trust_core.DEFAULT_UPSTREAM_REPO,
+                    "SourceRepositoryRef": trust_core.DEFAULT_UPSTREAM_REF,
+                    "BuildSignerURI": f"https://github.com/{trust_core.DEFAULT_UPSTREAM_WORKFLOW}@{trust_core.DEFAULT_UPSTREAM_REF}",
+                }},
+                "statement": {
+                    "predicateType": "https://slsa.dev/provenance/v1",
+                    "subject": [{"name": _SEAL_REL, "digest": {"sha256": sha}}],
+                },
             },
-            "backup": lambda _d: dict(st),
-            "swap_and_refresh": lambda _s, _d, _t: (
-                (st.update(hook="partial_hook", facts="partial_facts"), 7)[1] if fail_refresh
-                else (st.update(facts="facts_new"), 0)[1]
-            ),
-            "write_anchors_atomic": lambda _d, anc: st.__setitem__("anc", anc),
-            "verify_post": lambda _d, _p: [],
-            "rollback": lambda _d, bak: (st.clear(), st.update(bak)),
-            "cleanup": lambda _t: None,
-            "verify_sig": lambda *_a: (False, "signature_invalid"),
-            "verify_attest": lambda _sd, c, _b: (True, [_stub_entry_from_meta({"repo": c[0], "wf": c[1], "ref": c[2], "runner": "github-hosted", "digest": "sealsha"})]),
-            "repo_id": lambda _d: _TEST_CONSUMER,
         }
+        fake_res = subprocess.CompletedProcess([], 0, stdout=json.dumps([entry]), stderr="")
 
-    st: dict[str, Any] = {"anc": dict(anc_legacy), "head": dict(anc_legacy), "knobs": dict(knobs_orig), "hook": "h_old", "facts": "facts_old", "rec": {"receipts": []}}
-    res = run_upgrade_tx("mem://src", "mem://dst", ports=_ports(st))
-    if (not res["ok"] or res["rolled_back"] or st["knobs"] != knobs_orig or st["anc"]["knobs_sha256"] != "k19"
-            or st["anc"]["local_scripts"]["reflect-local/hook.py"] != "h_old"
-            or st["anc"]["questions"] != {"questions/01.md": "q1"}
-            or trust_core.is_legacy_anchor_shape(st["anc"])
-            or res["plan"]["compat"]["retired_knobs"] != ["REFLECT_EMPTY_OLD", "REFLECT_OLD_VAL"]):
-        return False
-    st_fail: dict[str, Any] = {"anc": dict(anc_legacy), "head": dict(anc_legacy), "knobs": dict(knobs_orig), "hook": "h_old", "facts": "facts_old", "rec": {"receipts": []}}
-    res_fail = run_upgrade_tx("mem://src", "mem://dst", ports=_ports(st_fail, fail_refresh=True))
-    return (not res_fail["ok"] and res_fail["rolled_back"] and res_fail["stage_failed"] == "refresh"
-            and st_fail["hook"] == "h_old" and st_fail["facts"] == "facts_old" and st_fail["anc"] == anc_legacy)
+        def _rec_run(cmd, **_kw):
+            seen.append(cmd)
+            return fake_res
 
-
-def _selftest_legacy_gate_and_pr_base():
-    with tempfile.TemporaryDirectory() as rt:
-        genv = _mk_git_repo(rt, branch="main", files={_DOC_REL: "RULES = ()\n", "zreflect/check_legacy_meta.py": "def meta():\n    return {}\n"})
-        _write_json_atomic(seal_path(os.path.join(rt, "zreflect")), {"upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO, "suite_seq": 47, "tree_sha256": "", "files": {}})
-        tree, err = reseal([_DOC_REL, "zreflect/check_legacy_meta.py"], force_all=True, root=rt, zdir=os.path.join(rt, "zreflect"))
-        if err or not tree or "check_legacy_meta.py" not in _dir_gates(os.path.join(rt, "zreflect")):
+        bundle_p = os.path.join(rt, "b.jsonl")
+        with patch.object(shutil, "which", return_value="/usr/bin/gh"), patch.object(subprocess, "run", side_effect=_rec_run):
+            ok_probs = verify_attest_problems(rt, bundle_path=bundle_p)
+        with patch.object(shutil, "which", return_value=None):
+            no_gh = verify_attest_problems(rt)
+        if ok_probs or len(seen) != 1 or [p.code for p in no_gh] != ["approval.crypto_unavailable"]:
             return False
-        head_anc = _mk_anc(
-            _TEST_ORG, "PUB", upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-            upstream_workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW, upstream_ref=trust_core.DEFAULT_UPSTREAM_REF,
-            suite_seq=47, suite_tree_sha256=tree, lock_core=True, principles={"principles_md_sha256": "x"},
-            questions={"questions/01.md": {"sha256": "q1", "status": "resolved"}},
+        cmd = seen[0]
+        cli_ok = (cmd[1:3] == ["attestation", "verify"] and "--deny-self-hosted-runners" in cmd
+                  and "--signer-workflow" in cmd and "--source-ref" in cmd and bundle_p in cmd)
+        bad_probs = verify_attest_problems(rt, verify_attest_fn=lambda *_a: (False, "attestation_missing"))
+        bad_args = all(
+            _main_cli(a) == 2
+            for a in (
+                ["--verify-attest", ""],
+                ["--verify-attest", rt, "--repo"],
+                ["--verify-attest", rt, "--bundle", ""],
+                ["--verify-seal", "--verify-attest", rt],
+            )
         )
-        write_anchors(rt, head_anc)
-        _git_commit(rt, "legacy47", env=genv)
-        cur_anc, _ = trust_core.canonicalize_legacy_anchors(head_anc)
-        write_anchors(rt, cur_anc)
-        if verify_pr_base("HEAD", root=rt, receipt={"receipts": []}) != []:
-            return False
-        write_anchors(rt, dict(cur_anc, questions={"questions/01.md": "tampered"}))
-        if [p.code for p in verify_pr_base("HEAD", root=rt, receipt={"receipts": []})] != ["approval.receipt_required"]:
-            return False
-        return _main_cli(["--delegated"]) == 2
-
-
-def _selftest_custom_principles_and_steps():
-    with tempfile.TemporaryDirectory() as td:
-        rt = os.path.join(td, "repo")
-        nested_p = os.path.join(rt, "reflect-local", "rules", "principles.json")
-        decoy_p = os.path.join(rt, "reflect-local", "principles.json")
-        custom_s = os.path.join(rt, "custom", "steps.json")
-        os.makedirs(os.path.dirname(nested_p))
-        os.makedirs(os.path.dirname(custom_s))
-        open(nested_p, "w", encoding="utf-8").write('{"rules": ["nested"]}\n')
-        open(decoy_p, "w", encoding="utf-8").write('{"rules": ["decoy"]}\n')
-        open(os.path.join(rt, _CONFIG_NAME), "w", encoding="utf-8").write(
-            json.dumps({"REFLECT_PRINCIPLES": "rules/principles.json", "REFLECT_STEPS": "custom/steps.json"}) + "\n",
-        )
-        ls_nested = local_scripts_map(rt)
-        if ("reflect-local/rules/principles.json" not in ls_nested
-                or ls_nested["reflect-local/rules/principles.json"] != _sha256_norm_file(nested_p)
-                or "reflect-local/principles.json" in ls_nested):
-            return False
-        # First-add request for custom REFLECT_STEPS before it is anchored.
-        reqs = build_requests(["custom/steps.json"], root=rt, repo_name=_TEST_ORG, anchors=_mk_anc(_TEST_ORG, "PUB"))
-        if len(reqs) != 1 or reqs[0]["target_path"] != "custom/steps.json":
-            return False
-        open(custom_s, "w", encoding="utf-8").write('{"steps": {}}\n')
-        pf = policy_files_map(rt)
-        if pf.get("custom/steps.json") != _sha256_norm_file(custom_s) or _STEPS_JSON in pf:
-            return False
-        # Absolute REFLECT_PRINCIPLES outside repo must be hashed by its path, ignoring local decoy.
-        ext_p = os.path.join(td, "principles.json")
-        open(ext_p, "w", encoding="utf-8").write('{"rules": ["ext"]}\n')
-        open(os.path.join(rt, _CONFIG_NAME), "w", encoding="utf-8").write(
-            json.dumps({"REFLECT_PRINCIPLES": ext_p, "REFLECT_STEPS": "custom/steps.json"}) + "\n",
-        )
-        ls_ext = local_scripts_map(rt)
-        if ls_ext.get(ext_p) != _sha256_norm_file(ext_p) or "reflect-local/principles.json" in ls_ext:
-            return False
-        # Symlink REFLECT_PRINCIPLES must not be hashed.
-        if hasattr(os, "symlink"):
-            sym_p = os.path.join(rt, "reflect-local", "sym_principles.json")
-            try:
-                os.symlink(ext_p, sym_p)
-                open(os.path.join(rt, _CONFIG_NAME), "w", encoding="utf-8").write(
-                    json.dumps({"REFLECT_PRINCIPLES": "sym_principles.json"}) + "\n",
-                )
-                if "reflect-local/sym_principles.json" in local_scripts_map(rt):
-                    return False
-            except OSError:
-                return True
-        return True
-
-
-def _mk_legacy_ruff_consumer(dst, pub, *, modified=False, commit=True):
-    os.makedirs(os.path.join(dst, "zreflect"))
-    shutil.copy2(os.path.join(knobs.zdir(), _DOC_NAME), os.path.join(dst, "zreflect", _DOC_NAME))
-    legacy_ruff = os.path.join(dst, "ruff.toml")
-    open(legacy_ruff, "w", encoding="utf-8").write("line-length = 100\n")
-    orig_sha = _sha256_norm_file(legacy_ruff) or ""
-    if modified:
-        open(legacy_ruff, "w", encoding="utf-8").write("line-length = 88\n")
-    old_files = {_DOC_REL: _sha256_norm_file(os.path.join(dst, _DOC_REL)), "ruff.toml": orig_sha}
-    _write_json_atomic(seal_path(os.path.join(dst, "zreflect")), {
-        "upstream_repo": trust_core.TRUSTED_UPSTREAM_REPO, "suite_seq": 50,
-        "tree_sha256": trust_core.compute_tree_sha(old_files), "files": old_files,
-    })
-    genv = _mk_git_repo(dst) if commit else None
-    write_anchors(dst, _mk_anc(
-        _TEST_CONSUMER, pub, upstream_repo=trust_core.TRUSTED_UPSTREAM_REPO,
-        upstream_workflow=trust_core.DEFAULT_UPSTREAM_WORKFLOW,
-        upstream_ref=trust_core.DEFAULT_UPSTREAM_REF,
-        suite_seq=50, suite_tree_sha256=trust_core.compute_tree_sha(old_files),
-    ))
-    if genv is not None:
-        _git_commit(dst, "init50", env=genv)
-    return legacy_ruff, orig_sha
-
-
-def _selftest_retired_file_and_handoff():
-    _priv, pub = _mk_ed25519()
-    if pub is None:
-        return _crypto_unavailable_ok()
-    with tempfile.TemporaryDirectory() as rt:
-        ext_rt = os.path.join(rt, "ext")
-        os.makedirs(os.path.join(ext_rt, "reflect-local"))
-        sh_p = os.path.join(ext_rt, "reflect-local", "lint.sh")
-        open(sh_p, "w", encoding="utf-8").write("#!/bin/sh\nexit 0\n")
-        open(os.path.join(ext_rt, _CONFIG_NAME), "w", encoding="utf-8").write(
-            json.dumps({"REFLECT_GATES": [{"argv": ["sh", "reflect-local/lint.sh"]}]}) + "\n",
-        )
-        if local_scripts_map(ext_rt).get("reflect-local/lint.sh") != _sha256_norm_file(sh_p):
-            return False
-        src, tree = _mk_suite_copy(rt, "src", seq=52, write_bundle=True, write_anc=True)
-        if not src or not tree:
-            return False
-        for modified in (False, True):
-            dst = os.path.join(rt, f"dst_{modified}")
-            legacy_ruff, _ = _mk_legacy_ruff_consumer(dst, pub, modified=modified, commit=True)
-            with _mock_gh(), _with_gate_repo(dst):
-                if (cmd_upgrade(["--upgrade", src], verify_attest_fn=_offline_oidc_stub) != 0
-                        or load_verified_seal(dst, os.path.join(dst, "zreflect"))[2] != []
-                        or (load_anchors(dst) or {}).get("suite_seq") != 52):
-                    return False
-            if modified != os.path.exists(legacy_ruff):
-                return False
-        dst_rb = os.path.join(rt, "dst_rb")
-        rb_ruff, rb_sha = _mk_legacy_ruff_consumer(dst_rb, pub, modified=False, commit=False)
-        ports = default_upgrade_ports(src, verify_attest_fn=_offline_oidc_stub,
-                                      swap_fn=lambda s, d, t, **kw: (_atomic_swap_upgrade(s, d, t, **kw), 9)[1])
-        res_rb = run_upgrade_tx(src, dst_rb, ports=ports)
-        return (not res_rb["ok"] and res_rb["rolled_back"]
-                and os.path.isfile(rb_ruff) and _sha256_norm_file(rb_ruff) == rb_sha
-                and not any(n.startswith(".zreflect-stage-") for n in os.listdir(dst_rb)))
-
-
-def _selftest_legacy_gates_dict_refresh():
-    import io  # noqa: PLC0415
-    with tempfile.TemporaryDirectory() as rt:
-        open(os.path.join(rt, _CONFIG_NAME), "w", encoding="utf-8").write(
-            json.dumps({"REFLECT_GATES": {"commit": ["check_facts.py"]}}) + "\n",
-        )
-        open(os.path.join(rt, "FACTS.json"), "w", encoding="utf-8").write("{}\n")
-        err_ok = io.StringIO()
-        with contextlib.redirect_stderr(err_ok):
-            rc_ok = _post_upgrade_refresh(rt)
-        open(os.path.join(rt, "FACTS.json"), "w", encoding="utf-8").write("{corrupt")
-        err_bad = io.StringIO()
-        with contextlib.redirect_stderr(err_bad):
-            rc_bad = _post_upgrade_refresh(rt)
-        return (
-            rc_ok == 0
-            and "legacy_gates_dict" in err_ok.getvalue()
-            and rc_bad == 2
-            and len(format_compat_hints({"legacy_gates_dict": True})) == 2
-        )
+        return cli_ok and [p.code for p in bad_probs] == ["approval.receipt_required"] and bad_args
 
 
 def _cases():
     return [
-        ("★ trust.legacy_gates_dict_refresh", _selftest_legacy_gates_dict_refresh),
-        ("★ trust.retired_file_and_handoff", _selftest_retired_file_and_handoff),
-        ("★ trust.local_scripts_tamper_and_downgrade_rejected", _selftest_local_scripts_and_upgrade),
-        ("★ trust.custom_principles_and_steps", _selftest_custom_principles_and_steps),
+        ("★ trust.local_scripts_anchor", _selftest_local_scripts_anchor),
         ("★ trust.reseal_requires_approval", _selftest_reseal_approval),
-        ("★ trust.crlf_and_verify_contract", _selftest_crlf_and_verify),
-        ("★ trust.check_paths_have_no_http_side_effect", _selftest_no_http_on_verify),
+        ("★ trust.verify_attest_oidc", _selftest_verify_attest_cli),
+        ("★ trust.crlf_norm_and_auto_sync", _selftest_crlf_and_verify),
+        ("★ trust.verify_no_http_and_sync", _selftest_no_http_on_verify),
         ("★ trust.worktree_and_anchor_baseline", _selftest_worktree_and_baseline),
-        ("★ trust.runtime_ignores_oidc_bundle", _selftest_runtime_ignores_oidc_bundle),
-        ("★ trust.oidc_happy_upgrade", _selftest_happy_upgrade),
-        ("★ trust.oidc_gh_cli_and_tamper_guards", _selftest_oidc_gh_cli_and_tampering),
         ("★ trust.cli_subdir_doctor_and_pull_bundle", _selftest_cli_flows),
         ("★ trust.security_edges_and_bundle_safety", _selftest_security_edges),
-        ("★ trust.keygen_and_atomic_upgrade_rollback", _selftest_keygen_and_atomic_upgrade),
         ("★ trust.multi_alg_and_pq_hybrid", _selftest_multi_alg_and_pq),
-        ("★ trust.split_local_and_upstream_anchors", _selftest_split_local_and_upstream_anchors),
         ("★ trust.signed_key_rotation", _selftest_signed_key_rotation),
         ("★ trust.pr_base_verification", _selftest_pr_base_verification),
-        ("★ trust.approved_downgrade_and_switch", _selftest_suite_switch_and_downgrade),
-        ("★ trust.stateless_compat_report", _selftest_stateless_compat_report),
-        ("★ trust.oidc_three_distro_switch_roundtrip", _selftest_three_distro_switch_roundtrip),
         ("★ trust.receipt_auto_gc_and_pr_baseline", _selftest_receipt_gc),
         ("★ trust.split_baseline_convergence", _selftest_split_baseline_convergence),
         ("★ trust.windows_system_pub_paths", _selftest_windows_system_pub_paths),
         ("★ trust.submit_reconcile_and_fallback", _selftest_submit_reconcile),
-        ("★ trust.suite_security_hardening", _selftest_suite_security_hardening),
         ("★ trust.auto_wait_and_sync", _selftest_auto_mode),
         ("★ trust.retired_policy_file_no_deadlock", _selftest_retired_policy_file_no_deadlock),
-        ("★ trust.upgrade_tx_memory_matrix", _selftest_upgrade_tx_memory_matrix),
-        ("★ trust.legacy_gate_and_pr_base", _selftest_legacy_gate_and_pr_base),
         ("trust.file_request_content_bounds", _selftest_file_request_content_bounds),
     ]
 
@@ -3043,6 +1707,38 @@ def _cmd_verify_pr_base(argv):
         return fatal(M("trust.unknown_command"))
     probs = verify_pr_base(ref)
     return _fail_probs(probs) if probs else 0
+
+
+def _strict_opt_value(argv, flag):
+    if flag not in argv:
+        return None, False
+    val = _flag_value(argv, flag)
+    if not val:
+        return None, True
+    return val, False
+
+
+def _cmd_verify_attest(argv):
+    idx = argv.index("--verify-attest")
+    if idx + 1 < len(argv) and argv[idx + 1] == "":
+        return fatal(M("trust.unknown_command"))
+    target_dir = _flag_value(argv, "--verify-attest") or knobs.repo_root()
+    vals: dict[str, str | None] = {}
+    for flag in ("--repo", "--workflow", "--ref", "--bundle"):
+        val, bad = _strict_opt_value(argv, flag)
+        if bad:
+            return fatal(M("trust.unknown_command"))
+        vals[flag] = val
+    repo = vals["--repo"] or trust_core.DEFAULT_UPSTREAM_REPO
+    source_ref = vals["--ref"] or trust_core.DEFAULT_UPSTREAM_REF
+    probs = verify_attest_problems(
+        target_dir, repo=repo, workflow=vals["--workflow"],
+        source_ref=source_ref, bundle_path=vals["--bundle"],
+    )
+    if probs:
+        return _fail_probs(probs)
+    print(f"attest.ok(repo={repo}, ref={source_ref})")
+    return 0
 
 
 def _all_anchor_probs(root):
@@ -3229,11 +1925,7 @@ def _cmd_init(argv):
 
 def _cmd_reseal(argv):
     spec = next((a.split("=", 1)[1] for a in argv if a.startswith("--reseal=")), "")
-    force, bump_seq = "--force" in argv, "--bump-seq" in argv
-    min_raw = _flag_value(argv, "--min-upgrade-from")
-    min_up = trust_core.safe_int(min_raw, None) if min_raw is not None else None
-    if min_raw is not None and min_up is None:
-        return fatal(M("trust.unknown_command"))
+    force = "--force" in argv
     targets: tuple[str, ...] = ()
     if spec == "ALL":
         if seal_exists() and not force:
@@ -3244,7 +1936,7 @@ def _cmd_reseal(argv):
         if not targets:
             return fatal(M("trust.unknown_command"))
         force_all = False
-    tree, err = reseal(targets, force_all=force_all, bump_seq=bump_seq, min_upgrade_from=min_up)
+    tree, err = reseal(targets, force_all=force_all)
     if err:
         return fatal(str(err))
     print(tree or "")
@@ -3252,11 +1944,26 @@ def _cmd_reseal(argv):
 
 
 _TRUST_FLAGS = frozenset({
-    "--verify-seal", "--verify-pr-base", "--init", "--pub", "--pq-pub", "--keygen", "--pq",
-    "--sync", "--submit", "--auto", "--migrate", "--upgrade", "--upgrade-apply", "--src",
-    "--retired-file", "--repo", "--upstream-workflow", "--upstream-ref", "--check-upgrade",
-    "--force", "--bump-seq", "--min-upgrade-from", "--selftest",
+    "--verify-seal", "--verify-attest", "--verify-pr-base", "--repo", "--workflow", "--ref", "--bundle",
+    "--init", "--pub", "--pq-pub", "--keygen", "--pq",
+    "--sync", "--submit", "--auto", "--force", "--selftest",
 })
+
+
+_PRIMARY_FLAGS = frozenset({
+    "--verify-seal", "--verify-attest", "--verify-pr-base", "--init", "--keygen", "--sync", "--submit",
+})
+
+
+def _bad_cli_combo(argv):
+    primaries = [a for a in argv if a in _PRIMARY_FLAGS]
+    if any(a.startswith("--reseal=") for a in argv):
+        primaries.append("--reseal=")
+    return (
+        len(primaries) > 1
+        or (("--pub" in argv or "--pq-pub" in argv) and "--init" not in argv)
+        or (any(f in argv for f in ("--repo", "--workflow", "--ref", "--bundle")) and "--verify-attest" not in argv)
+    )
 
 
 def _main_cli(argv):
@@ -3267,21 +1974,16 @@ def _main_cli(argv):
             return fatal(M("registry.unknown_flag", flag=a))
     if any(a.startswith("--reseal=") for a in argv):
         return _cmd_reseal(argv)
-    bad_repo = "--repo" in argv and not any(f in argv for f in ("--upgrade", "--upgrade-apply", "--check-upgrade"))
-    bad_pub = ("--pub" in argv or "--pq-pub" in argv) and "--init" not in argv
-    if bad_repo or bad_pub:
+    if _bad_cli_combo(argv):
         return fatal(M("trust.unknown_command"))
     table: dict[str, Any] = {
         "--verify-seal": _cmd_verify_seal,
+        "--verify-attest": _cmd_verify_attest,
         "--verify-pr-base": _cmd_verify_pr_base,
         "--init": _cmd_init,
         "--keygen": _cmd_keygen,
         "--sync": lambda _a: _sync_settled(knobs.repo_root()),
         "--submit": _cmd_submit,
-        "--migrate": cmd_migrate,
-        "--upgrade": cmd_upgrade,
-        "--upgrade-apply": _cmd_upgrade_apply,
-        "--check-upgrade": _cmd_check_upgrade,
     }
     for flag, fn in table.items():
         if flag in argv:

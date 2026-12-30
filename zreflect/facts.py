@@ -616,7 +616,7 @@ def _consumer_bootstrap_ok(d):
     if not _hook_tmpl_synced():
         return False
     shutil.copytree(knobs.zdir(), os.path.join(d, "zreflect"),
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "SUITE.sig.jsonl", "SEAL.json"))
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "SEAL.json"))
     _tree, err = trust.reseal([], force_all=True, root=d, zdir=os.path.join(d, "zreflect"))
     if err:
         return False

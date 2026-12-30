@@ -62,13 +62,9 @@ jobs:
           # ⚠️ 这里**不许** `>/dev/null`：Windows 的 PowerShell 把它当路径
           # （`Could not find a part of the path 'D:\dev\null'`），
           # 实测 CI 的 Windows 腿就是这么红的。输出本来就不长，留着。
-          if [ "${ACT:-}" != "true" ]; then
-            gh --version
-          fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-            # Archive zreflect (plus legacy root ruff.toml only when still present on base during transition).
-            python -c "import io,os,subprocess,sys,tarfile,tempfile; base='origin/${{ github.base_ref }}'; td=tempfile.mkdtemp(prefix='base-suite-'); paths=['zreflect']+(['ruff.toml'] if subprocess.run(['git','cat-file','-e',f'{base}:ruff.toml'],capture_output=True).returncode==0 else []); raw=subprocess.check_output(['git','archive',base,*paths]); tarfile.open(fileobj=io.BytesIO(raw)).extractall(td); env=dict(os.environ,GATE_REPO=os.getcwd()); sys.exit(subprocess.run([sys.executable,os.path.join(td,'zreflect','trust.py'),'--verify-pr-base',base],env=env).returncode)"
+            python -c "import io,os,subprocess,sys,tarfile,tempfile; base='origin/${{ github.base_ref }}'; td=tempfile.mkdtemp(prefix='base-suite-'); raw=subprocess.check_output(['git','archive',base,'zreflect']); tarfile.open(fileobj=io.BytesIO(raw)).extractall(td); env=dict(os.environ,GATE_REPO=os.getcwd()); sys.exit(subprocess.run([sys.executable,os.path.join(td,'zreflect','trust.py'),'--verify-pr-base',base],env=env).returncode)"
           fi
           python zreflect/trust.py --verify-seal
           python zreflect/harness.py --gates
@@ -102,63 +98,3 @@ jobs:
         shell: bash
         run: |
           python zreflect/harness.py --lang-smoke-all
-
-      # ── 第五档：跨版本升级与回滚校验 + main 证明冒烟校验 ──
-      - name: 跨版本升级校验（verify_upgrade.py）
-        shell: bash
-        run: |
-          python reflect-local/verify_upgrade.py --selftest
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            python -c "import sys; sys.path.insert(0,'zreflect'); import steps; rc,out=steps.run_step({'argv':[sys.executable,'reflect-local/verify_upgrade.py','--from-ref','origin/${{ github.base_ref }}','--mode','new','--test-rollback']}); sys.stdout.write(out); sys.exit(1 if rc is None else rc)"
-          fi
-          git fetch --no-tags --depth=1 origin fc910cd || true
-          if python -c "import subprocess,sys; sys.exit(subprocess.run(['git','cat-file','-e','fc910cd^{commit}'],capture_output=True).returncode)"; then
-            python -c "import sys; sys.path.insert(0,'zreflect'); import steps; rc,out=steps.run_step({'argv':[sys.executable,'reflect-local/verify_upgrade.py','--from-ref','fc910cd','--mode','new']}); sys.stdout.write(out); sys.exit(1 if rc is None else rc)"
-          fi
-      - name: 主干证明冒烟校验（HEAD~1 attest-suite）
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "${ACT:-}" = "true" ]; then
-            exit 0
-          fi
-          python - <<'PY'
-          import hashlib, json, os, subprocess, sys, tempfile
-          chk = subprocess.run(["git", "cat-file", "-e", "HEAD~1:zreflect/SEAL.json"], capture_output=True, check=False)
-          if chk.returncode != 0:
-              print("attest.smoke.skip: HEAD~1 has no zreflect/SEAL.json")
-              sys.exit(0)
-          raw = subprocess.check_output(["git", "show", "HEAD~1:zreflect/SEAL.json"])
-          norm = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
-          digest = hashlib.sha256(norm).hexdigest()
-          repo = os.environ["GITHUB_REPOSITORY"]
-          probe = subprocess.run(
-              ["gh", "api", f"repos/{repo}/attestations/sha256:{digest}"],
-              capture_output=True, text=True, check=False,
-          )
-          if probe.returncode == 404 or (probe.returncode != 0 and "404" in (probe.stderr or "")):
-              print(f"attest.smoke.skip: no attestation yet for HEAD~1 ({digest[:12]})")
-              sys.exit(0)
-          if probe.returncode != 0:
-              sys.exit(probe.stderr or probe.stdout or "gh api failed")
-          if not json.loads(probe.stdout or "{}").get("attestations"):
-              print(f"attest.smoke.skip: empty attestation list for HEAD~1 ({digest[:12]})")
-              sys.exit(0)
-          with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as fh:
-              fh.write(raw)
-              tmp_p = fh.name
-          try:
-              res = subprocess.run(
-                  ["gh", "attestation", "verify", tmp_p,
-                   "--repo", repo,
-                   "--signer-workflow", f"{repo}/.github/workflows/attest-suite.yml",
-                   "--source-ref", "refs/heads/main",
-                   "--deny-self-hosted-runners"],
-                  check=False,
-              )
-              sys.exit(res.returncode)
-          finally:
-              os.unlink(tmp_p)
-          PY

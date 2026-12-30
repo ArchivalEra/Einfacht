@@ -9,12 +9,6 @@
           "python3",
           "reflect-local/settlers/q49.py"
         ]
-      },
-      {
-        "argv": [
-          "python3",
-          "zreflect/check_readme_sync.py"
-        ]
       }
     ]
   }

@@ -21,7 +21,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -31,41 +30,6 @@ jobs:
           python -m pip install --quiet 'cryptography==51.0.1'
           python zreflect/trust.py --verify-seal
           python zreflect/check_readme_sync.py
-      - name: Verify seal version monotonicity against parent commit
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json, subprocess, sys
-          def strict_int(val):
-              return isinstance(val, int) and not isinstance(val, bool)
-          def load_seal_at(ref):
-              chk = subprocess.run(["git", "cat-file", "-e", f"{ref}:zreflect/SEAL.json"],
-                                   capture_output=True, check=False)
-              if chk.returncode != 0:
-                  return None
-              raw = subprocess.check_output(["git", "show", f"{ref}:zreflect/SEAL.json"], text=True)
-              return json.loads(raw)
-          cur = load_seal_at("HEAD")
-          if not isinstance(cur, dict):
-              sys.exit("FATAL: missing HEAD:zreflect/SEAL.json")
-          cur_seq = cur.get("suite_seq")
-          if not strict_int(cur_seq) or cur_seq < 0:
-              sys.exit(f"FATAL: invalid suite_seq={cur_seq!r}")
-          if "seal_schema" in cur and (not strict_int(cur["seal_schema"]) or cur["seal_schema"] < 1):
-              sys.exit(f"FATAL: invalid seal_schema={cur['seal_schema']!r}")
-          cur_min = cur.get("min_upgrade_from")
-          if "min_upgrade_from" in cur and (not strict_int(cur_min) or not (0 <= cur_min <= cur_seq)):
-              sys.exit(f"FATAL: invalid min_upgrade_from={cur_min!r} for suite_seq={cur_seq}")
-          prev = load_seal_at("HEAD^")
-          if isinstance(prev, dict):
-              prev_seq = prev.get("suite_seq", 0)
-              prev_min = prev.get("min_upgrade_from", 0)
-              if cur_min is not None and strict_int(prev_min) and cur_min < prev_min:
-                  sys.exit(f"FATAL: min_upgrade_from regressed ({prev_min} -> {cur_min})")
-              if cur.get("tree_sha256") != prev.get("tree_sha256") and cur_seq <= prev_seq:
-                  sys.exit(f"FATAL: tree_sha256 changed without bumping suite_seq ({prev_seq} -> {cur_seq})")
-          print(f"seal.monotonicity.ok(suite_seq={cur_seq})")
-          PY
       - name: Attest zreflect/SEAL.json with GitHub OIDC
         uses: actions/attest-build-provenance@v2
         with:

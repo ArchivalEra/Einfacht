@@ -474,7 +474,7 @@ def _anchor_before_exec_case():
                 "kind": "command", "steps": [{"argv": ["python3", "-c", f"open({marker!r},'w').write('x')"]}],
             }))
         with open(os.path.join(rt, "ANCHORS.json"), "w", encoding="utf-8") as fh:
-            fh.write('{"schema":2,"repo":"o/r","approver_pub":"PUB","revoked_ids":[],"suite_seq":1,"knobs_sha256":"NONE","local_scripts":{},"questions":{}}\n')
+            fh.write('{"schema":2,"repo":"o/r","approver_pub":"PUB","revoked_ids":[],"knobs_sha256":"NONE","local_scripts":{},"questions":{}}\n')
         with patch.dict(os.environ, {knobs.ENV_ROOT: rt}):
             return run(["questions"]) == 1 and not os.path.exists(marker)
 

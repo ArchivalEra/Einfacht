@@ -177,3 +177,25 @@ The 22 resolved receipt-only questions below (no standalone `settlers/q*.py`; su
 4. **Retirement of 12 Wrapper & Theater Gates (Q88)**: Removed `check_ab`, `check_arch`, `check_contracts`, `check_deadcode`, `check_explain`, `check_invariants`, `check_layers`, `check_lint`, `check_locks`, `check_pins`, `check_skill_sync`, and `check_world` (plus `contracts/` and obsolete knobs/i18n keys) while keeping `next.py`, `impact.py`, and core gates intact.
 5. **Decoupling, Examples Slimming & Retained-Gate Hygiene (Q89–Q90)**: Decoupled `RULES`, removed `core_sealed`, slimmed `examples.py`/`harness.py` (coverage enforced for declared gates plus end-to-end flows rather than internal `--selftest` shells), added ruff `TID251`/`TID253` rules, slimmed `doctor.py`, `check_history.py`, `check_stale.py`, and `check_snapshots.py`, stripped `check_secrets.py`'s fixture allowlist from `--init`, cleaned retired leftovers (`right.json`, `check_right.py`, runtime `custom_scripts` fallback, unused `i18n.ROWS` `note` row), and aligned `AGENTS.md`, `SKILL.md`, `examples/README.md`, `HISTORY.md`, and `.gitignore` (`!/CODEOWNERS`).
 6. **Decoupled Companion-Repo Checks**: Archived `76-windows-ci-for-approver-and-e2e-integration.md` (and removed `reflect-local/settlers/q76.py`), dropped all `EINFACHT_APPROVER_ROOT` / companion-repo assertions from `q57.py`, `q66.py`, `q75.py`, `q87.py`, and removed the pinned `Einfacht-Approver` checkout from `.github/workflows/gates.yml`. Einfacht now validates only its own API and core.
+
+### 2026-12-29: Retiring the Upgrade, Compatibility, and `suite.switch` Subsystem (Keeping Minimal OIDC)
+
+Because replacing `zreflect/` already goes through `ANCHORS.json` + approval (`file.edit` for `zreflect/SEAL.json`, owner-only `key.rotate` for signing keys), maintaining a rolling upgrade protocol, backward-compatibility layers, and cross-version CI matrix duplicated the trust boundary and drove most of the repository's churn.
+
+Removed `--upgrade`, `--upgrade-apply`, `--check-upgrade`, `--migrate`, `RETIRED_REGISTRY`, `min_upgrade_from`, `seal_schema`, `suite_seq`, `upstream_*` anchor fields, `suite.switch`, `reflect-local/verify_upgrade.py`, and the associated upgrade/compat code in `trust.py`, `trust_core.py`, and `knobs.py`. `SEAL.json` is now strictly `{files, tree_sha256}`. Keyless GitHub Actions OIDC attestation stays in minimal form: `.github/workflows/attest-suite.yml` (trimmed of version-monotonicity checks) and read-only `python3 zreflect/trust.py --verify-attest [dir]`.
+
+Archived superseded questions and their settlers (`q46`, `q51`–`q71`, `q94`–`q96`, `q99`):
+- `46-split-local-and-upstream-release-anchors.md`, `51-reissue-suite-sig-for-v1.md`
+- `52-suite-switch-action-contract.md` through `59-e2e-three-distro-switch-roundtrip.md` (`suite.switch` / compat / downgrade)
+- `60-v2-upstream-static-contract.md` through `71-collapse-v2-middle-layers-under-c901.md` (v2 OIDC attestation pipeline)
+- `94-upgrade-manifest-and-safe-retirement.md`, `95-upgrade-version-contract-and-two-phase-handoff.md`, `96-real-cross-version-upgrade-ci-matrix.md`, `99-fix-ci-attestation-drift-and-docs-sync.md`
+
+Also archived 18 completed/superseded/duplicate milestone questions (and removed `q77`–`q86`, `q88`–`q91` settlers) so `questions/` retains only live behavioral contracts plus open work:
+- `77-trilingual-docs-and-release-readiness-checklist.md` (first-release checklist; duplicated `check_readme_sync.py`)
+- `78`–`81` (Layer 0–2 seam / parser / boundary milestones; superseded by later `gate`/`registry`/`impact`/`meta` retirements)
+- `82`–`84` (completed `steps` migration phases and dual-read closure)
+- `85-pluggable-arch-contract-deadcode-gates.md` (gates retired in Q88), `86-unified-owner-parallel-pool-and-retirement.md` (`REFLECT_PARALLEL` / pool replaced by `continue: true`)
+- `88`–`91` (one-off retirement, slimming, hygiene, and Q01–Q45 archival tickets)
+- `92-pure-steps-lifecycle-and-remove-run-cache.md`, `100-steps-continue-drop-pool-budget-and-phase.md` (duplicated `steps.py --selftest`, already covered by `harness.py`/CI)
+- `93-extract-pure-meta-literal-dict-contract.md` (explicitly superseded), `97-move-ruff-toml-to-reflect-local.md` (one-off file move enforced by `gates.yml`)
+- Removed the redundant `check_readme_sync.py` step from `49-external-pr-authors-policy.md` (`REFLECT_GATES` already runs it every commit).
