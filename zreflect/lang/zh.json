@@ -75,7 +75,7 @@
   "facts.title": "事实闸门",
   "facts.unknown_command": "不认识命令 `%(command)s` —— 用 `--help` 看可用命令（它不会量、也不会写台账）",
   "facts.unknown_key": "台账里没有键 `%(key)s`（现有：%(existing)s）",
-  "facts.usage": "用法：facts.py [--get 键|--init|--accept 键 值 命令|show [键]|--count ...]（无参数 = 量一遍并写台账）",
+  "facts.usage": "用法：facts.py [--get 键|--init|--accept 键 值 命令|show [--json] [键]|--count ...]（无参数 = 量一遍并写台账）",
   "gate.case_raised": "%(label)s（异常 %(error)r）",
   "gate.case_unexpected_systemexit": "%(label)s（未预期的 SystemExit：%(error)s）",
   "gate.default_input_label": "目标输入",

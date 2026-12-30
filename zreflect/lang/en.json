@@ -75,7 +75,7 @@
   "facts.title": "Facts gate",
   "facts.unknown_command": "unknown command `%(command)s` — run `--help` for the available ones (it measures nothing and writes nothing)",
   "facts.unknown_key": "no key `%(key)s` in the ledger (existing: %(existing)s)",
-  "facts.usage": "usage: facts.py [--get KEY|--init|--accept KEY VALUE CMD|show [KEY]|--count ...] (no argument = measure and write the ledger)",
+  "facts.usage": "usage: facts.py [--get KEY|--init|--accept KEY VALUE CMD|show [--json] [KEY]|--count ...] (no argument = measure and write the ledger)",
   "gate.case_raised": "%(label)s (exception %(error)r)",
   "gate.case_unexpected_systemexit": "%(label)s (unexpected SystemExit: %(error)s)",
   "gate.default_input_label": "target input",

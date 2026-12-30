@@ -506,9 +506,33 @@ def cmd_accept(argv):
     return rc
 
 
+def _show_json(led_facts, rules, keys):
+    facts_out: dict[str, object] = {}
+    rules_out: dict[str, object] = {}
+    rc = 0
+    for k in keys:
+        if k in rules:
+            rules_out[k] = rules[k]
+        elif k in led_facts:
+            facts_out[k] = led_facts[k]
+        else:
+            existing = ", ".join(sorted({**led_facts, **rules}))
+            print(M("facts.show_unknown_key", key=k, existing=existing), file=sys.stderr)
+            rc = 1
+    if rc == 0:
+        print(json.dumps({"facts": facts_out, "rules": rules_out}, indent=2, ensure_ascii=False))
+    return rc
+
+
 def cmd_show(argv):
-    f, _ = facts_with_principles(_load_or_die())
-    keys = [argv[1]] if len(argv) > 1 else sorted(f)
+    as_json = "--json" in argv[1:]
+    rest = [a for a in argv[1:] if a != "--json"]
+    led_facts = facts_of(_load_or_die())
+    rules = doc.facts_of_rules()
+    f = {**led_facts, **rules}
+    keys = [rest[0]] if rest else sorted(f)
+    if as_json:
+        return _show_json(led_facts, rules, keys)
     rc = 0
     for k in keys:
         if k not in f:
@@ -692,6 +716,37 @@ def _accept_writes_steps_ok(d):
             and "source" not in led2["facts"]["second"])
 
 
+def _show_json_ok(d):
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    entry = {"value": 42, "steps": [{"argv": ["{python}", "-c", "print(42)"]}]}
+    _write_ledger_doc(os.path.join(d, "FACTS.json"), {"n": entry})
+
+    def _run_show(args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = cmd_show(args)
+        return rc, out.getvalue(), err.getvalue()
+
+    rc_all, s_all, _ = _run_show(["show", "--json"])
+    data = json.loads(s_all)
+    rc_f, s_f, _ = _run_show(["show", "--json", "n"])
+    rc_r, s_r, _ = _run_show(["show", "--json", "principle.only_measured"])
+    rc_miss, s_miss, _ = _run_show(["show", "--json", "missing"])
+    return (
+        rc_all == 0
+        and set(data) == {"facts", "rules"}
+        and data["facts"] == {"n": entry}
+        and "principle.only_measured" in data["rules"]
+        and "value" in data["rules"]["principle.only_measured"]
+        and "steps" in data["rules"]["principle.only_measured"]
+        and rc_f == 0 and json.loads(s_f) == {"facts": {"n": entry}, "rules": {}}
+        and rc_r == 0 and set(json.loads(s_r)["rules"]) == {"principle.only_measured"}
+        and json.loads(s_r)["facts"] == {}
+        and rc_miss == 1 and s_miss == ""
+    )
+
+
 def _custom_measure_roundtrip_ok(d):
     import contextlib  # noqa: PLC0415
     import io  # noqa: PLC0415
@@ -750,6 +805,8 @@ def _cases():
          lambda: _with_temp_repo(_accept_writes_steps_ok)),
         ("★ facts.custom_measure_collector_roundtrip",
          lambda: _with_temp_repo(_custom_measure_roundtrip_ok)),
+        ("★ facts.show_json_contract",
+         lambda: _with_temp_repo(_show_json_ok)),
     ]
 
 

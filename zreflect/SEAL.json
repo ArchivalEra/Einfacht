@@ -11,18 +11,18 @@
   "zreflect/check_stale.py": "ffcdde80109ad0daa4bd6b6e53766c5bc122f783ce4acb3f4a586e474438e94a",
   "zreflect/doc.py": "7e9309a8c814d9116dc5d211c661d04bea8500c1416604ea25a8f79efca25d99",
   "zreflect/doctor.py": "b727babf0561722b99740b2011931a4aabcae6a646e5a00263510295ab96751b",
-  "zreflect/facts.py": "9b9f7506b2e6b5a00f5d4a17ffb97d8ec04d379f27a05cf8dc69166569ce100a",
-  "zreflect/harness.py": "21b6f3262b8b656caf4643b1485d5da605ce272dd90e752bec20d0c0da721f55",
+  "zreflect/facts.py": "37c2dbbc64c9d3cb1d85aecda652531ff682332fdbfa185c8c4807b42b5d0d01",
+  "zreflect/harness.py": "16d8057e657083ff364477177d67e539cfd6bbe403e4bf57c6eecbb96f26a61e",
   "zreflect/hook.py.tmpl": "4d32a1c412dcea2fcecd328cf89753d8fed43025118dd377678370296424ecf3",
   "zreflect/i18n.py": "dbc77d49ada5703812fb2a679ef7faeeb3faeb41734ef6ad8f92b62b318bcabd",
   "zreflect/knobs.py": "95f63c9fc15d20c3a2ad8d99cf63e6eb8462cc8e05ae31ddc440cc8b87f07546",
-  "zreflect/lang/de.json": "b24ccee4304fd4e91de7b6324ee3b716f01a26fe2e4f3ac797a056224e358d33",
-  "zreflect/lang/en.json": "0cbadb69dcd23b3e475d242b7690fef6ca93d5ecc46df98205a0feddf195c3e6",
-  "zreflect/lang/zh.json": "a27131ec24dca19f91048c2aa83507cc7853f169c56a7ae90c471ab62d754f84",
+  "zreflect/lang/de.json": "3bde7a46734ad2404c914eb6c77be81aa10488ffaf0df0778458036c14445ead",
+  "zreflect/lang/en.json": "a93e3c91b404e6481277aee901663e280b39f94ca90bc294511dec987f3a567e",
+  "zreflect/lang/zh.json": "508c5ba37b239d247c8cba8c798f5e4c2ecddd4d16a1b8729840669c00c0e87c",
   "zreflect/next.py": "b21f3be395d6355345788b5451e6f719d9df2d6010e57e74314cc31cf674c088",
   "zreflect/steps.py": "05fe805a3d6d6c4354c479fdc76512b8d0a87df71aecd324af02ee36ede8578a",
-  "zreflect/trust.py": "83132b2d72eaefcfa053cf5ae74df64172efbf9b0ba0dbd90ae1d6da11556d73",
-  "zreflect/trust_core.py": "1f80253548ae4a7e3f99d43964a98f35ad96f6c8a46cf8964ef245e6e3d962e3"
+  "zreflect/trust.py": "605c2df2a5c63813c0d29bc34355769bf8106e2427af5ea8d47d6dd50af786b4",
+  "zreflect/trust_core.py": "c878bfcdf5b041500c568fb298c712b0f9fcd5bb074ff9b2579ddc7b0e862eb5"
  },
- "tree_sha256": "bc714760777c713529828cc6709e598887f0ca78357a2d816c823f732eed133a"
+ "tree_sha256": "cafe584b17c1a53711d8459fd1086d6b7e7637d227aed8735aa415aae34673b0"
 }

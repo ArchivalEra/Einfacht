@@ -1617,20 +1617,7 @@ def _selftest_verify_attest_cli():
         raw_crlf = open(seal_p, "rb").read().replace(b"\n", b"\r\n")
         open(seal_p, "wb").write(raw_crlf)
         sha = trust_core.sha256_bytes(raw_crlf)
-        entry = {
-            "verificationResult": {
-                "signature": {"certificate": {
-                    "RunnerEnvironment": "github-hosted",
-                    "SourceRepository": trust_core.DEFAULT_UPSTREAM_REPO,
-                    "SourceRepositoryRef": trust_core.DEFAULT_UPSTREAM_REF,
-                    "BuildSignerURI": f"https://github.com/{trust_core.DEFAULT_UPSTREAM_WORKFLOW}@{trust_core.DEFAULT_UPSTREAM_REF}",
-                }},
-                "statement": {
-                    "predicateType": "https://slsa.dev/provenance/v1",
-                    "subject": [{"name": _SEAL_REL, "digest": {"sha256": sha}}],
-                },
-            },
-        }
+        entry = trust_core._fake_gh_entry(digest=sha)
         fake_res = subprocess.CompletedProcess([], 0, stdout=json.dumps([entry]), stderr="")
 
         def _rec_run(cmd, **_kw):

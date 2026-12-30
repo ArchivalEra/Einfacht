@@ -2,6 +2,7 @@
 """Thin runner over `knobs.json` `REFLECT_GATES` (`steps` syntax) and selftests."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -423,12 +424,15 @@ def _main_run_all(*, root=None, runner=None) -> int:
     return _emit_run_result("gates", run_phase(entries, runner=runner, repo_root=root), root=root)
 
 
-def _main_gates(root=None) -> int:
+def _main_gates(root=None, *, as_json: bool = False) -> int:
     entries, probs = _validated_state(root)
     for x in probs:
         print(f"  · {x}", file=sys.stderr)
     if probs:
         return fatal(M("registry.roster_problems", count=len(probs)))
+    if as_json:
+        print(json.dumps(entries, indent=2, ensure_ascii=False))
+        return 0
     for st in entries:
         rel = knobs.step_script_path(st) or " ".join(st.get("argv") or ())
         print(rel)
@@ -450,7 +454,7 @@ def _main_selftest_mods(root=None) -> int:
 
 _KNOWN_FLAGS = frozenset({
     "--run-all", "--selftest-modules",
-    "--gates", "--lang-smoke", "--lang-smoke-all", "--selftest",
+    "--gates", "--json", "--lang-smoke", "--lang-smoke-all", "--selftest",
 })
 
 
@@ -465,10 +469,12 @@ def main(argv: list[str]) -> int:
     bad = _unknown_flag(argv)
     if bad is not None:
         return fatal(M("registry.unknown_flag", flag=bad))
+    if "--json" in argv and "--gates" not in argv:
+        return fatal(M("registry.unknown_flag", flag="--json"))
     repo = knobs.repo_root()
     simple = {
         "--run-all": lambda: _main_run_all(root=repo),
-        "--gates": lambda: _main_gates(root=repo),
+        "--gates": lambda: _main_gates(root=repo, as_json="--json" in argv),
         "--selftest-modules": lambda: _main_selftest_mods(root=repo),
         "--lang-smoke-all": lambda: run_lang_smoke_all(repo),
     }
@@ -489,7 +495,6 @@ def _fixture(files: dict[str, str], gates_cfg: list[dict[str, Any]] | None = Non
             fh.write(body)
     if gates_cfg is not None:
         with open(os.path.join(d, "knobs.json"), "w", encoding="utf-8") as fh:
-            import json  # noqa: PLC0415
             json.dump({"REFLECT_GATES": gates_cfg}, fh)
     return d
 
@@ -634,6 +639,34 @@ def _t_lang_inv_skipped() -> bool:
         shutil.rmtree(d, True)
 
 
+def _t_gates_json() -> bool:
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    from unittest.mock import patch  # noqa: PLC0415
+
+    sample = [
+        {"argv": ["{python}", "zreflect/check_a.py"], "continue": True},
+        {"argv": ["{python}", "zreflect/check_b.py"]},
+    ]
+    out_ok, out_bad, err_buf = io.StringIO(), io.StringIO(), io.StringIO()
+    with patch.object(sys.modules[__name__], "_validated_state", return_value=(sample, [])), \
+            contextlib.redirect_stdout(out_ok), contextlib.redirect_stderr(err_buf):
+        rc_ok = main(["--gates", "--json"])
+        rc_bad = main(["--json"])
+        rc_combo = main(["--run-all", "--json"])
+    with patch.object(sys.modules[__name__], "_validated_state", return_value=([], ["bad"])), \
+            contextlib.redirect_stdout(out_bad), contextlib.redirect_stderr(err_buf):
+        rc_fail = main(["--gates", "--json"])
+    return (
+        rc_ok == 0
+        and json.loads(out_ok.getvalue()) == sample
+        and rc_bad == 2
+        and rc_combo == 2
+        and rc_fail == 2
+        and out_bad.getvalue() == ""
+    )
+
+
 def _cases():
     return [
         ("harness.good_gate_is_green", _t_good),
@@ -645,6 +678,7 @@ def _cases():
         ("★ harness.continue_map_and_malformed_dict", _t_continue_map_and_validation),
         ("★ harness.diag_order_and_fail_out_collision", _t_diag_order_and_fail_out),
         ("★ harness.lang_invariant_skipped_in_smoke", _t_lang_inv_skipped),
+        ("★ harness.gates_json_contract", _t_gates_json),
         ("★ harness.bad_flags_rejected",
          lambda: main(["--run"]) == 2 and main(["--run", "commit"]) == 2 and main(["--run-changed"]) == 2),
     ]

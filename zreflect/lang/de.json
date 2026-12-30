@@ -75,7 +75,7 @@
   "facts.title": "Fakten-Tor",
   "facts.unknown_command": "unbekannter Befehl `%(command)s` — `--help` zeigt die verfügbaren (es misst nichts und schreibt nichts)",
   "facts.unknown_key": "kein Schlüssel `%(key)s` im Register (vorhanden: %(existing)s)",
-  "facts.usage": "Aufruf: facts.py [--get SCHLÜSSEL|--init|--accept SCHLÜSSEL WERT BEFEHL|show [SCHLÜSSEL]|--count ...] (ohne Argument = messen und Register schreiben)",
+  "facts.usage": "Aufruf: facts.py [--get SCHLÜSSEL|--init|--accept SCHLÜSSEL WERT BEFEHL|show [--json] [SCHLÜSSEL]|--count ...] (ohne Argument = messen und Register schreiben)",
   "gate.case_raised": "%(label)s (Exception %(error)r)",
   "gate.case_unexpected_systemexit": "%(label)s (unerwartetes SystemExit: %(error)s)",
   "gate.default_input_label": "Zieleingabe",

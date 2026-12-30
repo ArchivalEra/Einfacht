@@ -216,15 +216,37 @@ def _workflow_matches(got_val, exp_workflow, exp_ref):
     return wf_part == norm_exp and ((not ref_part) or (ref_part == exp_ref))
 
 
+def _repo_matches(got_val, exp_repo):
+    if not isinstance(got_val, str) or not got_val.strip():
+        return False
+    raw = got_val.strip().rstrip("/")
+    norm_exp = (exp_repo or "").strip().removeprefix("https://github.com/").rstrip("/")
+    if not norm_exp:
+        return False
+    if raw.startswith("https://github.com/"):
+        raw = raw.removeprefix("https://github.com/")
+    elif "://" in raw:
+        return False
+    return raw == norm_exp
+
+
 def _attest_cert_probs(cert, exp_repo, exp_wf, exp_ref, target):
     if not isinstance(cert, dict) or not cert:
         return [M("approval.scope_mismatch", action=_SUITE_ATTEST, target=target)]
-    runner = cert.get("RunnerEnvironment")
-    src_repo = cert.get("SourceRepository")
-    src_ref = cert.get("SourceRepositoryRef")
-    signer_uri = cert.get("BuildSignerURI") or cert.get("SubjectAlternativeName")
+    runner = cert.get("runnerEnvironment")
+    src_repo = (
+        cert["sourceRepositoryURI"]
+        if "sourceRepositoryURI" in cert
+        else cert.get("githubWorkflowRepository")
+    )
+    src_ref = cert.get("sourceRepositoryRef")
+    signer_uri = (
+        cert["buildSignerURI"]
+        if "buildSignerURI" in cert
+        else cert.get("subjectAlternativeName")
+    )
     if (not isinstance(runner, str) or runner.strip().lower() != "github-hosted"
-            or not isinstance(src_repo, str) or not src_repo or src_repo != exp_repo
+            or not _repo_matches(src_repo, exp_repo)
             or not isinstance(src_ref, str) or not src_ref or src_ref != exp_ref
             or not isinstance(signer_uri, str) or not signer_uri.strip()
             or not _workflow_matches(signer_uri.strip(), exp_wf, exp_ref)):
@@ -591,8 +613,12 @@ def _fake_gh_entry(*, repo=DEFAULT_UPSTREAM_REPO, wf=DEFAULT_UPSTREAM_WORKFLOW, 
     return {
         "verificationResult": {
             "signature": {"certificate": {
-                "RunnerEnvironment": runner, "SourceRepository": repo, "SourceRepositoryRef": ref,
-                "BuildSignerURI": f"https://github.com/{wf}@{ref}",
+                "runnerEnvironment": runner,
+                "sourceRepositoryURI": f"https://github.com/{repo}",
+                "githubWorkflowRepository": repo,
+                "sourceRepositoryRef": ref,
+                "buildSignerURI": f"https://github.com/{wf}@{ref}",
+                "subjectAlternativeName": f"https://github.com/{wf}@{ref}",
             }},
             "statement": {
                 "predicateType": ptype,
@@ -610,12 +636,26 @@ def _selftest_attest_fail_closed():
     no_ptype["verificationResult"]["statement"].pop("predicateType", None)
     bad_digest = _fake_gh_entry(digest="sealsha")
     bad_digest["verificationResult"]["statement"]["subject"][0]["digest"] = "not-a-dict"
+    fb_repo = _fake_gh_entry(digest="sealsha")
+    fb_repo["verificationResult"]["signature"]["certificate"].pop("sourceRepositoryURI", None)
+    fb_repo["verificationResult"]["signature"]["certificate"].pop("buildSignerURI", None)
+    empty_repo = _fake_gh_entry(digest="sealsha")
+    empty_repo["verificationResult"]["signature"]["certificate"]["sourceRepositoryURI"] = ""
+    http_repo = _fake_gh_entry(digest="sealsha")
+    http_repo["verificationResult"]["signature"]["certificate"]["sourceRepositoryURI"] = f"http://github.com/{DEFAULT_UPSTREAM_REPO}"
+    empty_signer = _fake_gh_entry(digest="sealsha")
+    empty_signer["verificationResult"]["signature"]["certificate"]["buildSignerURI"] = ""
     checks: tuple = (
         (seal_d, good, "sealsha", []),
+        (seal_d, lambda *_a: (True, [fb_repo]), "sealsha", []),
         (seal_d, None, None, ["approval.crypto_unavailable"]),
         (dict(seal_d, tree_sha256="bad"), good, "sealsha", ["approval.hash_mismatch"]),
         (seal_d, lambda *_a: (True, [_fake_gh_entry(digest="other")]), "sealsha", ["approval.hash_mismatch"]),
         (seal_d, lambda *_a: (True, [_fake_gh_entry(runner="self-hosted")]), "sealsha", ["approval.scope_mismatch"]),
+        (seal_d, lambda *_a: (True, [_fake_gh_entry(repo="attacker/repo")]), "sealsha", ["approval.scope_mismatch"]),
+        (seal_d, lambda *_a: (True, [empty_repo]), "sealsha", ["approval.scope_mismatch"]),
+        (seal_d, lambda *_a: (True, [http_repo]), "sealsha", ["approval.scope_mismatch"]),
+        (seal_d, lambda *_a: (True, [empty_signer]), "sealsha", ["approval.scope_mismatch"]),
         (seal_d, lambda *_a: (True, [_fake_gh_entry(wf="attacker/repo/.github/workflows/evil.yml")]), "sealsha", ["approval.scope_mismatch"]),
         (seal_d, lambda *_a: (True, [_fake_gh_entry(ref="refs/heads/feature")]), "sealsha", ["approval.scope_mismatch"]),
         (seal_d, lambda *_a: (True, [no_ptype]), "sealsha", ["approval.scope_mismatch"]),
@@ -625,6 +665,7 @@ def _selftest_attest_fail_closed():
     return (
         all([p.code for p in verify_suite_attestation(sd, verify_attest_fn=fn, seal_sha256=sha)] == exp
             for sd, fn, sha, exp in checks)
+        and not _repo_matches(f"https://evil.com/{DEFAULT_UPSTREAM_REPO}", DEFAULT_UPSTREAM_REPO)
         and not _workflow_matches(f"http://github.com/{DEFAULT_UPSTREAM_WORKFLOW}@{DEFAULT_UPSTREAM_REF}",
                                   DEFAULT_UPSTREAM_WORKFLOW, DEFAULT_UPSTREAM_REF)
     )

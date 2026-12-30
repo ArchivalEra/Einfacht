@@ -39,6 +39,7 @@ mkdir -p reflect-local && cp zreflect/hook.py.tmpl reflect-local/hook.py
 
 可选：
 - **启用签批与校验**：`pip install cryptography`，然后运行 `python3 zreflect/trust.py --init --pub /path/to/signing_pub.pem`
+- **机器可读 JSON 导出**：`python3 zreflect/facts.py show --json` 输出 `{"facts": {...}, "rules": {...}}`，`python3 zreflect/harness.py --gates --json` 输出 `REFLECT_GATES` 扁平有序清单，供消费仓自写渲染脚本使用。
 - **后续更新**：没有内置升级系统。可先用 `python3 zreflect/trust.py --verify-attest /path/to/Einfacht` 校验 GitHub OIDC 证明（需 `gh` CLI），再用新版 `zreflect/` 覆盖旧目录、跑门禁；启用了锚点时，对 `zreflect/SEAL.json` 的变更走正常审批（`file.edit`）即可。
 
 ## 📘 唯一手册与可插拔签批
@@ -88,7 +89,7 @@ mkdir -p reflect-local && cp zreflect/hook.py.tmpl reflect-local/hook.py
 | `2026-12-26` | 精简退役与可选并行旋钮 | 批量退役 12 个封装/表演性闸门（Q88），并将 `REFLECT_PARALLEL` 改为可选严格 JSON 布尔值（缺省默认 `false`）。 |
 | `2026-12-27` | `file.edit`、定格 `steps` 与纯 JSON 状态 | 控制面收归 `knobs.json`，`suite.switch` 升为 owner-only；普通审批收拢为 `file.edit`（保留旧名兼容）；`steps` 定格为 `[{argv, rc?}]` 并移除 `contains`/`not_contains`/`env` 与白名单；`{python}` 迁为 `python3`；砍掉时间戳等死字段，并退役 `STATE.md`/`PRINCIPLES.md` 渲染视图，只留 JSON 唯一真源。 |
 | `2026-12-28` | 一日拆迁：连斩 `impact`、`gate`、`registry`、`meta` | 锁定 `knobs.py` 与独立 `steps.py`（`run_step`/`run_steps_serial`、扁平 AND-skip `steps.json`、单飞去重、删隐式运行缓存，Q92），删掉 `impact.py`、`gate.py`、`registry.py`（收归 `i18n.py`、`steps.py`、`harness.py`），随后把刚拆出来的 `meta.py`（Q93）连同 `GATE`/`MODULE` 声明与 `REFLECT_PHASES` 一并退役——编排收归 `knobs.json`（`REFLECT_GATES`，复用 `steps` 语法），`harness.py` 从 1,072 行砍到 [[harness_lines]] 行。 |
-| `2026-12-29`–`2026-12-30` | 刚冻上就拆掉、砍掉升级系统与全仓 `steps` 去重 | 将 `ruff.toml` 迁至 `reflect-local/ruff.toml`；把 `hook.py` 挪进 `zreflect/` 后过了 4h04m33s 连同 `--chain`/`--uninstall` 一并删除（恢复 `hook.py.tmpl` → `reflect-local/hook.py`）；当天新增并删掉 `check_cache.py` / `steps.json`；新增 `REFLECT_MAX_DEPTH` 及 `check_act.py` 失败日志落盘；拆除升级/兼容/`suite.switch` 子系统（`--upgrade`、`--migrate`、`RETIRED_REGISTRY`、`verify_upgrade.py`），仅保留无密钥 OIDC 证明（`attest-suite.yml` + 加固后的 `--verify-attest`），回归“验签 + 复制覆盖 + 审批（`file.edit` / `key.rotate`）”；重写 `check_duplicate.py`（清除 `parallel` 语义）为全仓 `steps` 块发现与去重；将历史/重复悬案归档进 `HISTORY.md`（57 → 13 题）。 |
+| `2026-12-29`–`2026-12-30` | 刚冻上就拆掉、砍掉升级系统与全仓 `steps` 去重 | 将 `ruff.toml` 迁至 `reflect-local/ruff.toml`；把 `hook.py` 挪进 `zreflect/` 后过了 4h04m33s 连同 `--chain`/`--uninstall` 一并删除（恢复 `hook.py.tmpl` → `reflect-local/hook.py`）；当天新增并删掉 `check_cache.py` / `steps.json`；新增 `REFLECT_MAX_DEPTH` 及 `check_act.py` 失败日志落盘；拆除升级/兼容/`suite.switch` 子系统（`--upgrade`、`--migrate`、`RETIRED_REGISTRY`、`verify_upgrade.py`），仅保留无密钥 OIDC 证明（`attest-suite.yml` + 加固后的 `--verify-attest`），回归“验签 + 复制覆盖 + 审批（`file.edit` / `key.rotate`）”；重写 `check_duplicate.py`（清除 `parallel` 语义）为全仓 `steps` 块发现与去重；将历史/重复悬案归档进 `HISTORY.md`（57 → 13 题）；修复 `--verify-attest` 对 `gh attestation verify --format json` 小写/URI 证书字段的校验；并新增 `facts.py show --json` 与 `harness.py --gates --json` 导出。 |
 
 ## 🗂️ 仓库文件地图
 
